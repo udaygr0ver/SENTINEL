@@ -1,6 +1,17 @@
+from datetime import datetime, timezone
 from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field
+
+
+def utc_now_iso() -> str:
+    """Return an ISO 8601 UTC timestamp string ending in 'Z'."""
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def unix_to_iso(ts: float) -> str:
+    """Convert a UNIX epoch timestamp to an ISO 8601 UTC string ending in 'Z'."""
+    return datetime.fromtimestamp(float(ts), tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 class ForensicArtifact(BaseModel):

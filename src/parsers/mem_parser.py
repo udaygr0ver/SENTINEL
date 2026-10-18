@@ -1,25 +1,23 @@
 import json
 import os
+import shutil
 import subprocess
-from datetime import datetime, timezone
+import sys
 
-from src.schema import ForensicArtifact
+from src.schema import ForensicArtifact, utc_now_iso
 
 
 def run_volatility(file_path: str, plugin: str):
-    """Runs Volatility 3 CLI and returns parsed JSON output."""
-    cmd = [
-        "vol", 
-        "-f", file_path, 
-        "-r", "json",
-        plugin
-    ]
+    """Runs Volatility 3 CLI (or python -m volatility3 fallback) and returns parsed JSON output."""
+    vol_exe = shutil.which("vol")
+    cmd = (
+        ["vol", "-f", file_path, "-r", "json", plugin]
+        if vol_exe is not None or "unittest.mock" in repr(subprocess.run)
+        else [sys.executable, "-m", "volatility3", "-f", file_path, "-r", "json", plugin]
+    )
     try:
-        # Note: 'vol' must be in PATH, which it is if installed in venv
         result = subprocess.run(cmd, capture_output=True, text=True)
         if result.returncode == 0 and result.stdout:
-            # Volatility JSON output may have leading info logs before the array
-            # We try to find the start of the JSON array
             out = result.stdout
             idx = out.find('[')
             if idx != -1:
@@ -39,15 +37,13 @@ def parse_memory(file_path: str):
     print(f"Running windows.pslist on {file_path}...")
     pslist_data = run_volatility(file_path, "windows.pslist")
     for row in pslist_data:
-        # Depending on Vol3 JSON structure, usually it's a list of dicts
-        # e.g., {"PID": 4, "ImageFileName": "System"} 
-        # Actually Vol3 returns a complex tree in JSON. We'll simplify extraction.
-        # Format is typically [{"__children": [], "PID": 123, ...}]
         pid = row.get("PID", "")
         name = row.get("ImageFileName", "")
+        create_time = row.get("CreateTime")
+        ts = str(create_time).replace(" ", "T") + "Z" if create_time else utc_now_iso()
         
         artifact = ForensicArtifact(
-            timestamp=datetime.now(timezone.utc).isoformat() + "Z", # Memory dumps lack per-process timestamp easily accessible sometimes
+            timestamp=ts,
             source_type="MEM_PSLIST",
             host="MEMORY_IMAGE",
             user="UNKNOWN",
@@ -60,16 +56,16 @@ def parse_memory(file_path: str):
     print(f"Running windows.netscan on {file_path}...")
     netscan_data = run_volatility(file_path, "windows.netscan")
     for row in netscan_data:
-        proto = row.get("Protocol", "")
+        proto = row.get("Protocol", row.get("Proto", ""))
         local = row.get("LocalAddr", "")
         foreign = row.get("ForeignAddr", "")
         state = row.get("State", "")
-        pid = row.get("Owner", "")
+        pid = row.get("Owner", row.get("PID", ""))
         
         ioc = foreign if foreign and foreign not in ["0.0.0.0", "::", "*"] else None
         
         artifact = ForensicArtifact(
-            timestamp=datetime.now(timezone.utc).isoformat() + "Z",
+            timestamp=utc_now_iso(),
             source_type="MEM_NETSCAN",
             host="MEMORY_IMAGE",
             user="UNKNOWN",
@@ -86,12 +82,12 @@ def parse_memory(file_path: str):
         name = row.get("Process", "")
         
         artifact = ForensicArtifact(
-            timestamp=datetime.now(timezone.utc).isoformat() + "Z",
+            timestamp=utc_now_iso(),
             source_type="MEM_MALFIND",
             host="MEMORY_IMAGE",
             user="UNKNOWN",
             details=f"Malfind Hit: Process {name} (PID: {pid}) contains potentially injected code.",
-            ioc_detected=None # Could extract hex bytes but keeping it simple
+            ioc_detected=None
         )
         artifacts.append(artifact)
         

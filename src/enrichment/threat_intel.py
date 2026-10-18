@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import re
 
 import requests
@@ -6,8 +8,9 @@ import requests
 def is_ip(ioc: str) -> bool:
     return bool(re.match(r"^\d{1,3}(\.\d{1,3}){3}$", ioc))
 
+
 def is_hash(ioc: str) -> bool:
-    return bool(re.match(r"^[a-fA-F0-9]{32,64}$", ioc))
+    return bool(re.fullmatch(r"[a-fA-F0-9]{32}|[a-fA-F0-9]{40}|[a-fA-F0-9]{64}", ioc))
 
 def query_virustotal(ioc: str, api_key: str) -> dict:
     """Queries VirusTotal for IP, Domain, or Hash reputation."""

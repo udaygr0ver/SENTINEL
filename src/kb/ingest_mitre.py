@@ -1,10 +1,13 @@
 
+import os
+
 import chromadb
 import requests
 from chromadb.utils import embedding_functions
 
+_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 MITRE_URL = "https://raw.githubusercontent.com/mitre/cti/master/enterprise-attack/enterprise-attack.json"
-CHROMA_DB_PATH = "data/chroma_db"
+CHROMA_DB_PATH = os.environ.get("SENTINEL_CHROMA_DIR", os.path.join(_PROJECT_ROOT, "data", "chroma_db"))
 
 def ingest_mitre():
     print("Downloading MITRE ATT&CK STIX 2.1 data...")

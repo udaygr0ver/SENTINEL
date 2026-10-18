@@ -2,9 +2,24 @@ import json
 import os
 import sqlite3
 import uuid
-from datetime import datetime, timezone
+
+from src.schema import utc_now_iso
 
 DB_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data", "sentinel.db")
+
+_EXPECTED_COLUMNS = {
+    "endpoint_summary": "TEXT",
+    "network_summary": "TEXT",
+    "memory_summary": "TEXT",
+    "email_summary": "TEXT",
+    "timeline": "TEXT",
+    "report": "TEXT",
+    "artifacts_json": "TEXT",
+    "threat_intel_json": "TEXT",
+    "remediation_plan": "TEXT",
+    "threat_hunt_queries": "TEXT",
+    "jira_ticket": "TEXT",
+}
 
 def get_db_connection():
     # Ensure data directory exists
@@ -35,13 +50,19 @@ def init_db():
             jira_ticket TEXT
         )
     ''')
+    # Auto-migrate older databases that predate new columns
+    cursor.execute("PRAGMA table_info(cases)")
+    existing_cols = {row[1] for row in cursor.fetchall()}
+    for col_name, col_type in _EXPECTED_COLUMNS.items():
+        if col_name not in existing_cols:
+            cursor.execute(f"ALTER TABLE cases ADD COLUMN {col_name} {col_type}")
     conn.commit()
     conn.close()
 
 def create_case(llm_model: str) -> str:
     """Creates a new case and returns the UUID."""
     case_id = str(uuid.uuid4())
-    timestamp = datetime.now(timezone.utc).isoformat() + "Z"
+    timestamp = utc_now_iso()
     
     conn = get_db_connection()
     cursor = conn.cursor()
