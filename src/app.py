@@ -12,6 +12,8 @@ import streamlit as st
 from src.agent.graph import build_forensic_graph
 from src.db.case_manager import create_case, get_all_cases, get_case, update_case
 from src.enrichment.threat_intel import enrich_iocs
+from src.eval.adversary_emulation import run_adversary_emulation
+from src.eval.benchmark import run_benchmark
 from src.reporting.graph_viz import render_attack_graph
 from src.reporting.stix_exporter import generate_stix_bundle
 from src.reporting.timeline_viz import render_timeline_chart
@@ -497,7 +499,10 @@ with st.sidebar:
 
     st.markdown("##### 🔍 Navigation")
     app_mode = st.radio(
-        "Mode", ["🆕 New Investigation", "📂 Case History"], label_visibility="collapsed")
+        "Mode",
+        ["🆕 New Investigation", "📂 Case History", "🧪 Benchmark & Emulation"],
+        label_visibility="collapsed",
+    )
 
     st.markdown("---")
 
@@ -520,9 +525,11 @@ with st.sidebar:
     st.markdown("""
     <div style="font-size: 0.8rem; color: #9ca3af; line-height: 1.8;">
         <code style="background:#1e293b; padding:2px 6px; border-radius:4px; color:#06d6a0;">.evtx</code> Windows Event Logs<br>
-        <code style="background:#1e293b; padding:2px 6px; border-radius:4px; color:#118ab2;">.pcap</code> <code style="background:#1e293b; padding:2px 6px; border-radius:4px; color:#118ab2;">.cap</code> Network Captures<br>
+        <code style="background:#1e293b; padding:2px 6px; border-radius:4px; color:#118ab2;">.pcap</code> <code style="background:#1e293b; padding:2px 6px; border-radius:4px; color:#118ab2;">.pcapng</code> <code style="background:#1e293b; padding:2px 6px; border-radius:4px; color:#118ab2;">.cap</code> Network Captures<br>
         <code style="background:#1e293b; padding:2px 6px; border-radius:4px; color:#8338ec;">.raw</code> <code style="background:#1e293b; padding:2px 6px; border-radius:4px; color:#8338ec;">.mem</code> <code style="background:#1e293b; padding:2px 6px; border-radius:4px; color:#8338ec;">.vmem</code> Memory Dumps<br>
-        <code style="background:#1e293b; padding:2px 6px; border-radius:4px; color:#ffd166;">.eml</code> Email / Phishing
+        <code style="background:#1e293b; padding:2px 6px; border-radius:4px; color:#ffd166;">.eml</code> Email / Phishing<br>
+        <code style="background:#1e293b; padding:2px 6px; border-radius:4px; color:#ef476f;">.log</code> <code style="background:#1e293b; padding:2px 6px; border-radius:4px; color:#ef476f;">.audit</code> Linux Auditd / Syslog<br>
+        <code style="background:#1e293b; padding:2px 6px; border-radius:4px; color:#06d6a0;">.json</code> <code style="background:#1e293b; padding:2px 6px; border-radius:4px; color:#06d6a0;">.jsonl</code> AWS CloudTrail / Azure
     </div>
     """, unsafe_allow_html=True)
 
@@ -543,7 +550,7 @@ with st.sidebar:
     <div style="font-size: 0.7rem; color: #4a5568; text-align: center;">
         Engine: Ollama ({llm_model})<br>
         KB: ChromaDB + {embedding_model}<br>
-        v2.0.0 • Local Mode 🔒
+        v3.0.0 • Endterm Edition 🔒
     </div>
     """, unsafe_allow_html=True)
 
@@ -613,7 +620,7 @@ if app_mode == "🆕 New Investigation":
     uploaded_files = st.file_uploader(
         "Drag and drop files here",
         accept_multiple_files=True,
-        type=["evtx", "pcap", "cap", "raw", "mem", "vmem", "eml"],
+        type=["evtx", "pcap", "pcapng", "cap", "raw", "mem", "vmem", "eml", "log", "audit", "json", "jsonl"],
         label_visibility="collapsed"
     )
 
@@ -740,6 +747,12 @@ if app_mode == "🆕 New Investigation":
             st.error(f"❌ **Pipeline Error:** {e}")
             import traceback
             st.code(traceback.format_exc())
+        finally:
+            for fp in file_paths:
+                try:
+                    os.remove(fp)
+                except OSError:
+                    pass
 
 elif app_mode == "📂 Case History":
     st.markdown('''
@@ -786,11 +799,71 @@ elif app_mode == "📂 Case History":
             }
             st.session_state.elapsed = "Archived"
 
+elif app_mode == "🧪 Benchmark & Emulation":
+    st.markdown('''
+    <div class="hero-banner">
+        <p class="hero-title">Quantitative Benchmark & Adversary Emulation</p>
+        <p class="hero-subtitle">
+            Empirical evaluation across BOTS-style, Linux, Cloud, and DARPA scenarios plus closed-loop Atomic attack containment verification.
+        </p>
+    </div>
+    ''', unsafe_allow_html=True)
+
+    b_col1, b_col2 = st.columns(2)
+    with b_col1:
+        use_rag_eval = st.checkbox("Include ChromaDB MITRE RAG in Benchmark", value=True)
+        if st.button("📊 Run Quantitative Benchmark", use_container_width=True):
+            with st.spinner("Evaluating multi-domain benchmark scenarios..."):
+                st.session_state.benchmark_report = run_benchmark(use_rag=use_rag_eval)
+
+    with b_col2:
+        st.caption("Simulates 5 MITRE ATT&CK techniques, synthesizes containment Sigma rules, and verifies blocking on replay.")
+        if st.button("⚔️ Run Closed-Loop Adversary Emulation", use_container_width=True):
+            with st.spinner("Running Atomic-style emulation and rule verification..."):
+                st.session_state.emulation_report = run_adversary_emulation()
+
+    if "benchmark_report" in st.session_state:
+        rep = st.session_state.benchmark_report
+        st.markdown("### 📊 Benchmark Aggregate Metrics")
+        st.markdown(f"""
+        <div class="stat-row">
+            <div class="stat-card">
+                <p class="stat-value cyan">{rep['avg_ioc_f1']*100:.1f}%</p>
+                <p class="stat-label">Avg IOC F1</p>
+            </div>
+            <div class="stat-card">
+                <p class="stat-value purple">{rep['avg_ttp_recall']*100:.1f}%</p>
+                <p class="stat-label">Hybrid TTP Recall</p>
+            </div>
+            <div class="stat-card">
+                <p class="stat-value blue">{rep['avg_causality_fidelity']*100:.1f}%</p>
+                <p class="stat-label">Causality Fidelity</p>
+            </div>
+            <div class="stat-card">
+                <p class="stat-value amber">{rep['avg_latency_seconds']:.2f}s</p>
+                <p class="stat-label">Avg Pipeline Latency</p>
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
+        st.dataframe(rep["results"], use_container_width=True)
+
+    if "emulation_report" in st.session_state:
+        emu = st.session_state.emulation_report
+        st.markdown("### ⚔️ Closed-Loop Containment Verification")
+        st.success(
+            f"Verified Containment Rate: {emu['verified_contained']}/{emu['techniques_emulated']} "
+            f"({emu['containment_rate']*100:.1f}%)"
+        )
+        for row in emu["results"]:
+            with st.expander(f"{'✅' if row['containment_verified'] else '❌'} {row['technique_id']} — {row['technique_name']}"):
+                st.write(f"Blocked IOCs: `{row['blocked_iocs']}` | Replay Rule Hits: `{row['generated_rule_hits_on_replay']}`")
+                st.code(row["sigma_yaml"], language="yaml")
+
 
 # ──────────────────────────────────────────────
 # Results Dashboard
 # ──────────────────────────────────────────────
-if 'final_state' in st.session_state:
+if 'final_state' in st.session_state and app_mode != "🧪 Benchmark & Emulation":
     final_state = st.session_state.final_state
     elapsed = st.session_state.elapsed
     artifacts = final_state.get("artifacts", [])
@@ -1125,8 +1198,8 @@ if 'final_state' in st.session_state:
 # ──────────────────────────────────────────────
 st.markdown(f"""
 <div class="footer">
-    SENTINEL v2.0.0 • Autonomous Multi-Agent Forensic System • Powered by LangGraph + Ollama + ChromaDB<br>
-    7-Agent Pipeline: Parser → Endpoint → Network → Memory → Email → Correlation → SOAR → Threat Hunter → Ticketing<br>
+    SENTINEL v3.0.0 • Autonomous Multi-Agent Forensic System • Powered by LangGraph + Ollama + ChromaDB + MCP<br>
+    Multi-Domain Pipeline: Windows EVTX • Streaming PCAP • Linux Auditd • AWS/Azure Cloud • Volatility RAM • EML Phishing<br>
     All data processed locally — zero data leakage • {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
 </div>
 """, unsafe_allow_html=True)

@@ -1,6 +1,9 @@
+from __future__ import annotations
+
 import os
 import shutil
 import sys
+from typing import Optional
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -10,11 +13,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from src.agent.graph import build_forensic_graph
 from src.db.case_manager import create_case, get_all_cases, get_case, update_case
 from src.enrichment.threat_intel import enrich_iocs
+from src.eval.adversary_emulation import run_adversary_emulation
+from src.eval.benchmark import run_benchmark
 
 app = FastAPI(
     title="SENTINEL API",
-    description="Autonomous Forensic Agent Backend",
-    version="1.0.0"
+    description="Autonomous Multi-Agent DFIR Backend",
+    version="3.0.0"
 )
 
 # CORS for frontend
@@ -76,8 +81,8 @@ async def analyze_artifacts(
     background_tasks: BackgroundTasks,
     files: list[UploadFile] = File(...),
     llm_model: str = Form("llama3.1"),
-    vt_key: str | None = Form(""),
-    abuse_key: str | None = Form("")
+    vt_key: Optional[str] = Form(""),
+    abuse_key: Optional[str] = Form("")
 ):
     """Uploads forensic artifacts and starts analysis asynchronously."""
     case_id = create_case(llm_model)
@@ -109,6 +114,18 @@ def get_case_details(case_id: str):
         raise HTTPException(status_code=404, detail="Case not found")
     return case
 
+@app.get("/api/v1/benchmark")
+def benchmark_endpoint(use_rag: bool = True):
+    """Run quantitative IOC/TTP/Causality benchmark across multi-domain cyber scenarios."""
+    return run_benchmark(use_rag=use_rag)
+
+
+@app.get("/api/v1/emulation")
+def emulation_endpoint():
+    """Run closed-loop Atomic-style adversary emulation and containment verification."""
+    return run_adversary_emulation()
+
+
 @app.get("/health")
 def health_check():
-    return {"status": "ok"}
+    return {"status": "ok", "version": "3.0.0"}
