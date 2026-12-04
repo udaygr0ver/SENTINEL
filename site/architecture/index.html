@@ -6,17 +6,15 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="Autonomous Multi-Agent Digital Forensics & Incident Response Platform powered by LangGraph, Local LLMs, and RAG.">
-      
-      
-        <meta name="author" content="Uday Grover">
+        <meta name="description" content="Self-Hosted, Air-Gapped Autonomous DFIR & Threat Hunting Platform powered by LangGraph, Ollama, and ChromaDB.">
       
       
       
-        <link rel="prev" href="..">
+      
+        <link rel="prev" href="../usage/">
       
       
-        <link rel="next" href="../usage/">
+        <link rel="next" href="../benchmarks/">
       
       
         
@@ -27,7 +25,7 @@
     
     
       
-        <title>Architecture & Multi-Agent Flow - SENTINEL</title>
+        <title>Architecture - SENTINEL</title>
       
     
     
@@ -78,7 +76,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#sentinel-architecture-multi-agent-flow" class="md-skip">
+        <a href="#system-architecture" class="md-skip">
           Skip to content
         </a>
       
@@ -112,7 +110,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              Architecture & Multi-Agent Flow
+              Architecture
             
           </span>
         </div>
@@ -226,17 +224,15 @@
   
   
   
-    
   
-  
-    <li class="md-tabs__item md-tabs__item--active">
-      <a href="./" class="md-tabs__link">
+    <li class="md-tabs__item">
+      <a href="../deployment/" class="md-tabs__link">
         
   
   
     
   
-  Architecture & Multi-Agent Flow
+  Deployment & Docker
 
       </a>
     </li>
@@ -255,7 +251,47 @@
   
     
   
-  User Guide & Walkthrough
+  User Guide & API
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    <li class="md-tabs__item md-tabs__item--active">
+      <a href="./" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Architecture
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../benchmarks/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Benchmarks & Validation
 
       </a>
     </li>
@@ -274,26 +310,7 @@
   
     
   
-  Differentiation & Endterm Roadmap
-
-      </a>
-    </li>
-  
-
-      
-        
-  
-  
-  
-  
-    <li class="md-tabs__item">
-      <a href="../paper/" class="md-tabs__link">
-        
-  
-  
-    
-  
-  Research Paper (IEEE/ACM)
+  Comparison & Roadmap
 
       </a>
     </li>
@@ -312,7 +329,7 @@
   
     
   
-  Developer Guide
+  Contributing & Dev Guide
 
       </a>
     </li>
@@ -395,6 +412,60 @@
       
   
   
+  
+  
+    <li class="md-nav__item">
+      <a href="../deployment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Deployment & Docker
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../usage/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User Guide & API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
     
   
   
@@ -414,7 +485,7 @@
   <span class="md-ellipsis">
     
   
-    Architecture & Multi-Agent Flow
+    Architecture
   
 
     
@@ -432,7 +503,7 @@
   <span class="md-ellipsis">
     
   
-    Architecture & Multi-Agent Flow
+    Architecture
   
 
     
@@ -458,10 +529,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#high-level-state-machine-langgraph-dag" class="md-nav__link">
+  <a href="#execution-pipeline-langgraph-dag" class="md-nav__link">
     <span class="md-ellipsis">
       
-        🏗️ High-Level State Machine (LangGraph DAG)
+        Execution Pipeline (LangGraph DAG)
       
     </span>
   </a>
@@ -469,22 +540,22 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#detailed-component-breakdown" class="md-nav__link">
+  <a href="#key-subsystems" class="md-nav__link">
     <span class="md-ellipsis">
       
-        🔍 Detailed Component Breakdown
+        Key Subsystems
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="🔍 Detailed Component Breakdown">
+    <nav class="md-nav" aria-label="Key Subsystems">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#1-ingestion-normalization-srcschemapy" class="md-nav__link">
+  <a href="#1-canonical-telemetry-schema-srcschemapy" class="md-nav__link">
     <span class="md-ellipsis">
       
-        1. Ingestion &amp; Normalization (src/schema.py)
+        1. Canonical Telemetry Schema (src/schema.py)
       
     </span>
   </a>
@@ -492,10 +563,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#2-deterministic-guardrails-payload-enrichment" class="md-nav__link">
+  <a href="#2-streaming-domain-specific-parsers-srcparsers" class="md-nav__link">
     <span class="md-ellipsis">
       
-        2. Deterministic Guardrails &amp; Payload Enrichment
+        2. Streaming &amp; Domain-Specific Parsers (src/parsers/)
       
     </span>
   </a>
@@ -503,38 +574,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#3-local-rag-mitre-attck-mapping-srckb" class="md-nav__link">
+  <a href="#3-deterministic-guardrails-payload-deobfuscation" class="md-nav__link">
     <span class="md-ellipsis">
       
-        3. Local RAG &amp; MITRE ATT&amp;CK Mapping (src/kb/)
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#the-multi-agent-pipeline" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        🤖 The Multi-Agent Pipeline
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="🤖 The Multi-Agent Pipeline">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#a-domain-specialist-agents-fan-out" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        A. Domain Specialist Agents (Fan-Out)
+        3. Deterministic Guardrails &amp; Payload Deobfuscation
       
     </span>
   </a>
@@ -542,10 +585,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#b-lead-soc-correlation-agent-fan-in" class="md-nav__link">
+  <a href="#4-local-mitre-attck-rag-srckbretrieverpy" class="md-nav__link">
     <span class="md-ellipsis">
       
-        B. Lead SOC Correlation Agent (Fan-In)
+        4. Local MITRE ATT&amp;CK RAG (src/kb/retriever.py)
       
     </span>
   </a>
@@ -553,38 +596,21 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#c-closed-loop-action-pipeline" class="md-nav__link">
+  <a href="#5-interactive-agent-tooling-structured-outputs-srcagenttoolspy-nodespy" class="md-nav__link">
     <span class="md-ellipsis">
       
-        C. Closed-Loop Action Pipeline
+        5. Interactive Agent Tooling &amp; Structured Outputs (src/agent/tools.py, nodes.py)
       
     </span>
   </a>
   
 </li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#forensic-data-lifecycle-sqlite-persistence" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        💾 Forensic Data Lifecycle &amp; SQLite Persistence
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="💾 Forensic Data Lifecycle &amp; SQLite Persistence">
-      <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#storage-efficiency-instant-replay" class="md-nav__link">
+  <a href="#6-storage-lifecycle-zero-raw-artifact-bloat-srcdbcase_managerpy" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Storage Efficiency &amp; Instant Replay
+        6. Storage Lifecycle &amp; Zero Raw-Artifact Bloat (src/db/case_manager.py)
       
     </span>
   </a>
@@ -611,14 +637,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../usage/" class="md-nav__link">
+      <a href="../benchmarks/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    User Guide & Walkthrough
+    Benchmarks & Validation
   
 
     
@@ -645,34 +671,7 @@
   <span class="md-ellipsis">
     
   
-    Differentiation & Endterm Roadmap
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../paper/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Research Paper (IEEE/ACM)
+    Comparison & Roadmap
   
 
     
@@ -699,7 +698,7 @@
   <span class="md-ellipsis">
     
   
-    Developer Guide
+    Contributing & Dev Guide
   
 
     
@@ -739,10 +738,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#high-level-state-machine-langgraph-dag" class="md-nav__link">
+  <a href="#execution-pipeline-langgraph-dag" class="md-nav__link">
     <span class="md-ellipsis">
       
-        🏗️ High-Level State Machine (LangGraph DAG)
+        Execution Pipeline (LangGraph DAG)
       
     </span>
   </a>
@@ -750,22 +749,22 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#detailed-component-breakdown" class="md-nav__link">
+  <a href="#key-subsystems" class="md-nav__link">
     <span class="md-ellipsis">
       
-        🔍 Detailed Component Breakdown
+        Key Subsystems
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="🔍 Detailed Component Breakdown">
+    <nav class="md-nav" aria-label="Key Subsystems">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#1-ingestion-normalization-srcschemapy" class="md-nav__link">
+  <a href="#1-canonical-telemetry-schema-srcschemapy" class="md-nav__link">
     <span class="md-ellipsis">
       
-        1. Ingestion &amp; Normalization (src/schema.py)
+        1. Canonical Telemetry Schema (src/schema.py)
       
     </span>
   </a>
@@ -773,10 +772,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#2-deterministic-guardrails-payload-enrichment" class="md-nav__link">
+  <a href="#2-streaming-domain-specific-parsers-srcparsers" class="md-nav__link">
     <span class="md-ellipsis">
       
-        2. Deterministic Guardrails &amp; Payload Enrichment
+        2. Streaming &amp; Domain-Specific Parsers (src/parsers/)
       
     </span>
   </a>
@@ -784,38 +783,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#3-local-rag-mitre-attck-mapping-srckb" class="md-nav__link">
+  <a href="#3-deterministic-guardrails-payload-deobfuscation" class="md-nav__link">
     <span class="md-ellipsis">
       
-        3. Local RAG &amp; MITRE ATT&amp;CK Mapping (src/kb/)
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#the-multi-agent-pipeline" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        🤖 The Multi-Agent Pipeline
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="🤖 The Multi-Agent Pipeline">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#a-domain-specialist-agents-fan-out" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        A. Domain Specialist Agents (Fan-Out)
+        3. Deterministic Guardrails &amp; Payload Deobfuscation
       
     </span>
   </a>
@@ -823,10 +794,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#b-lead-soc-correlation-agent-fan-in" class="md-nav__link">
+  <a href="#4-local-mitre-attck-rag-srckbretrieverpy" class="md-nav__link">
     <span class="md-ellipsis">
       
-        B. Lead SOC Correlation Agent (Fan-In)
+        4. Local MITRE ATT&amp;CK RAG (src/kb/retriever.py)
       
     </span>
   </a>
@@ -834,38 +805,21 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#c-closed-loop-action-pipeline" class="md-nav__link">
+  <a href="#5-interactive-agent-tooling-structured-outputs-srcagenttoolspy-nodespy" class="md-nav__link">
     <span class="md-ellipsis">
       
-        C. Closed-Loop Action Pipeline
+        5. Interactive Agent Tooling &amp; Structured Outputs (src/agent/tools.py, nodes.py)
       
     </span>
   </a>
   
 </li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#forensic-data-lifecycle-sqlite-persistence" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        💾 Forensic Data Lifecycle &amp; SQLite Persistence
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="💾 Forensic Data Lifecycle &amp; SQLite Persistence">
-      <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#storage-efficiency-instant-replay" class="md-nav__link">
+  <a href="#6-storage-lifecycle-zero-raw-artifact-bloat-srcdbcase_managerpy" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Storage Efficiency &amp; Instant Replay
+        6. Storage Lifecycle &amp; Zero Raw-Artifact Bloat (src/db/case_manager.py)
       
     </span>
   </a>
@@ -897,153 +851,83 @@
   
 
 
-<h1 id="sentinel-architecture-multi-agent-flow">SENTINEL Architecture &amp; Multi-Agent Flow</h1>
-<p>SENTINEL utilizes a modular, multi-agent AI architecture built on <strong>LangGraph</strong>. By decomposing complex forensic investigations into specialized sub-agents with strict deterministic guardrails, SENTINEL avoids prompt context exhaustion, minimizes hallucinations, and maintains auditable causality chains across multiple forensic domains.</p>
+<h1 id="system-architecture">System Architecture</h1>
+<p>SENTINEL is engineered as a modular, hybrid <strong>deterministic-to-agentic DFIR pipeline</strong> powered by <strong>LangGraph</strong>. Instead of sending unparsed log dumps to a single monolithic LLM prompt, SENTINEL isolates telemetry parsing, signature detection, payload deobfuscation, vector knowledge retrieval, domain reasoning, and automated response into discrete, schema-validated stages.</p>
 <hr />
-<h2 id="high-level-state-machine-langgraph-dag">🏗️ High-Level State Machine (LangGraph DAG)</h2>
-<p>The core orchestration engine operates as a Directed Acyclic Graph (DAG) using a shared, strictly typed <code>AgentState</code>:</p>
+<h2 id="execution-pipeline-langgraph-dag">Execution Pipeline (LangGraph DAG)</h2>
 <pre class="mermaid"><code>flowchart TD
-    subgraph INGESTION["1. Heterogeneous Ingestion &amp; Deterministic Layer"]
-        RAW["Uploaded Telemetry (.evtx, .pcap/.pcapng, .log/.audit, .json, .mem, .eml)"] --&gt; PARSER["Parser Node + Base64 Pre-Decoder"]
-        PARSER --&gt; SIGMA["Sigma Rule Engine (YAML)"]
-        PARSER --&gt; YARA["YARA Scanner (.yar)"]
-        PARSER --&gt; NORM["ForensicArtifact Normalization (Pydantic)"]
+    subgraph INGESTION["1. Ingestion, Normalization &amp; Guardrails"]
+        RAW["Evidence Files (.evtx, .pcap/.pcapng, .log/.audit, .json, .mem, .eml)"] --&gt; PARSER["Parser Node + Base64 Pre-Decoder"]
+        PARSER --&gt; SIGMA["Sigma YAML Rule Engine"]
+        PARSER --&gt; YARA["YARA Signature Engine"]
+        PARSER --&gt; NORM["ForensicArtifact Normalization"]
     end
 
-    subgraph RAG_KB["Local Knowledge Retrieval Layer"]
-        CHROMA[("Cached ChromaDB Vector Store\n(MITRE ATT&amp;CK STIX 2.1)")]
-        NORM -.-&gt; |Semantic Similarity| CHROMA
+    subgraph RAG_KB["2. Local Threat Intel Vector Store"]
+        CHROMA[("Cached ChromaDB HNSW Index\n(MITRE ATT&amp;CK STIX 2.1)")]
+        NORM -.-&gt; |all-MiniLM-L6-v2 Similarity| CHROMA
     end
 
-    subgraph DOMAIN_AGENTS["2. Domain-Specific Forensic Agents (Fan-Out)"]
-        NORM --&gt; EP["Endpoint &amp; Cloud Analyst Agent\n(EVTX, Linux, Cloud &amp; Bound Tools)"]
-        NORM --&gt; NET["Network Analyst Agent\n(Streaming PCAP, Entropy &amp; Lookup Tools)"]
-        NORM --&gt; MEM["Memory Analyst Agent\n(Volatility 3 &amp; YARA Matches)"]
-        NORM --&gt; EML["Email Analyst Agent\n(SPF/DKIM &amp; Phishing Lures)"]
+    subgraph DOMAIN_AGENTS["3. Domain Specialist Agents (Fan-Out)"]
+        NORM --&gt; EP["Endpoint &amp; Cloud Analyst\n(EVTX, Linux, Cloud + Tools)"]
+        NORM --&gt; NET["Network Analyst\n(Streaming PCAP, Entropy + Tools)"]
+        NORM --&gt; MEM["Memory Analyst\n(Volatility 3 &amp; YARA Hits)"]
+        NORM --&gt; EML["Email / Phishing Analyst\n(SPF/DKIM &amp; Lure URLs)"]
     end
 
-    subgraph CORRELATION["3. Cognitive Synthesis &amp; Correlation (Fan-In)"]
-        EP --&gt; LEAD["Lead SOC Correlation Agent\n(Multi-Domain Timeline Fusion)"]
+    subgraph CORRELATION["4. Correlation &amp; Closed-Loop Response (Fan-In)"]
+        EP --&gt; LEAD["Lead SOC Correlation Agent\n(Chronological Causality Fusion)"]
         NET --&gt; LEAD
         MEM --&gt; LEAD
         EML --&gt; LEAD
-    end
-
-    subgraph CLOSED_LOOP["4. Actionable Response Pipeline"]
-        LEAD --&gt; REP["Reporter Node\n(Markdown &amp; STIX 2.1)"]
-        REP --&gt; SOAR["SOAR Remediation Agent\n(Netsh, Iptables, EDR API)"]
+        LEAD --&gt; REP["Reporter Node\n(Markdown + STIX 2.1)"]
+        REP --&gt; SOAR["SOAR Remediation Agent\n(Netsh, Iptables, EDR APIs, Sigma/YARA)"]
         SOAR --&gt; HUNT["SIEM Threat Hunter\n(Splunk SPL, KQL, EQL)"]
-        HUNT --&gt; TICKET["Automated Ticketing Engine\n(Jira REST API JSON)"]
+        HUNT --&gt; TICKET["Ticketing Engine\n(Schema-Validated Jira JSON)"]
     end
 
-    subgraph PRESENTATION["5. Presentation &amp; SOC Dashboard"]
-        TICKET --&gt; UI["Streamlit SOC Dashboard"]
-        UI --&gt; GANTT["Plotly Chronological Timeline"]
-        UI --&gt; GRAPH["Vis.js Force-Directed Attack Graph"]
-        UI --&gt; SQLITE[("Persistent SQLite Archive\n(sentinel.db)")]
+    subgraph STORAGE_UI["5. Persistence &amp; Access Plane"]
+        TICKET --&gt; UI["Streamlit SOC Console (:8501)"]
+        TICKET --&gt; API["FastAPI REST Backend (:8000)"]
+        PARSER -.-&gt; MCP["MCP JSON-RPC 2.0 Server (stdio)"]
+        UI --&gt; SQLITE[("SQLite Archive\n(data/sentinel.db)")]
+        API --&gt; SQLITE
     end</code></pre>
 <hr />
-<h2 id="detailed-component-breakdown">🔍 Detailed Component Breakdown</h2>
-<h3 id="1-ingestion-normalization-srcschemapy">1. Ingestion &amp; Normalization (<code>src/schema.py</code>)</h3>
-<p>Incoming telemetry files are parsed and normalized into standard <code>ForensicArtifact</code> Pydantic models:</p>
+<h2 id="key-subsystems">Key Subsystems</h2>
+<h3 id="1-canonical-telemetry-schema-srcschemapy">1. Canonical Telemetry Schema (<code>src/schema.py</code>)</h3>
+<p>All heterogeneous telemetry sources normalize into <code>ForensicArtifact</code> Pydantic models with strict ISO-8601 UTC timestamps (<code>YYYY-MM-DDTHH:MM:SSZ</code> via <code>utc_now_iso()</code> and <code>unix_to_iso()</code>):</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="k">class</span><span class="w"> </span><span class="nc">ForensicArtifact</span><span class="p">(</span><span class="n">BaseModel</span><span class="p">):</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">timestamp</span><span class="p">:</span> <span class="nb">str</span>          <span class="c1"># ISO 8601 normalized event timestamp</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">source_type</span><span class="p">:</span> <span class="nb">str</span>        <span class="c1"># e.g., EVTX_4688, PCAP_DNS_TUNNEL, EML_URL</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">host</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span>     <span class="c1"># Hostname or IP address</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">user</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span>     <span class="c1"># Username or account identifier</span>
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">details</span><span class="p">:</span> <span class="nb">str</span>            <span class="c1"># Raw command line, DNS query, or header summary</span>
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">ioc_detected</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="c1"># Extracted IP, domain, hash, or suspicious URL</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">timestamp</span><span class="p">:</span> <span class="nb">str</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">source_type</span><span class="p">:</span> <span class="nb">str</span>             <span class="c1"># e.g., EVTX_4688, PCAP_DNS_TUNNEL, LINUX_AUDITD_EXECVE, CLOUD_AWS_CLOUDTRAIL</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">host</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">user</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">details</span><span class="p">:</span> <span class="nb">str</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">ioc_detected</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
 </code></pre></div>
-<h3 id="2-deterministic-guardrails-payload-enrichment">2. Deterministic Guardrails &amp; Payload Enrichment</h3>
-<p>To ensure reliable, auditable detection of known malicious indicators:
-* <strong>Payload Deobfuscation (<code>src/agent/tools.py</code>):</strong> Automatically decodes Base64 / UTF-16LE <code>-EncodedCommand</code> PowerShell strings, nested gzip payloads, hex, and URL encodings prior to LLM reasoning.
-* <strong>Sigma Engine (<code>src/parsers/sigma_scanner.py</code>):</strong> Ingests YAML Sigma rules from <code>rules/sigma/</code>. Supports list patterns, modifiers (<code>|contains</code>, <code>|startswith</code>, <code>|endswith</code>, <code>|re</code>), and multi-selection conditions (<code>1 of</code>, <code>all of</code>) across Windows EVTX, Linux <code>auditd</code>/syslog, AWS CloudTrail, Azure Activity Logs, and network telemetry.
-* <strong>YARA Engine (<code>src/parsers/yara_scanner.py</code>):</strong> Automatically compiles <code>.yar</code> signatures from <code>rules/yara/</code> to scan memory dumps and file binaries for PsExec artifacts, lateral movement tools, and ransomware headers.</p>
-<h3 id="3-local-rag-mitre-attck-mapping-srckb">3. Local RAG &amp; MITRE ATT&amp;CK Mapping (<code>src/kb/</code>)</h3>
+<h3 id="2-streaming-domain-specific-parsers-srcparsers">2. Streaming &amp; Domain-Specific Parsers (<code>src/parsers/</code>)</h3>
 <ul>
-<li><strong>Embedding Model:</strong> <code>all-MiniLM-L6-v2</code> dense sentence representations running locally via <code>sentence-transformers</code> (cached via <code>@lru_cache</code> for fast repeat lookups).</li>
-<li><strong>Vector Store:</strong> <strong>ChromaDB</strong> indexed against enterprise MITRE ATT&amp;CK STIX 2.1 objects.</li>
-<li><strong>Operation:</strong> When suspicious activities are identified, SENTINEL performs semantic vector similarity queries to retrieve exact MITRE Technique IDs (e.g., <code>T1059.001 - PowerShell</code>, <code>T1071.004 - DNS Tunneling</code>, <code>T1566.002 - Spearphishing Link</code>).</li>
+<li><strong>Windows EVTX (<code>evtx_parser.py</code>):</strong> Extracts high-value Security and PowerShell telemetry (<code>4624</code>, <code>4625</code>, <code>4688</code>, <code>4104</code>, <code>7045</code>).</li>
+<li><strong>Streaming Network PCAP (<code>pcap_parser.py</code>):</strong> Uses Scapy <code>PcapReader</code> / <code>PcapNgReader</code> for constant-memory streaming over large packet captures, computes Shannon entropy over DNS queries ($H &gt; 4.5$ or length $&gt; 60$) to surface DNS tunneling, extracts HTTP traffic, and flags C2 beacons based on repetitive destination flows.</li>
+<li><strong>Linux Auditd &amp; Syslog (<code>linux_parser.py</code>):</strong> Decodes hex-encoded <code>PROCTITLE</code>/<code>EXECVE</code> records, tracks <code>sudo</code> privilege escalation, and aggregates SSH authentication failures ($\ge 5$) into brute-force alerts.</li>
+<li><strong>Cloud Audit Logs (<code>cloud_parser.py</code>):</strong> Normalizes AWS CloudTrail (<code>CreateAccessKey</code>, <code>StopLogging</code>, <code>AssumeRole</code>, <code>AuthorizeSecurityGroupIngress</code>) and Azure Activity Logs (<code>roleAssignments/write</code>, <code>storageAccounts/listKeys</code>) across JSON and JSONL inputs.</li>
+<li><strong>Email (<code>eml_parser.py</code>) &amp; Memory (<code>mem_parser.py</code>):</strong> Parses RFC 5322 headers (<code>Authentication-Results</code>), URLs, and attachment MD5 hashes, and wraps Volatility 3 (<code>windows.pslist</code>, <code>windows.netscan</code>, <code>windows.malfind</code>) with <code>python -m volatility3</code> fallback.</li>
 </ul>
-<hr />
-<h2 id="the-multi-agent-pipeline">🤖 The Multi-Agent Pipeline</h2>
-<h3 id="a-domain-specialist-agents-fan-out">A. Domain Specialist Agents (Fan-Out)</h3>
-<p>Rather than overloading a single model with thousands of disparate logs, four dedicated sub-agents evaluate their prioritized forensic domains (<code>_prioritize_artifacts</code>) independently:</p>
-<ol>
-<li><strong>💻 Endpoint &amp; Cloud Analyst Agent:</strong></li>
-<li>Examines Windows Security logs (<code>4624</code>, <code>4625</code>, <code>4688</code>, <code>4104</code>, <code>7045</code>), Linux <code>auditd</code>/<code>syslog</code>, AWS CloudTrail, Azure Activity Logs, and Sigma detections.</li>
-<li>
-<p>Uses bound tools (<code>lookup_mitre</code>, <code>decode_base64_payload</code>) to verify obfuscated commands and ATT&amp;CK techniques.</p>
-</li>
-<li>
-<p><strong>🌐 Network Analyst Agent:</strong></p>
-</li>
-<li>Streams PCAP/PCAPNG captures in $O(1)$ memory via Scapy <code>PcapReader</code>/<code>PcapNgReader</code>.</li>
-<li>Computes <strong>Shannon Entropy</strong> over DNS subdomains to flag DNS tunneling tools, extracts HTTP payloads, and detects C2 beacons.</li>
-<li>
-<p>Binds <code>calculate_entropy</code> and local RFC1918/domain <code>whois_dns_lookup</code> tools.</p>
-</li>
-<li>
-<p><strong>🧠 Memory Analyst Agent:</strong></p>
-</li>
-<li>Evaluates Volatility 3 outputs (<code>windows.pslist</code>, <code>windows.netscan</code>, <code>windows.malfind</code>).</li>
-<li>
-<p>Detects reflective DLL injection, process hollowing, and in-RAM YARA signature hits.</p>
-</li>
-<li>
-<p><strong>📧 Email / Phishing Analyst Agent:</strong></p>
-</li>
-<li>Audits RFC 5322 email headers for SPF (<code>Received-SPF</code>) and DKIM authentication failures.</li>
-<li>Extracts embedded hyperlink targets to uncover credential harvesting lures.</li>
-<li>Flags high-urgency social engineering patterns and suspicious file attachments.</li>
-</ol>
-<hr />
-<h3 id="b-lead-soc-correlation-agent-fan-in">B. Lead SOC Correlation Agent (Fan-In)</h3>
-<p>The <strong>Lead SOC Analyst</strong> acts as the synthesis hub. It takes the summarized intelligence outputs from all four domain specialists and fuses them into a <strong>single, chronological attack story</strong>.</p>
-<p>By reasoning over multi-source evidence, it establishes causality:
-$$\text{Phishing Lure} \xrightarrow{\text{Delivery}} \text{DNS Beacon} \xrightarrow{\text{C2 Established}} \text{Process Execution} \xrightarrow{\text{Privilege Escalation}} \text{Data Exfiltration}$$</p>
-<hr />
-<h3 id="c-closed-loop-action-pipeline">C. Closed-Loop Action Pipeline</h3>
-<p>Following correlation, SENTINEL automatically triggers proactive defensive actions:</p>
-<ol>
-<li><strong>🛡️ SOAR Remediation Agent:</strong></li>
-<li>Synthesizes host firewall commands (<code>netsh advfirewall</code> for Windows, <code>iptables</code> for Linux).</li>
-<li>Formats REST API payloads for active EDR isolation (CrowdStrike Falcon, Microsoft Defender API).</li>
-<li>
-<p>Generates custom Sigma and YARA rules to detect future occurrences of the observed threat.</p>
-</li>
-<li>
-<p><strong>🔍 SIEM Threat Hunter:</strong></p>
-</li>
-<li>Authors target hunting queries in <strong>Splunk SPL</strong> across index telemetry.</li>
-<li>Authors <strong>Microsoft Sentinel / Azure KQL</strong> queries targeting <code>DeviceProcessEvents</code> and <code>DeviceNetworkEvents</code>.</li>
-<li>
-<p>Authors <strong>Elastic EQL</strong> queries to trace parent-child process chains and network connections.</p>
-</li>
-<li>
-<p><strong>🎫 Automated Ticketing Engine:</strong></p>
-</li>
-<li>Transforms incident findings, timelines, and remediation recommendations into a structured, validated <strong>Jira / ServiceNow REST API JSON payload</strong>.</li>
-</ol>
-<hr />
-<h2 id="forensic-data-lifecycle-sqlite-persistence">💾 Forensic Data Lifecycle &amp; SQLite Persistence</h2>
-<p>SENTINEL uses a persistent SQLite database (<code>data/sentinel.db</code>) with a data reduction architecture:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>[ Raw Artifacts (temp_uploads/) ]  &lt;-- Multi-gigabyte PCAP, EVTX, RAM dumps
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>               │
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>               ▼ (Extracted &amp; Normalized)
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>[ Normalized ForensicArtifacts ]   &lt;-- Structured Pydantic objects (KB size)
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>               │
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>               ▼ (Investigated &amp; Correlated)
-<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>[ SQLite Database (data/sentinel.db) ] &lt;-- Permanent Case Archive
-<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>               │
-<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>               ▼ (Instant Retrieval)
-<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a>[ Dashboard "Case History" Replay ] &lt;-- Instant reconstruction of charts and reports
-</code></pre></div>
-<h3 id="storage-efficiency-instant-replay">Storage Efficiency &amp; Instant Replay</h3>
+<h3 id="3-deterministic-guardrails-payload-deobfuscation">3. Deterministic Guardrails &amp; Payload Deobfuscation</h3>
+<p>Before invoking LLMs:
+* <strong>Automatic Command Decoding:</strong> <code>parser_node()</code> detects <code>-enc</code> / <code>-EncodedCommand</code> PowerShell arguments and decodes UTF-16LE/Base64/Gzip/Hex payloads deterministically via <code>decode_base64_payload</code> so analysts see cleartext commands alongside raw artifacts.
+* <strong>Sigma &amp; YARA Scanners (<code>sigma_scanner.py</code>, <code>yara_scanner.py</code>):</strong> Rules in <code>rules/sigma/</code> (with support for list matching, <code>|contains</code>, <code>|startswith</code>, <code>|endswith</code>, <code>|re</code>, and <code>1 of</code> / <code>all of</code> conditions) and compiled <code>.yar</code> rules in <code>rules/yara/</code> evaluate deterministically against parsed artifacts.
+* <strong>Severity Prioritization (<code>_prioritize_artifacts</code>):</strong> When sub-agents inspect large logs, Sigma/YARA hits, DNS tunnels, C2 beacons, SSH brute-force alerts, and IOC-bearing records are prioritized ahead of benign events to preserve high-signal context within local model token limits.</p>
+<h3 id="4-local-mitre-attck-rag-srckbretrieverpy">4. Local MITRE ATT&amp;CK RAG (<code>src/kb/retriever.py</code>)</h3>
+<p><code>all-MiniLM-L6-v2</code> sentence embeddings paired with persistent <strong>ChromaDB</strong> (<code>data/chroma_db</code>) index Enterprise MITRE ATT&amp;CK STIX 2.1 attack patterns. Both the Chroma client and SentenceTransformer embedder are cached in memory via <code>@lru_cache</code> for millisecond follow-up lookups.</p>
+<h3 id="5-interactive-agent-tooling-structured-outputs-srcagenttoolspy-nodespy">5. Interactive Agent Tooling &amp; Structured Outputs (<code>src/agent/tools.py</code>, <code>nodes.py</code>)</h3>
 <ul>
-<li><strong>99.9% Data Reduction:</strong> Storing raw memory dumps or packet captures for every investigation is unsustainable. SENTINEL extracts high-value security evidence into serialized JSON strings in SQLite.</li>
-<li><strong>Zero Re-computation:</strong> When an archived case is opened in the dashboard, the pre-computed timelines, agent summaries, attack relationships, and reports are deserialized in milliseconds without re-invoking the LLM.</li>
+<li><strong>Tool Binding (<code>invoke_with_tools</code>):</strong> Endpoint/Cloud and Network specialists bind <code>lookup_mitre</code>, <code>decode_base64_payload</code>, <code>calculate_entropy</code>, and <code>whois_dns_lookup</code> with automatic tool-call execution loops and graceful fallback for local models without native function-calling schemas.</li>
+<li><strong>Jira JSON Repair (<code>_normalize_jira_json</code>):</strong> Validates and repairs LLM-generated ticket payloads so downstream REST/webhook consumers always receive valid JSON.</li>
+<li><strong>STIX 2.1 Exporter (<code>src/reporting/stix_exporter.py</code>):</strong> Maps deduplicated indicators cleanly to STIX <code>ipv4-addr</code>, <code>ipv6-addr</code>, <code>url</code>, <code>file:hashes</code> (MD5/SHA-1/SHA-256), and <code>domain-name</code> SCO patterns.</li>
 </ul>
+<h3 id="6-storage-lifecycle-zero-raw-artifact-bloat-srcdbcase_managerpy">6. Storage Lifecycle &amp; Zero Raw-Artifact Bloat (<code>src/db/case_manager.py</code>)</h3>
+<p>Uploaded evidence is written to temporary staging (<code>temp_uploads/</code> or <code>temp_api_uploads/</code>), parsed into lightweight normalized <code>ForensicArtifact</code> JSON arrays, and deleted upon completion. SQLite (<code>data/sentinel.db</code>) stores the compact artifacts, summaries, timelines, queries, and STIX inputs with automatic column migration (<code>PRAGMA table_info</code> + <code>ALTER TABLE</code>) across upgrades.</p>
 
 
 

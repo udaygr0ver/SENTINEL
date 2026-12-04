@@ -6,14 +6,12 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="Autonomous Multi-Agent Digital Forensics & Incident Response Platform powered by LangGraph, Local LLMs, and RAG.">
-      
-      
-        <meta name="author" content="Uday Grover">
+        <meta name="description" content="Self-Hosted, Air-Gapped Autonomous DFIR & Threat Hunting Platform powered by LangGraph, Ollama, and ChromaDB.">
       
       
       
-        <link rel="prev" href="../paper/">
+      
+        <link rel="prev" href="../roadmap/">
       
       
       
@@ -25,7 +23,7 @@
     
     
       
-        <title>Developer Guide - SENTINEL</title>
+        <title>Contributing & Dev Guide - SENTINEL</title>
       
     
     
@@ -76,7 +74,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#extending-sentinel-developer-guide" class="md-skip">
+        <a href="#developer-contributing-guide" class="md-skip">
           Skip to content
         </a>
       
@@ -110,7 +108,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              Developer Guide
+              Contributing & Dev Guide
             
           </span>
         </div>
@@ -226,13 +224,13 @@
   
   
     <li class="md-tabs__item">
-      <a href="../architecture/" class="md-tabs__link">
+      <a href="../deployment/" class="md-tabs__link">
         
   
   
     
   
-  Architecture & Multi-Agent Flow
+  Deployment & Docker
 
       </a>
     </li>
@@ -251,7 +249,45 @@
   
     
   
-  User Guide & Walkthrough
+  User Guide & API
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../architecture/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Architecture
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../benchmarks/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Benchmarks & Validation
 
       </a>
     </li>
@@ -270,26 +306,7 @@
   
     
   
-  Differentiation & Endterm Roadmap
-
-      </a>
-    </li>
-  
-
-      
-        
-  
-  
-  
-  
-    <li class="md-tabs__item">
-      <a href="../paper/" class="md-tabs__link">
-        
-  
-  
-    
-  
-  Research Paper (IEEE/ACM)
+  Comparison & Roadmap
 
       </a>
     </li>
@@ -310,7 +327,7 @@
   
     
   
-  Developer Guide
+  Contributing & Dev Guide
 
       </a>
     </li>
@@ -396,14 +413,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../architecture/" class="md-nav__link">
+      <a href="../deployment/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Architecture & Multi-Agent Flow
+    Deployment & Docker
   
 
     
@@ -430,7 +447,61 @@
   <span class="md-ellipsis">
     
   
-    User Guide & Walkthrough
+    User Guide & API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../benchmarks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Benchmarks & Validation
   
 
     
@@ -457,34 +528,7 @@
   <span class="md-ellipsis">
     
   
-    Differentiation & Endterm Roadmap
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../paper/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Research Paper (IEEE/ACM)
+    Comparison & Roadmap
   
 
     
@@ -520,7 +564,7 @@
   <span class="md-ellipsis">
     
   
-    Developer Guide
+    Contributing & Dev Guide
   
 
     
@@ -538,7 +582,7 @@
   <span class="md-ellipsis">
     
   
-    Developer Guide
+    Contributing & Dev Guide
   
 
     
@@ -564,10 +608,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#codebase-layout" class="md-nav__link">
+  <a href="#codebase-map" class="md-nav__link">
     <span class="md-ellipsis">
       
-        📁 Codebase Layout
+        Codebase Map
       
     </span>
   </a>
@@ -575,22 +619,22 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#adding-custom-yara-sigma-rules" class="md-nav__link">
+  <a href="#adding-custom-detection-rules" class="md-nav__link">
     <span class="md-ellipsis">
       
-        🛡️ Adding Custom YARA &amp; Sigma Rules
+        Adding Custom Detection Rules
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="🛡️ Adding Custom YARA &amp; Sigma Rules">
+    <nav class="md-nav" aria-label="Adding Custom Detection Rules">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#1-adding-a-yara-rule" class="md-nav__link">
+  <a href="#1-yara-rules-rulesyara" class="md-nav__link">
     <span class="md-ellipsis">
       
-        1. Adding a YARA Rule
+        1. YARA Rules (rules/yara/)
       
     </span>
   </a>
@@ -598,10 +642,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#2-adding-a-sigma-rule" class="md-nav__link">
+  <a href="#2-sigma-rules-rulessigma" class="md-nav__link">
     <span class="md-ellipsis">
       
-        2. Adding a Sigma Rule
+        2. Sigma Rules (rules/sigma/)
       
     </span>
   </a>
@@ -617,105 +661,32 @@
   <a href="#writing-a-new-forensic-parser" class="md-nav__link">
     <span class="md-ellipsis">
       
-        🔌 Writing a New Forensic Parser
+        Writing a New Forensic Parser
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="🔌 Writing a New Forensic Parser">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#step-1-create-the-parser-in-srcparsers" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Step 1: Create the Parser in src/parsers/
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#step-2-register-in-srcagentnodespy-and-srcmcp_serverpy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Step 2: Register in src/agent/nodes.py and src/mcp_server.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
         <li class="md-nav__item">
-  <a href="#adding-or-modifying-langgraph-agents" class="md-nav__link">
+  <a href="#adding-tools-agents" class="md-nav__link">
     <span class="md-ellipsis">
       
-        🤖 Adding or Modifying LangGraph Agents
+        Adding Tools &amp; Agents
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="🤖 Adding or Modifying LangGraph Agents">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#creating-a-new-agent-node" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Creating a New Agent Node
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
         <li class="md-nav__item">
-  <a href="#testing-guidelines" class="md-nav__link">
+  <a href="#running-tests-documentation-locally" class="md-nav__link">
     <span class="md-ellipsis">
       
-        🧪 Testing Guidelines
+        Running Tests &amp; Documentation Locally
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="🧪 Testing Guidelines">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#running-tests" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Running Tests
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#adding-a-unit-test" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Adding a Unit Test
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -754,10 +725,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#codebase-layout" class="md-nav__link">
+  <a href="#codebase-map" class="md-nav__link">
     <span class="md-ellipsis">
       
-        📁 Codebase Layout
+        Codebase Map
       
     </span>
   </a>
@@ -765,22 +736,22 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#adding-custom-yara-sigma-rules" class="md-nav__link">
+  <a href="#adding-custom-detection-rules" class="md-nav__link">
     <span class="md-ellipsis">
       
-        🛡️ Adding Custom YARA &amp; Sigma Rules
+        Adding Custom Detection Rules
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="🛡️ Adding Custom YARA &amp; Sigma Rules">
+    <nav class="md-nav" aria-label="Adding Custom Detection Rules">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#1-adding-a-yara-rule" class="md-nav__link">
+  <a href="#1-yara-rules-rulesyara" class="md-nav__link">
     <span class="md-ellipsis">
       
-        1. Adding a YARA Rule
+        1. YARA Rules (rules/yara/)
       
     </span>
   </a>
@@ -788,10 +759,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#2-adding-a-sigma-rule" class="md-nav__link">
+  <a href="#2-sigma-rules-rulessigma" class="md-nav__link">
     <span class="md-ellipsis">
       
-        2. Adding a Sigma Rule
+        2. Sigma Rules (rules/sigma/)
       
     </span>
   </a>
@@ -807,105 +778,32 @@
   <a href="#writing-a-new-forensic-parser" class="md-nav__link">
     <span class="md-ellipsis">
       
-        🔌 Writing a New Forensic Parser
+        Writing a New Forensic Parser
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="🔌 Writing a New Forensic Parser">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#step-1-create-the-parser-in-srcparsers" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Step 1: Create the Parser in src/parsers/
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#step-2-register-in-srcagentnodespy-and-srcmcp_serverpy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Step 2: Register in src/agent/nodes.py and src/mcp_server.py
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
         <li class="md-nav__item">
-  <a href="#adding-or-modifying-langgraph-agents" class="md-nav__link">
+  <a href="#adding-tools-agents" class="md-nav__link">
     <span class="md-ellipsis">
       
-        🤖 Adding or Modifying LangGraph Agents
+        Adding Tools &amp; Agents
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="🤖 Adding or Modifying LangGraph Agents">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#creating-a-new-agent-node" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Creating a New Agent Node
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
         <li class="md-nav__item">
-  <a href="#testing-guidelines" class="md-nav__link">
+  <a href="#running-tests-documentation-locally" class="md-nav__link">
     <span class="md-ellipsis">
       
-        🧪 Testing Guidelines
+        Running Tests &amp; Documentation Locally
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="🧪 Testing Guidelines">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#running-tests" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Running Tests
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#adding-a-unit-test" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Adding a Unit Test
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -929,173 +827,144 @@
   
 
 
-<h1 id="extending-sentinel-developer-guide">Extending SENTINEL: Developer Guide</h1>
-<p>SENTINEL is built with modularity as a first-class engineering principle. This guide details how to add custom detection rules, implement new forensic parsers, extend LangGraph agent nodes, and run the automated test suite.</p>
+<h1 id="developer-contributing-guide">Developer &amp; Contributing Guide</h1>
+<p>SENTINEL is built around clean module boundaries so security engineers can drop in new detection rules, write custom log parsers, add MCP tools, or extend LangGraph agents cleanly.</p>
 <hr />
-<h2 id="codebase-layout">📁 Codebase Layout</h2>
+<h2 id="codebase-map">Codebase Map</h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>src/
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>├── agent/
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>│   ├── graph.py          # LangGraph DAG compiler and node edge routing
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>│   ├── nodes.py          # Multi-agent implementations &amp; tool-calling loop
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>│   ├── state.py          # AgentState TypedDict schema definition
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>│   └── tools.py          # Forensic tools (decoders, entropy, WHOIS, RAG)
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>│   ├── graph.py          # LangGraph DAG compiler and routing edges
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>│   ├── nodes.py          # Parser, domain specialists, correlation, SOAR, hunting, ticketing
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>│   ├── state.py          # AgentState TypedDict schema
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>│   └── tools.py          # Decoders, entropy scoring, WHOIS lookup, IOC regex &amp; MITRE tool
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>├── db/
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>│   └── case_manager.py   # SQLite persistence layer with schema auto-migration
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>│   └── case_manager.py   # SQLite persistence layer with automatic schema migration
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>├── enrichment/
-<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>│   └── threat_intel.py   # VirusTotal &amp; AbuseIPDB client connectors
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>│   └── threat_intel.py   # Optional VirusTotal &amp; AbuseIPDB API clients
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>├── eval/
-<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>│   ├── adversary_emulation.py # Closed-loop Atomic-style containment verifier
-<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>│   ├── benchmark.py      # Multi-domain quantitative benchmark suite
-<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>│   └── metrics.py        # Precision/Recall/F1 and causality scorers
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>│   ├── adversary_emulation.py # Closed-loop Sigma containment verification harness
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>│   ├── benchmark.py      # Multi-domain precision/recall/latency evaluator
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>│   └── metrics.py        # PRF &amp; causality scoring utilities
 <a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>├── kb/
-<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>│   ├── ingest_mitre.py   # MITRE ATT&amp;CK STIX 2.1 embedding ingestion
-<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>│   └── retriever.py      # Cached ChromaDB vector similarity interface
-<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>├── parsers/              # Native forensic parser suite
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>│   ├── ingest_mitre.py   # MITRE ATT&amp;CK STIX 2.1 embedding ingestion script
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>│   └── retriever.py      # Cached ChromaDB vector similarity search
+<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>├── parsers/
 <a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>│   ├── cloud_parser.py   # AWS CloudTrail &amp; Azure Activity Log parser
 <a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>│   ├── eml_parser.py     # RFC 5322 email &amp; phishing parser
 <a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>│   ├── evtx_parser.py    # Windows EVTX XML parser
 <a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>│   ├── linux_parser.py   # Linux auditd &amp; syslog/auth.log parser
-<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>│   ├── mem_parser.py     # Volatility 3 RAM parser
+<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>│   ├── mem_parser.py     # Volatility 3 RAM plugin wrapper
 <a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>│   ├── pcap_parser.py    # Streaming Scapy PCAP/PCAPNG &amp; DNS entropy parser
-<a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>│   ├── sigma_scanner.py  # Sigma YAML rule evaluator (modifiers &amp; conditions)
+<a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>│   ├── sigma_scanner.py  # YAML Sigma rule evaluator (modifiers &amp; boolean conditions)
 <a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>│   └── yara_scanner.py   # Compiled YARA signature scanner
 <a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>├── reporting/
-<a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a>│   ├── graph_viz.py      # Vis.js attack relationship graph renderer
-<a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a>│   ├── stix_exporter.py  # OASIS STIX 2.1 JSON bundle generator
-<a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a>│   └── timeline_viz.py   # Plotly Gantt chronological timeline generator
-<a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a>├── api.py                # FastAPI REST interface
-<a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a>├── app.py                # Streamlit SOC dashboard
-<a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a>├── mcp_server.py         # Model Context Protocol (MCP) JSON-RPC stdio server
-<a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a>└── schema.py             # ForensicArtifact model &amp; UTC timestamp helpers
+<a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a>│   ├── graph_viz.py      # Vis.js attack relationship graph builder
+<a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a>│   ├── stix_exporter.py  # OASIS STIX 2.1 bundle exporter
+<a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a>│   └── timeline_viz.py   # Plotly chronological scatter chart builder
+<a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a>├── api.py                # FastAPI REST service
+<a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a>├── app.py                # Streamlit SOC web console
+<a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a>├── mcp_server.py         # JSON-RPC 2.0 MCP stdio server
+<a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a>└── schema.py             # ForensicArtifact model &amp; UTC ISO timestamp helpers
 </code></pre></div>
 <hr />
-<h2 id="adding-custom-yara-sigma-rules">🛡️ Adding Custom YARA &amp; Sigma Rules</h2>
-<p>SENTINEL's parser node automatically discovers and compiles rules located in the <code>rules/</code> directory.</p>
-<h3 id="1-adding-a-yara-rule">1. Adding a YARA Rule</h3>
-<p>Drop any <code>.yar</code> or <code>.yara</code> file into <code>rules/yara/</code>. The engine compiles all files in the directory on startup.</p>
-<p><strong>Example: <code>rules/yara/suspicious_dropper.yar</code></strong>
+<h2 id="adding-custom-detection-rules">Adding Custom Detection Rules</h2>
+<p>When deploying with Docker Compose, <code>./rules</code> is mounted read-only at <code>/app/rules:ro</code>. Restart the stack (<code>docker compose restart</code>) after adding rules.</p>
+<h3 id="1-yara-rules-rulesyara">1. YARA Rules (<code>rules/yara/</code>)</h3>
+<p>Drop <code>.yar</code> or <code>.yara</code> files into <code>rules/yara/</code>:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kd">rule</span><span class="w"> </span>S<span class="n">uspicious_Powershell_Dropper</span><span class="w"> </span><span class="p">{</span>
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">    </span><span class="k">meta</span><span class="p">:</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">        </span><span class="n">description</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"Detects hidden download cradles in script files or memory"</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">        </span><span class="n">author</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"SENTINEL SOC"</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">        </span><span class="n">description</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"Detects hidden PowerShell download cradles"</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">        </span><span class="n">author</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"SOC Engineering"</span>
 <a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="w">        </span><span class="n">mitre</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"T1059.001"</span>
 <a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="w">    </span><span class="k">strings</span><span class="p">:</span>
-<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="w">        </span><span class="nv">$cradle1</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"Net.WebClient"</span><span class="w"> </span><span class="nb">ascii</span><span class="w"> </span><span class="nb">nocase</span>
-<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="w">        </span><span class="nv">$cradle2</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"DownloadString"</span><span class="w"> </span><span class="nb">ascii</span><span class="w"> </span><span class="nb">nocase</span>
-<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="w">        </span><span class="nv">$cradle3</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"IEX"</span><span class="w"> </span><span class="nb">ascii</span><span class="w"> </span><span class="nb">nocase</span>
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="w">        </span><span class="nv">$c1</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"Net.WebClient"</span><span class="w"> </span><span class="nb">ascii</span><span class="w"> </span><span class="nb">nocase</span>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="w">        </span><span class="nv">$c2</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"DownloadString"</span><span class="w"> </span><span class="nb">ascii</span><span class="w"> </span><span class="nb">nocase</span>
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="w">        </span><span class="nv">$c3</span><span class="w"> </span><span class="p">=</span><span class="w"> </span><span class="s2">"IEX"</span><span class="w"> </span><span class="nb">ascii</span><span class="w"> </span><span class="nb">nocase</span>
 <a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="w">    </span><span class="k">condition</span><span class="p">:</span>
 <a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="w">        </span><span class="ow">all</span><span class="w"> </span><span class="nb">of</span><span class="w"> </span><span class="nb">them</span>
 <a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="p">}</span>
-</code></pre></div></p>
-<h3 id="2-adding-a-sigma-rule">2. Adding a Sigma Rule</h3>
-<p>Drop any <code>.yml</code> or <code>.yaml</code> file into <code>rules/sigma/</code>.</p>
-<p><strong>Example: <code>rules/sigma/process_injection.yml</code></strong>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="nt">title</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Potential Process Injection via CreateRemoteThread</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">e4b23c91-4d1a-4f9e-a89e-b9b9c9d9e9e9</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Detects process injection attempts using suspicious utility binaries.</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="nt">status</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">experimental</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="nt">author</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">SENTINEL Threat Intel</span>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="nt">tags</span><span class="p">:</span>
-<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">attack.t1055</span>
-<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">attack.privilege_escalation</span>
-<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="nt">logsource</span><span class="p">:</span>
-<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="w">    </span><span class="nt">category</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">process_creation</span>
-<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="w">    </span><span class="nt">product</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">windows</span>
-<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="nt">detection</span><span class="p">:</span>
-<a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="w">    </span><span class="nt">selection</span><span class="p">:</span>
-<a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a><span class="w">        </span><span class="nt">EventID</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">4688</span>
-<a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a><span class="w">        </span><span class="nt">CommandLine|contains</span><span class="p">:</span><span class="w"> </span><span class="s">'inject.exe'</span>
-<a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a><span class="w">    </span><span class="nt">condition</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">selection</span>
-<a id="__codelineno-2-17" name="__codelineno-2-17" href="#__codelineno-2-17"></a><span class="nt">level</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">critical</span>
-</code></pre></div></p>
-<hr />
-<h2 id="writing-a-new-forensic-parser">🔌 Writing a New Forensic Parser</h2>
-<p>To add support for an additional telemetry format (e.g., Zeek HTTP/DNS TSV logs or Kubernetes Audit logs):</p>
-<h3 id="step-1-create-the-parser-in-srcparsers">Step 1: Create the Parser in <code>src/parsers/</code></h3>
-<p>Implement a function that accepts the evidence file path and returns a list of normalized <code>ForensicArtifact</code> objects:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="c1"># src/parsers/k8s_audit_parser.py</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">List</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">src.schema</span><span class="w"> </span><span class="kn">import</span> <span class="n">ForensicArtifact</span><span class="p">,</span> <span class="n">utc_now_iso</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="k">def</span><span class="w"> </span><span class="nf">parse_k8s_audit</span><span class="p">(</span><span class="n">file_path</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">List</span><span class="p">[</span><span class="n">ForensicArtifact</span><span class="p">]:</span>
-<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>    <span class="n">artifacts</span> <span class="o">=</span> <span class="p">[]</span>
-<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>    <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">file_path</span><span class="p">,</span> <span class="s2">"r"</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">errors</span><span class="o">=</span><span class="s2">"ignore"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
-<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a>        <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">f</span><span class="p">:</span>
-<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a>            <span class="n">event</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">line</span><span class="p">)</span>
-<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a>            <span class="k">if</span> <span class="n">event</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"verb"</span><span class="p">)</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"create"</span><span class="p">,</span> <span class="s2">"exec"</span><span class="p">):</span>
-<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a>                <span class="n">artifacts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
-<a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a>                    <span class="n">ForensicArtifact</span><span class="p">(</span>
-<a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a>                        <span class="n">timestamp</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"requestReceivedTimestamp"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">utc_now_iso</span><span class="p">(),</span>
-<a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a>                        <span class="n">source_type</span><span class="o">=</span><span class="s2">"K8S_AUDIT"</span><span class="p">,</span>
-<a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a>                        <span class="n">host</span><span class="o">=</span><span class="s2">"k8s-apiserver"</span><span class="p">,</span>
-<a id="__codelineno-3-17" name="__codelineno-3-17" href="#__codelineno-3-17"></a>                        <span class="n">user</span><span class="o">=</span><span class="p">(</span><span class="n">event</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"user"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"username"</span><span class="p">,</span> <span class="s2">"UNKNOWN"</span><span class="p">),</span>
-<a id="__codelineno-3-18" name="__codelineno-3-18" href="#__codelineno-3-18"></a>                        <span class="n">details</span><span class="o">=</span><span class="sa">f</span><span class="s2">"Verb=</span><span class="si">{</span><span class="n">event</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'verb'</span><span class="p">)</span><span class="si">}</span><span class="s2"> URI=</span><span class="si">{</span><span class="n">event</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'requestURI'</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
-<a id="__codelineno-3-19" name="__codelineno-3-19" href="#__codelineno-3-19"></a>                        <span class="n">ioc_detected</span><span class="o">=</span><span class="p">(</span><span class="n">event</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"sourceIPs"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[</span><span class="kc">None</span><span class="p">])[</span><span class="mi">0</span><span class="p">],</span>
-<a id="__codelineno-3-20" name="__codelineno-3-20" href="#__codelineno-3-20"></a>                    <span class="p">)</span>
-<a id="__codelineno-3-21" name="__codelineno-3-21" href="#__codelineno-3-21"></a>                <span class="p">)</span>
-<a id="__codelineno-3-22" name="__codelineno-3-22" href="#__codelineno-3-22"></a>    <span class="k">return</span> <span class="n">artifacts</span>
 </code></pre></div>
-<h3 id="step-2-register-in-srcagentnodespy-and-srcmcp_serverpy">Step 2: Register in <code>src/agent/nodes.py</code> and <code>src/mcp_server.py</code></h3>
-<p>In <code>parser_node()</code>, route the target file extension or schema to your new parser:
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="k">elif</span> <span class="n">fp</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">".k8s.jsonl"</span><span class="p">):</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>    <span class="n">artifacts</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">parse_k8s_audit</span><span class="p">(</span><span class="n">fp</span><span class="p">))</span>
-</code></pre></div></p>
-<hr />
-<h2 id="adding-or-modifying-langgraph-agents">🤖 Adding or Modifying LangGraph Agents</h2>
-<p>The multi-agent state is defined in <code>src/agent/state.py</code> using <code>AgentState(TypedDict)</code>:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="k">class</span><span class="w"> </span><span class="nc">AgentState</span><span class="p">(</span><span class="n">TypedDict</span><span class="p">):</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>    <span class="n">file_paths</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>    <span class="n">llm_model</span><span class="p">:</span> <span class="nb">str</span>
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>    <span class="n">artifacts</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="n">ForensicArtifact</span><span class="p">]</span>
-<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>    <span class="n">endpoint_summary</span><span class="p">:</span> <span class="nb">str</span>
-<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a>    <span class="n">network_summary</span><span class="p">:</span> <span class="nb">str</span>
-<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a>    <span class="n">memory_summary</span><span class="p">:</span> <span class="nb">str</span>
-<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a>    <span class="n">email_summary</span><span class="p">:</span> <span class="nb">str</span>
-<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a>    <span class="n">timeline</span><span class="p">:</span> <span class="nb">str</span>
-<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a>    <span class="n">report</span><span class="p">:</span> <span class="nb">str</span>
-<a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a>    <span class="n">remediation_plan</span><span class="p">:</span> <span class="nb">str</span>
-<a id="__codelineno-5-12" name="__codelineno-5-12" href="#__codelineno-5-12"></a>    <span class="n">threat_hunt_queries</span><span class="p">:</span> <span class="nb">str</span>
-<a id="__codelineno-5-13" name="__codelineno-5-13" href="#__codelineno-5-13"></a>    <span class="n">jira_ticket</span><span class="p">:</span> <span class="nb">str</span>
-<a id="__codelineno-5-14" name="__codelineno-5-14" href="#__codelineno-5-14"></a>    <span class="n">messages</span><span class="p">:</span> <span class="n">Annotated</span><span class="p">[</span><span class="n">Sequence</span><span class="p">[</span><span class="n">BaseMessage</span><span class="p">],</span> <span class="n">operator</span><span class="o">.</span><span class="n">add</span><span class="p">]</span>
+<h3 id="2-sigma-rules-rulessigma">2. Sigma Rules (<code>rules/sigma/</code>)</h3>
+<p>Drop <code>.yml</code> or <code>.yaml</code> files into <code>rules/sigma/</code>. The scanner supports field modifiers (<code>|contains</code>, <code>|startswith</code>, <code>|endswith</code>, <code>|re</code>), lists of patterns, and <code>1 of</code> / <code>all of</code> conditions across Windows, Linux, Cloud, and DNS telemetry:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="nt">title</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Kubernetes Exec Into Pod Container</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">f7c12d31-8b42-4e21-9c01-1234567890ab</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="nt">status</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">experimental</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="nt">author</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">SOC Engineering</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="nt">tags</span><span class="p">:</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">attack.t1609</span>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="nt">logsource</span><span class="p">:</span>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="w">    </span><span class="nt">product</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">linux</span>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="w">    </span><span class="nt">category</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">process_creation</span>
+<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="nt">detection</span><span class="p">:</span>
+<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="w">    </span><span class="nt">selection</span><span class="p">:</span>
+<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="w">        </span><span class="nt">Details|contains</span><span class="p">:</span>
+<a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="w">            </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">'kubectl</span><span class="nv"> </span><span class="s">exec'</span>
+<a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a><span class="w">            </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">'pods/exec'</span>
+<a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a><span class="w">    </span><span class="nt">condition</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">selection</span>
+<a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a><span class="nt">level</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">high</span>
 </code></pre></div>
-<h3 id="creating-a-new-agent-node">Creating a New Agent Node</h3>
+<hr />
+<h2 id="writing-a-new-forensic-parser">Writing a New Forensic Parser</h2>
 <ol>
+<li>Add a parser module under <code>src/parsers/</code> returning <code>list[ForensicArtifact]</code> and using <code>utc_now_iso()</code> from <code>src.schema</code>:</li>
+</ol>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="c1"># src/parsers/k8s_audit_parser.py</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="kn">from</span><span class="w"> </span><span class="nn">src.schema</span><span class="w"> </span><span class="kn">import</span> <span class="n">ForensicArtifact</span><span class="p">,</span> <span class="n">utc_now_iso</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="k">def</span><span class="w"> </span><span class="nf">parse_k8s_audit</span><span class="p">(</span><span class="n">file_path</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">ForensicArtifact</span><span class="p">]:</span>
+<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a>    <span class="n">artifacts</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">ForensicArtifact</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
+<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a>    <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">file_path</span><span class="p">,</span> <span class="s2">"r"</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">errors</span><span class="o">=</span><span class="s2">"ignore"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
+<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a>        <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">f</span><span class="p">:</span>
+<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a>            <span class="n">event</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">line</span><span class="p">)</span>
+<a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a>            <span class="k">if</span> <span class="n">event</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"verb"</span><span class="p">)</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"create"</span><span class="p">,</span> <span class="s2">"exec"</span><span class="p">):</span>
+<a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a>                <span class="n">artifacts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+<a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a>                    <span class="n">ForensicArtifact</span><span class="p">(</span>
+<a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a>                        <span class="n">timestamp</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"requestReceivedTimestamp"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">utc_now_iso</span><span class="p">(),</span>
+<a id="__codelineno-3-17" name="__codelineno-3-17" href="#__codelineno-3-17"></a>                        <span class="n">source_type</span><span class="o">=</span><span class="s2">"K8S_AUDIT"</span><span class="p">,</span>
+<a id="__codelineno-3-18" name="__codelineno-3-18" href="#__codelineno-3-18"></a>                        <span class="n">host</span><span class="o">=</span><span class="s2">"k8s-apiserver"</span><span class="p">,</span>
+<a id="__codelineno-3-19" name="__codelineno-3-19" href="#__codelineno-3-19"></a>                        <span class="n">user</span><span class="o">=</span><span class="p">(</span><span class="n">event</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"user"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"username"</span><span class="p">,</span> <span class="s2">"UNKNOWN"</span><span class="p">),</span>
+<a id="__codelineno-3-20" name="__codelineno-3-20" href="#__codelineno-3-20"></a>                        <span class="n">details</span><span class="o">=</span><span class="sa">f</span><span class="s2">"Verb=</span><span class="si">{</span><span class="n">event</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'verb'</span><span class="p">)</span><span class="si">}</span><span class="s2"> URI=</span><span class="si">{</span><span class="n">event</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'requestURI'</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+<a id="__codelineno-3-21" name="__codelineno-3-21" href="#__codelineno-3-21"></a>                        <span class="n">ioc_detected</span><span class="o">=</span><span class="p">(</span><span class="n">event</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"sourceIPs"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[</span><span class="kc">None</span><span class="p">])[</span><span class="mi">0</span><span class="p">],</span>
+<a id="__codelineno-3-22" name="__codelineno-3-22" href="#__codelineno-3-22"></a>                    <span class="p">)</span>
+<a id="__codelineno-3-23" name="__codelineno-3-23" href="#__codelineno-3-23"></a>                <span class="p">)</span>
+<a id="__codelineno-3-24" name="__codelineno-3-24" href="#__codelineno-3-24"></a>    <span class="k">return</span> <span class="n">artifacts</span>
+</code></pre></div>
+<ol>
+<li>Register the file extension routing in:</li>
+<li><code>parser_node()</code> in <code>src/agent/nodes.py</code></li>
+<li><code>_parse_any_file()</code> in <code>src/mcp_server.py</code></li>
 <li>
-<p>Define the node function in <code>src/agent/nodes.py</code>:
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">cloud_analyst_node</span><span class="p">(</span><span class="n">state</span><span class="p">:</span> <span class="n">AgentState</span><span class="p">):</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">    </span><span class="sd">"""Analyzes AWS CloudTrail or Azure Activity Logs."""</span>
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>    <span class="n">chat</span> <span class="o">=</span> <span class="n">get_llm</span><span class="p">(</span><span class="n">state</span><span class="p">)</span>
-<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>    <span class="n">sys_msg</span> <span class="o">=</span> <span class="n">SystemMessage</span><span class="p">(</span><span class="n">content</span><span class="o">=</span><span class="s2">"You are an expert Cloud Security Analyst..."</span><span class="p">)</span>
-<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a>    <span class="n">user_msg</span> <span class="o">=</span> <span class="n">HumanMessage</span><span class="p">(</span><span class="n">content</span><span class="o">=</span><span class="sa">f</span><span class="s2">"Analyze these cloud artifacts: </span><span class="si">{</span><span class="n">state</span><span class="p">[</span><span class="s1">'artifacts'</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a>    <span class="n">response</span> <span class="o">=</span> <span class="n">chat</span><span class="o">.</span><span class="n">invoke</span><span class="p">([</span><span class="n">sys_msg</span><span class="p">,</span> <span class="n">user_msg</span><span class="p">])</span>
-<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a>    <span class="k">return</span> <span class="p">{</span><span class="s2">"cloud_summary"</span><span class="p">:</span> <span class="n">response</span><span class="o">.</span><span class="n">content</span><span class="p">}</span>
-</code></pre></div></p>
+<p><code>st.file_uploader(type=[...])</code> in <code>src/app.py</code></p>
 </li>
 <li>
-<p>Register the node in <code>src/agent/graph.py</code>:
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="n">workflow</span><span class="o">.</span><span class="n">add_node</span><span class="p">(</span><span class="s2">"cloud_agent"</span><span class="p">,</span> <span class="n">cloud_analyst_node</span><span class="p">)</span>
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="n">workflow</span><span class="o">.</span><span class="n">add_edge</span><span class="p">(</span><span class="s2">"parser"</span><span class="p">,</span> <span class="s2">"cloud_agent"</span><span class="p">)</span>
-<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="n">workflow</span><span class="o">.</span><span class="n">add_edge</span><span class="p">(</span><span class="s2">"cloud_agent"</span><span class="p">,</span> <span class="s2">"correlation"</span><span class="p">)</span>
-</code></pre></div></p>
+<p>Add mocked/fixture unit tests in <code>tests/</code> so CI passes deterministically without external services.</p>
 </li>
 </ol>
 <hr />
-<h2 id="testing-guidelines">🧪 Testing Guidelines</h2>
-<p>SENTINEL enforces unit testing for all parsers and rule evaluations.</p>
-<h3 id="running-tests">Running Tests</h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>pytest<span class="w"> </span>-v
+<h2 id="adding-tools-agents">Adding Tools &amp; Agents</h2>
+<ul>
+<li><strong>Adding an Agent Tool:</strong> Define a <code>@tool</code> function in <code>src/agent/tools.py</code>, append it to <code>FORENSIC_TOOLS</code>, and bind it in <code>invoke_with_tools(...)</code> for the relevant analyst node.</li>
+<li><strong>Adding an MCP Tool:</strong> Register its JSON Schema in <code>MCP_TOOLS</code> and route execution inside <code>_execute_tool()</code> in <code>src/mcp_server.py</code>.</li>
+<li><strong>Adding a Graph Node:</strong> Update <code>AgentState</code> in <code>src/agent/state.py</code>, implement the node in <code>src/agent/nodes.py</code>, wire its edges in <code>src/agent/graph.py</code>, and add state tracking in <code>src/app.py</code> and <code>src/api.py</code>.</li>
+</ul>
+<hr />
+<h2 id="running-tests-documentation-locally">Running Tests &amp; Documentation Locally</h2>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="c1"># Run full unit &amp; integration test suite</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>pytest<span class="w"> </span>-v
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="c1"># Run parser coverage report</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="nv">PYTHONPATH</span><span class="o">=</span>.<span class="w"> </span>pytest<span class="w"> </span>--cov<span class="o">=</span>src.parsers<span class="w"> </span>tests/
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="c1"># Validate documentation links &amp; build static MkDocs site</span>
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>mkdocs<span class="w"> </span>build<span class="w"> </span>--strict
+<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a>
+<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="c1"># Live-reload local docs preview</span>
+<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a>mkdocs<span class="w"> </span>serve
 </code></pre></div>
-<h3 id="adding-a-unit-test">Adding a Unit Test</h3>
-<p>Create tests in <code>tests/test_&lt;component&gt;.py</code>:
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">test_parse_custom_log</span><span class="p">(</span><span class="n">tmp_path</span><span class="p">):</span>
-<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>    <span class="n">log_file</span> <span class="o">=</span> <span class="n">tmp_path</span> <span class="o">/</span> <span class="s2">"test.log"</span>
-<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>    <span class="n">log_file</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span><span class="s2">"type=EXECVE a0=sudo a1=bash</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
-<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>    <span class="n">artifacts</span> <span class="o">=</span> <span class="n">parse_auditd</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">log_file</span><span class="p">))</span>
-<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a>    <span class="k">assert</span> <span class="nb">len</span><span class="p">(</span><span class="n">artifacts</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span>
-<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a>    <span class="k">assert</span> <span class="n">artifacts</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">source_type</span> <span class="o">==</span> <span class="s2">"LINUX_AUDITD"</span>
-</code></pre></div></p>
-<p>All contributions must pass <code>pytest</code> with zero warnings before merging.</p>
 
 
 

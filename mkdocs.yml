@@ -1,6 +1,5 @@
 site_name: SENTINEL
-site_description: Autonomous Multi-Agent Digital Forensics & Incident Response Platform powered by LangGraph, Local LLMs, and RAG.
-site_author: Uday Grover
+site_description: Self-Hosted, Air-Gapped Autonomous DFIR & Threat Hunting Platform powered by LangGraph, Ollama, and ChromaDB.
 repo_url: https://github.com/udaygr0ver/SENTINEL
 repo_name: udaygr0ver/SENTINEL
 
@@ -20,11 +19,12 @@ theme:
 
 nav:
   - Overview: index.md
-  - Architecture & Multi-Agent Flow: architecture.md
-  - User Guide & Walkthrough: usage.md
-  - Differentiation & Endterm Roadmap: roadmap.md
-  - Research Paper (IEEE/ACM): paper.md
-  - Developer Guide: development.md
+  - Deployment & Docker: deployment.md
+  - User Guide & API: usage.md
+  - Architecture: architecture.md
+  - Benchmarks & Validation: benchmarks.md
+  - Comparison & Roadmap: roadmap.md
+  - Contributing & Dev Guide: development.md
 
 markdown_extensions:
   - pymdownx.highlight:

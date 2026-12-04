@@ -6,17 +6,15 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="Autonomous Multi-Agent Digital Forensics & Incident Response Platform powered by LangGraph, Local LLMs, and RAG.">
-      
-      
-        <meta name="author" content="Uday Grover">
+        <meta name="description" content="Self-Hosted, Air-Gapped Autonomous DFIR & Threat Hunting Platform powered by LangGraph, Ollama, and ChromaDB.">
       
       
       
-        <link rel="prev" href="../usage/">
+      
+        <link rel="prev" href="../benchmarks/">
       
       
-        <link rel="next" href="../paper/">
+        <link rel="next" href="../development/">
       
       
         
@@ -27,7 +25,7 @@
     
     
       
-        <title>Differentiation & Endterm Roadmap - SENTINEL</title>
+        <title>Comparison & Roadmap - SENTINEL</title>
       
     
     
@@ -78,7 +76,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#competitive-differentiation-endterm-roadmap" class="md-skip">
+        <a href="#platform-comparison-product-roadmap" class="md-skip">
           Skip to content
         </a>
       
@@ -112,7 +110,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              Differentiation & Endterm Roadmap
+              Comparison & Roadmap
             
           </span>
         </div>
@@ -228,13 +226,13 @@
   
   
     <li class="md-tabs__item">
-      <a href="../architecture/" class="md-tabs__link">
+      <a href="../deployment/" class="md-tabs__link">
         
   
   
     
   
-  Architecture & Multi-Agent Flow
+  Deployment & Docker
 
       </a>
     </li>
@@ -253,7 +251,45 @@
   
     
   
-  User Guide & Walkthrough
+  User Guide & API
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../architecture/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Architecture
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../benchmarks/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Benchmarks & Validation
 
       </a>
     </li>
@@ -274,26 +310,7 @@
   
     
   
-  Differentiation & Endterm Roadmap
-
-      </a>
-    </li>
-  
-
-      
-        
-  
-  
-  
-  
-    <li class="md-tabs__item">
-      <a href="../paper/" class="md-tabs__link">
-        
-  
-  
-    
-  
-  Research Paper (IEEE/ACM)
+  Comparison & Roadmap
 
       </a>
     </li>
@@ -312,7 +329,7 @@
   
     
   
-  Developer Guide
+  Contributing & Dev Guide
 
       </a>
     </li>
@@ -398,14 +415,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../architecture/" class="md-nav__link">
+      <a href="../deployment/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Architecture & Multi-Agent Flow
+    Deployment & Docker
   
 
     
@@ -432,7 +449,61 @@
   <span class="md-ellipsis">
     
   
-    User Guide & Walkthrough
+    User Guide & API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../benchmarks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Benchmarks & Validation
   
 
     
@@ -468,7 +539,7 @@
   <span class="md-ellipsis">
     
   
-    Differentiation & Endterm Roadmap
+    Comparison & Roadmap
   
 
     
@@ -486,7 +557,7 @@
   <span class="md-ellipsis">
     
   
-    Differentiation & Endterm Roadmap
+    Comparison & Roadmap
   
 
     
@@ -512,71 +583,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#how-sentinel-differs-from-pre-existing-solutions" class="md-nav__link">
+  <a href="#comparison-with-existing-platforms" class="md-nav__link">
     <span class="md-ellipsis">
       
-        🥊 How SENTINEL Differs from Pre-Existing Solutions
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="🥊 How SENTINEL Differs from Pre-Existing Solutions">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#1-vs-traditional-siem-soar-splunk-microsoft-sentinel-cortex-xsoar" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        1. vs. Traditional SIEM &amp; SOAR (Splunk, Microsoft Sentinel, Cortex XSOAR)
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#2-vs-cloud-based-ai-tools-microsoft-security-copilot-crowdstrike-charlotte-ai" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        2. vs. Cloud-Based AI Tools (Microsoft Security Copilot, CrowdStrike Charlotte AI)
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#3-vs-forensic-suites-autopsy-ftk-imager-volatility" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        3. vs. Forensic Suites (Autopsy, FTK Imager, Volatility)
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#4-vs-generic-llm-chatbots-chatgpt-prompt-wrappers" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        4. vs. Generic LLM Chatbots (ChatGPT / Prompt Wrappers)
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#comprehensive-feature-comparison-matrix" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        📊 Comprehensive Feature Comparison Matrix
+        Comparison with Existing Platforms
       
     </span>
   </a>
@@ -584,22 +594,33 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#midterm-to-endterm-execution-sprints-15" class="md-nav__link">
+  <a href="#where-each-paradigm-fits" class="md-nav__link">
     <span class="md-ellipsis">
       
-        🗺️ Midterm-to-Endterm Execution (Sprints 1–5)
+        Where Each Paradigm Fits
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="🗺️ Midterm-to-Endterm Execution (Sprints 1–5)">
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#engineering-roadmap" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Engineering Roadmap
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Engineering Roadmap">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#sprint-1-research-benchmarking-quantitative-evaluation-srceval" class="md-nav__link">
+  <a href="#current-release-v300" class="md-nav__link">
     <span class="md-ellipsis">
       
-        ✅ Sprint 1: Research Benchmarking &amp; Quantitative Evaluation (src/eval/)
+        Current Release (v3.0.0)
       
     </span>
   </a>
@@ -607,43 +628,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#sprint-2-autonomous-agent-tool-use-mcp-protocol-srcagenttoolspy-srcmcp_serverpy" class="md-nav__link">
+  <a href="#planned-enhancements" class="md-nav__link">
     <span class="md-ellipsis">
       
-        ✅ Sprint 2: Autonomous Agent Tool-Use &amp; MCP Protocol (src/agent/tools.py, src/mcp_server.py)
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#sprint-3-big-data-ingestion-linux-cloud-telemetry-srcparsers" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        ✅ Sprint 3: Big-Data Ingestion &amp; Linux / Cloud Telemetry (src/parsers/)
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#sprint-4-closed-loop-adversary-emulation-srcevaladversary_emulationpy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        ✅ Sprint 4: Closed-Loop Adversary Emulation (src/eval/adversary_emulation.py)
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#sprint-5-production-packaging-academic-paper-final-defense" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        ✅ Sprint 5: Production Packaging, Academic Paper &amp; Final Defense
+        Planned Enhancements
       
     </span>
   </a>
@@ -670,33 +658,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../paper/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Research Paper (IEEE/ACM)
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../development/" class="md-nav__link">
         
   
@@ -704,7 +665,7 @@
   <span class="md-ellipsis">
     
   
-    Developer Guide
+    Contributing & Dev Guide
   
 
     
@@ -744,71 +705,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#how-sentinel-differs-from-pre-existing-solutions" class="md-nav__link">
+  <a href="#comparison-with-existing-platforms" class="md-nav__link">
     <span class="md-ellipsis">
       
-        🥊 How SENTINEL Differs from Pre-Existing Solutions
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="🥊 How SENTINEL Differs from Pre-Existing Solutions">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#1-vs-traditional-siem-soar-splunk-microsoft-sentinel-cortex-xsoar" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        1. vs. Traditional SIEM &amp; SOAR (Splunk, Microsoft Sentinel, Cortex XSOAR)
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#2-vs-cloud-based-ai-tools-microsoft-security-copilot-crowdstrike-charlotte-ai" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        2. vs. Cloud-Based AI Tools (Microsoft Security Copilot, CrowdStrike Charlotte AI)
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#3-vs-forensic-suites-autopsy-ftk-imager-volatility" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        3. vs. Forensic Suites (Autopsy, FTK Imager, Volatility)
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#4-vs-generic-llm-chatbots-chatgpt-prompt-wrappers" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        4. vs. Generic LLM Chatbots (ChatGPT / Prompt Wrappers)
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#comprehensive-feature-comparison-matrix" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        📊 Comprehensive Feature Comparison Matrix
+        Comparison with Existing Platforms
       
     </span>
   </a>
@@ -816,22 +716,33 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#midterm-to-endterm-execution-sprints-15" class="md-nav__link">
+  <a href="#where-each-paradigm-fits" class="md-nav__link">
     <span class="md-ellipsis">
       
-        🗺️ Midterm-to-Endterm Execution (Sprints 1–5)
+        Where Each Paradigm Fits
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="🗺️ Midterm-to-Endterm Execution (Sprints 1–5)">
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#engineering-roadmap" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Engineering Roadmap
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Engineering Roadmap">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#sprint-1-research-benchmarking-quantitative-evaluation-srceval" class="md-nav__link">
+  <a href="#current-release-v300" class="md-nav__link">
     <span class="md-ellipsis">
       
-        ✅ Sprint 1: Research Benchmarking &amp; Quantitative Evaluation (src/eval/)
+        Current Release (v3.0.0)
       
     </span>
   </a>
@@ -839,43 +750,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#sprint-2-autonomous-agent-tool-use-mcp-protocol-srcagenttoolspy-srcmcp_serverpy" class="md-nav__link">
+  <a href="#planned-enhancements" class="md-nav__link">
     <span class="md-ellipsis">
       
-        ✅ Sprint 2: Autonomous Agent Tool-Use &amp; MCP Protocol (src/agent/tools.py, src/mcp_server.py)
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#sprint-3-big-data-ingestion-linux-cloud-telemetry-srcparsers" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        ✅ Sprint 3: Big-Data Ingestion &amp; Linux / Cloud Telemetry (src/parsers/)
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#sprint-4-closed-loop-adversary-emulation-srcevaladversary_emulationpy" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        ✅ Sprint 4: Closed-Loop Adversary Emulation (src/eval/adversary_emulation.py)
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#sprint-5-production-packaging-academic-paper-final-defense" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        ✅ Sprint 5: Production Packaging, Academic Paper &amp; Final Defense
+        Planned Enhancements
       
     </span>
   </a>
@@ -907,150 +785,107 @@
   
 
 
-<h1 id="competitive-differentiation-endterm-roadmap">Competitive Differentiation &amp; Endterm Roadmap</h1>
-<p>This document outlines SENTINEL's unique scientific and engineering advantages over pre-existing cybersecurity platforms, followed by the week-by-week development roadmap leading to the final Endterm capstone defense.</p>
+<h1 id="platform-comparison-product-roadmap">Platform Comparison &amp; Product Roadmap</h1>
+<p>SENTINEL bridges the gap between passive rule-based log collectors, cloud-bound AI copilots, and manual forensic toolkits by running a full multi-agent investigation stack completely locally.</p>
 <hr />
-<h2 id="how-sentinel-differs-from-pre-existing-solutions">🥊 How SENTINEL Differs from Pre-Existing Solutions</h2>
-<p>To understand SENTINEL's novelty, we benchmark it against the four prevailing paradigms in enterprise cybersecurity:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>┌────────────────────────────────────────────────────────────────────────────────────────┐
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>│                               CYBERSECURITY ARCHITECTURES                              │
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>├────────────────────────┬────────────────────────┬──────────────────────────────────────┤
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>│ 1. Legacy SIEM / SOAR  │ 2. Cloud AI Copilots   │ 3. Raw DFIR Tools    │ 4. SENTINEL   │
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>│ (Splunk, Microsoft     │ (Microsoft Security    │ (Autopsy, FTK,       │ (Autonomous,  │
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>│ Sentinel, Cortex SOAR) │ Copilot, Charlotte AI) │ Volatility CLI)      │ Local Multi-  │
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>│                        │                        │                      │ Agent DFIR)   │
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>└────────────────────────┴────────────────────────┴──────────────────────┴───────────────┘
-</code></pre></div>
-<h3 id="1-vs-traditional-siem-soar-splunk-microsoft-sentinel-cortex-xsoar">1. vs. Traditional SIEM &amp; SOAR (Splunk, Microsoft Sentinel, Cortex XSOAR)</h3>
-<ul>
-<li><strong>The Problem:</strong> Traditional SIEMs are passive, rule-based log aggregation databases. During a multi-stage attack, they generate dozens of disconnected alerts (e.g., an alert from the firewall, an alert from Windows event logs, an alert from the email gateway). Human Tier-1/Tier-2 analysts must spend 45+ minutes manually stitching logs together into an incident story. SOAR playbooks are rigid Python scripts that break as soon as an attacker modifies minor command-line parameters.</li>
-<li><strong>The SENTINEL Advantage:</strong> SENTINEL is <strong>autonomous and generative</strong>. Instead of creating 10 disconnected alerts, it synthesizes the entire intrusion into a <strong>single, chronological causality narrative</strong> (e.g., <em>"Attacker lured user via phishing email → established C2 beacon → executed PowerShell → exfiltrated credentials"</em>), and dynamically authors custom containment rules (firewall, EDR API, Sigma).</li>
-</ul>
-<h3 id="2-vs-cloud-based-ai-tools-microsoft-security-copilot-crowdstrike-charlotte-ai">2. vs. Cloud-Based AI Tools (Microsoft Security Copilot, CrowdStrike Charlotte AI)</h3>
-<ul>
-<li><strong>The Problem:</strong> Cloud Copilots send confidential enterprise telemetry over the WAN to commercial cloud LLMs. Incident response artifacts contain proprietary secrets, unhashed passwords, user PII, and sensitive network architecture. <strong>Sending this data to external APIs violates GDPR, HIPAA, SOC 2, and destroys legal attorney-client privilege during corporate breach litigation.</strong> Furthermore, they lock customers into proprietary ecosystems (Defender/Falcon).</li>
-<li><strong>The SENTINEL Advantage:</strong> <strong>100% Privacy-Preserving and Air-Gapped.</strong> Zero bytes leave the machine. It runs entirely on local quantized open-weights models (<code>Llama 3.1</code> via Ollama) and local vector embeddings (<code>ChromaDB</code>). It is vendor-agnostic and ingests raw open forensic standards (<code>.evtx</code>, <code>.pcap</code>, <code>.mem</code>, <code>.eml</code>).</li>
-</ul>
-<h3 id="3-vs-forensic-suites-autopsy-ftk-imager-volatility">3. vs. Forensic Suites (Autopsy, FTK Imager, Volatility)</h3>
-<ul>
-<li><strong>The Problem:</strong> These tools are <strong>extractors, not analyzers</strong>. They dump massive tables of raw data (e.g., 500 processes from <code>pslist</code>, thousands of raw packets in Wireshark) but cannot deduce <em>intent</em>, correlate across domains, or recommend defensive actions.</li>
-<li><strong>The SENTINEL Advantage:</strong> SENTINEL acts as a <strong>virtual Tier-2/Tier-3 forensic analyst team</strong>. It reasons over raw evidence, calculates entropy to identify DNS tunnels, extracts IOCs, matches MITRE ATT&amp;CK techniques, and auto-generates SIEM queries and Jira tickets.</li>
-</ul>
-<h3 id="4-vs-generic-llm-chatbots-chatgpt-prompt-wrappers">4. vs. Generic LLM Chatbots (ChatGPT / Prompt Wrappers)</h3>
-<ul>
-<li><strong>The Problem:</strong> Dumping raw logs into ChatGPT causes massive token exhaustion and dangerous <strong>hallucinations</strong> (inventing fake IP addresses or hallucinating attack stages).</li>
-<li><strong>The SENTINEL Advantage:</strong> <strong>Hybrid Deterministic-to-Probabilistic Guardrails.</strong> High-severity artifacts are first grounded against hardened Sigma and YARA rules before reaching the LLMs. The multi-agent fan-out ensures domain models stay focused on their specific telemetry.</li>
-</ul>
-<hr />
-<h2 id="comprehensive-feature-comparison-matrix">📊 Comprehensive Feature Comparison Matrix</h2>
+<h2 id="comparison-with-existing-platforms">Comparison with Existing Platforms</h2>
 <table>
 <thead>
 <tr>
-<th style="text-align: left;">Dimension / Capability</th>
+<th style="text-align: left;">Capability</th>
 <th style="text-align: left;">Legacy SIEM / SOAR</th>
-<th style="text-align: left;">Cloud AI (Security Copilot)</th>
-<th style="text-align: left;">Raw DFIR Suites (FTK, Volatility)</th>
-<th style="text-align: left;"><strong>SENTINEL (Our Solution)</strong></th>
+<th style="text-align: left;">Cloud AI Copilots</th>
+<th style="text-align: left;">Raw DFIR Suites</th>
+<th style="text-align: left;"><strong>SENTINEL</strong></th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td style="text-align: left;"><strong>Data Privacy &amp; Air-Gap</strong></td>
-<td style="text-align: left;">⚠️ Partial (On-prem DB)</td>
-<td style="text-align: left;">❌ Cloud Only (WAN Egress)</td>
-<td style="text-align: left;">✅ Local</td>
-<td style="text-align: left;"><strong>✅ 100% Local &amp; Air-Gapped</strong></td>
+<td style="text-align: left;"><strong>Deployment Model</strong></td>
+<td style="text-align: left;">On-prem / Cloud Cluster</td>
+<td style="text-align: left;">Cloud SaaS (WAN Egress)</td>
+<td style="text-align: left;">Local Desktop / CLI</td>
+<td style="text-align: left;"><strong>Self-Hosted Docker / Air-Gapped Local</strong></td>
 </tr>
 <tr>
-<td style="text-align: left;"><strong>Multi-Source Ingestion</strong></td>
-<td style="text-align: left;">⚠️ Log text only</td>
-<td style="text-align: left;">⚠️ Proprietary telemetry</td>
-<td style="text-align: left;">✅ Raw binaries/RAM/PCAP</td>
-<td style="text-align: left;"><strong>✅ Native EVTX, PCAP, RAM, EML</strong></td>
+<td style="text-align: left;"><strong>Data Privacy</strong></td>
+<td style="text-align: left;">Telemetry retained internally</td>
+<td style="text-align: left;">Prompts &amp; logs sent to external LLM APIs</td>
+<td style="text-align: left;">Fully local</td>
+<td style="text-align: left;"><strong>100% Local (<code>Ollama</code> + <code>ChromaDB</code> + <code>SQLite</code>)</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Native Telemetry</strong></td>
+<td style="text-align: left;">Log forwarding only</td>
+<td style="text-align: left;">Proprietary EDR/SIEM telemetry</td>
+<td style="text-align: left;">Disk / RAM / PCAP files</td>
+<td style="text-align: left;"><strong>EVTX, Streaming PCAP/NG, Linux Auditd, CloudTrail/Azure, RAM, EML</strong></td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Cross-Domain Correlation</strong></td>
-<td style="text-align: left;">❌ Manual by Analyst</td>
-<td style="text-align: left;">⚠️ Cloud Copilot Prompting</td>
-<td style="text-align: left;">❌ None</td>
-<td style="text-align: left;"><strong>✅ Autonomous LangGraph DAG</strong></td>
+<td style="text-align: left;">Manual rules &amp; analyst pivoting</td>
+<td style="text-align: left;">Natural-language Q&amp;A</td>
+<td style="text-align: left;">None</td>
+<td style="text-align: left;"><strong>Autonomous LangGraph Fan-Out / Fan-In</strong></td>
 </tr>
 <tr>
-<td style="text-align: left;"><strong>Hallucination Prevention</strong></td>
-<td style="text-align: left;">N/A (Static Rules)</td>
-<td style="text-align: left;">⚠️ Probabilistic only</td>
-<td style="text-align: left;">N/A (Raw Data)</td>
-<td style="text-align: left;"><strong>✅ Hybrid Deterministic Guardrails</strong></td>
+<td style="text-align: left;"><strong>Hallucination Mitigations</strong></td>
+<td style="text-align: left;">Static rules only</td>
+<td style="text-align: left;">Prompt engineering</td>
+<td style="text-align: left;">N/A</td>
+<td style="text-align: left;"><strong>YARA + Sigma + Deterministic Decoding + RAG</strong></td>
 </tr>
 <tr>
-<td style="text-align: left;"><strong>Automated Threat Hunting</strong></td>
-<td style="text-align: left;">❌ Requires manual query authoring</td>
-<td style="text-align: left;">⚠️ Natural Language to KQL</td>
-<td style="text-align: left;">❌ None</td>
-<td style="text-align: left;"><strong>✅ Multi-Dialect (SPL, KQL, EQL)</strong></td>
+<td style="text-align: left;"><strong>Threat Hunt Generation</strong></td>
+<td style="text-align: left;">Manual query writing</td>
+<td style="text-align: left;">Single-vendor (e.g., KQL only)</td>
+<td style="text-align: left;">None</td>
+<td style="text-align: left;"><strong>Splunk SPL, Microsoft KQL &amp; Elastic EQL</strong></td>
 </tr>
 <tr>
-<td style="text-align: left;"><strong>Automated SOAR Remediation</strong></td>
-<td style="text-align: left;">⚠️ Rigid predefined playbooks</td>
-<td style="text-align: left;">⚠️ Guided recommendations</td>
-<td style="text-align: left;">❌ None</td>
-<td style="text-align: left;"><strong>✅ Custom Netsh, Iptables, EDR API</strong></td>
+<td style="text-align: left;"><strong>Automated Containment</strong></td>
+<td style="text-align: left;">Rigid pre-built playbooks</td>
+<td style="text-align: left;">Advisory text suggestions</td>
+<td style="text-align: left;">None</td>
+<td style="text-align: left;"><strong>Netsh, Iptables, EDR APIs, Custom Sigma/YARA</strong></td>
 </tr>
 <tr>
-<td style="text-align: left;"><strong>Threat Intel Interoperability</strong></td>
-<td style="text-align: left;">⚠️ Add-on modules</td>
-<td style="text-align: left;">⚠️ Closed intelligence</td>
-<td style="text-align: left;">❌ None</td>
-<td style="text-align: left;"><strong>✅ Standard STIX 2.1 JSON Bundles</strong></td>
+<td style="text-align: left;"><strong>Automation &amp; Agent API</strong></td>
+<td style="text-align: left;">Proprietary REST webhooks</td>
+<td style="text-align: left;">Cloud portals</td>
+<td style="text-align: left;">CLI scripts</td>
+<td style="text-align: left;"><strong>FastAPI REST (<code>/docs</code>) + JSON-RPC 2.0 MCP Server</strong></td>
 </tr>
 <tr>
-<td style="text-align: left;"><strong>Cost &amp; Accessibility</strong></td>
-<td style="text-align: left;">💸 \$50k–\$200k/year</td>
-<td style="text-align: left;">💸 High per-query token cost</td>
-<td style="text-align: left;">💸 Expensive licenses</td>
-<td style="text-align: left;"><strong>🆓 Open-Source &amp; Self-Hosted</strong></td>
+<td style="text-align: left;"><strong>Threat Intel Standards</strong></td>
+<td style="text-align: left;">Plugin/connector dependent</td>
+<td style="text-align: left;">Platform-specific</td>
+<td style="text-align: left;">Limited CSV/JSON</td>
+<td style="text-align: left;"><strong>OASIS STIX 2.1 Bundles</strong></td>
 </tr>
 </tbody>
 </table>
 <hr />
-<h2 id="midterm-to-endterm-execution-sprints-15">🗺️ Midterm-to-Endterm Execution (Sprints 1–5)</h2>
-<p>All five sprints planned after the October 14th midterm have been delivered and verified in <strong>SENTINEL v3.0.0</strong>:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>OCT 14                OCT 28                NOV 11                NOV 26                DEC 04
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>MIDTERM               SPRINT 1-3            SPRINT 2-3            SPRINT 4              ENDTERM DEFENSE
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>   │                     │                     │                     │                     │
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>   ▼                     ▼                     ▼                     ▼                     ▼
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>[Baseline] ──────► [Streaming PCAP] ──► [Agent Tools &amp;] ────► [Adversary] ────► [Docker, Paper &amp;]
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>[Working]          [Linux &amp; Cloud ]     [MCP + Eval   ]       [Emulation]        [Final v3.0.0   ]
-<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>[System ]          [Telemetry     ]     [Benchmarks   ]       [100% Pass]        [24/24 Tests    ]
-</code></pre></div>
-<hr />
-<h3 id="sprint-1-research-benchmarking-quantitative-evaluation-srceval">✅ Sprint 1: Research Benchmarking &amp; Quantitative Evaluation (<code>src/eval/</code>)</h3>
+<h2 id="where-each-paradigm-fits">Where Each Paradigm Fits</h2>
 <ul>
-<li><strong>Implemented:</strong> Reproducible multi-domain benchmark harness (<code>src/eval/benchmark.py</code> &amp; <code>src/eval/metrics.py</code>) covering BOTS-style phishing + DNS tunneling + PowerShell, Linux SSH brute-force + sudo, AWS CloudTrail tampering, and DARPA-style WMI + VSS deletion.</li>
-<li><strong>Measured Results:</strong> <code>1.00</code> IOC Precision/Recall/F1, <code>1.00</code> Hybrid TTP Recall (improving from <code>0.50</code> Sigma-only on Scenario 1), <code>1.00</code> Causality Fidelity, and <code>1.62s</code> average latency vs. the 45-minute human Tier-2 baseline.</li>
+<li><strong>vs. SIEM / SOAR (Splunk, Microsoft Sentinel, Cortex XSOAR):</strong> Traditional SIEMs excel at long-term log retention and static alerting, but still rely heavily on human analysts to investigate cross-domain alerts or maintain brittle playbooks. SENTINEL acts as an autonomous triage layer that consumes exported evidence (or receives uploads via REST API) and returns unified attack timelines, threat hunts, and actionable firewall/Sigma remediations.</li>
+<li><strong>vs. Cloud Security Copilots (Security Copilot, Charlotte AI):</strong> Cloud copilots provide strong natural-language query translation inside single-vendor cloud suites, but require external telemetry egress and vendor lock-in. SENTINEL works completely offline on open-standard raw forensic captures across heterogeneous OS and cloud sources.</li>
+<li><strong>vs. Standalone DFIR Suites (Volatility, Wireshark, Autopsy):</strong> Low-level forensic tools extract raw tables of processes, sockets, and packets, leaving correlation and reporting to the responder. SENTINEL wraps raw parsers and adds multi-agent causality reasoning, MITRE ATT&amp;CK mapping, and SOAR output generation on top.</li>
 </ul>
 <hr />
-<h3 id="sprint-2-autonomous-agent-tool-use-mcp-protocol-srcagenttoolspy-srcmcp_serverpy">✅ Sprint 2: Autonomous Agent Tool-Use &amp; MCP Protocol (<code>src/agent/tools.py</code>, <code>src/mcp_server.py</code>)</h3>
+<h2 id="engineering-roadmap">Engineering Roadmap</h2>
+<h3 id="current-release-v300">Current Release (<code>v3.0.0</code>)</h3>
 <ul>
-<li><strong>Implemented:</strong> Interactive forensic tools bound via <code>invoke_with_tools()</code> (recursive Base64/UTF-16LE/Gzip/Hex decoding, sliding-window Shannon entropy, local RFC1918/domain classification, regex IOC extraction, cached ChromaDB MITRE lookup) plus a JSON-RPC 2.0 stdio <strong>Model Context Protocol (MCP)</strong> server exposing 8 tools and 2 resource URIs.</li>
+<li>Docker + Compose production stack (<code>sentinel-api</code>, <code>sentinel-ui</code>, host Ollama bridge)</li>
+<li>Streaming $O(1)$ PCAP/PCAPNG engine and Linux <code>auditd</code>/<code>syslog</code> + AWS CloudTrail/Azure parsers</li>
+<li>Tool-calling forensic sub-agents + zero-dependency JSON-RPC 2.0 MCP stdio server</li>
+<li>Automated quantitative benchmark (<code>src/eval/benchmark.py</code>) and closed-loop containment verifier (<code>src/eval/adversary_emulation.py</code>)</li>
 </ul>
-<hr />
-<h3 id="sprint-3-big-data-ingestion-linux-cloud-telemetry-srcparsers">✅ Sprint 3: Big-Data Ingestion &amp; Linux / Cloud Telemetry (<code>src/parsers/</code>)</h3>
+<h3 id="planned-enhancements">Planned Enhancements</h3>
 <ul>
-<li><strong>Implemented:</strong></li>
-<li>Memory-bounded streaming <code>PcapReader</code> / <code>PcapNgReader</code> engine in <code>pcap_parser.py</code>.</li>
-<li>Linux <code>auditd</code> and <code>syslog</code>/<code>auth.log</code> parser (<code>src/parsers/linux_parser.py</code>).</li>
-<li>AWS CloudTrail &amp; Azure Activity Log parser (<code>src/parsers/cloud_parser.py</code>) + upgraded Sigma engine and Linux/AWS Sigma rules.</li>
-</ul>
-<hr />
-<h3 id="sprint-4-closed-loop-adversary-emulation-srcevaladversary_emulationpy">✅ Sprint 4: Closed-Loop Adversary Emulation (<code>src/eval/adversary_emulation.py</code>)</h3>
-<ul>
-<li><strong>Implemented:</strong> Automated safe Atomic-style validation harness covering 5 ATT&amp;CK techniques (<code>T1059.001</code>, <code>T1047</code>, <code>T1490</code>, <code>T1071.004</code>, <code>T1548.003</code>), synthesizing Sigma rules + IOC blocklists and re-running telemetry to verify <strong><code>5/5</code> (<code>100%</code>)</strong> containment.</li>
-</ul>
-<hr />
-<h3 id="sprint-5-production-packaging-academic-paper-final-defense">✅ Sprint 5: Production Packaging, Academic Paper &amp; Final Defense</h3>
-<ul>
-<li><strong>Implemented:</strong> Hardened containerization (<code>Dockerfile</code>, <code>docker-compose.yml</code>, <code>.dockerignore</code>), <strong>🧪 Benchmark &amp; Emulation</strong> dashboard view, <code>/api/v1/benchmark</code> and <code>/api/v1/emulation</code> endpoints, and the IEEE/ACM capstone paper (<a href="../paper/"><code>paper.md</code></a>).</li>
+<li><strong>v3.1 — Asynchronous Worker Queue &amp; Kubernetes Helm Chart:</strong> Decouple heavy multi-GB forensic jobs into Celery/Redis background workers with Prometheus metrics and Helm deployment manifests.</li>
+<li><strong>v3.2 — SIEM Webhook Listeners &amp; Zeek Ingestion:</strong> Add native alert webhooks from Wazuh/Elastic/Splunk forwarders plus Zeek HTTP/DNS/SSL log and Kubernetes Audit parsers.</li>
+<li><strong>v3.3 — Dynamic Live Sandboxing &amp; Direct SOAR Execution:</strong> Optional integration with isolated Cuckoo/CAPE sandboxes for binary detonation and human-in-the-loop (HITL) approval gates before pushing firewall/EDR isolation commands directly to hosts.</li>
 </ul>
 
 

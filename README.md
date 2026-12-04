@@ -1,322 +1,227 @@
 # 🛡️ SENTINEL
-**Autonomous Multi-Agent Digital Forensics & Incident Response (DFIR) Platform**
 
-[![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-blue.svg)](https://www.python.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Architecture: LangGraph](https://img.shields.io/badge/Orchestration-LangGraph-purple.svg)](https://langchain-ai.github.io/langgraph/)
-[![Engine: Ollama](https://img.shields.io/badge/LLM-Llama_3.1_(Local)-orange.svg)](https://ollama.ai/)
-[![Privacy: 100% Local](https://img.shields.io/badge/Data_Privacy-100%25_Air--Gapped-green.svg)](#-privacy--zero-data-leakage)
-[![Tests: Passing](https://img.shields.io/badge/Tests-24%2F24_Passing-brightgreen.svg)](#-testing--validation)
-[![Endterm: v3.0.0](https://img.shields.io/badge/Version-v3.0.0_Endterm-cyan.svg)](#-roadmap-to-endterm)
+**Self-Hosted, Air-Gapped Autonomous DFIR & Threat Hunting Platform**
 
-SENTINEL is an **air-gapped, privacy-preserving, autonomous multi-agent incident response system** built to resolve two critical challenges in modern Security Operations Centers (SOCs): **alert fatigue** and **data privacy/legal privilege**.
+[![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-3776AB.svg)](https://www.python.org/)
+[![Docker Ready](https://img.shields.io/badge/Docker-Compose_Ready-2496ED.svg)](#-quick-start-with-docker-recommended)
+[![LangGraph](https://img.shields.io/badge/Orchestration-LangGraph-6B4FBB.svg)](https://langchain-ai.github.io/langgraph/)
+[![Ollama](https://img.shields.io/badge/Inference-Ollama_Local_LLM-FF6F00.svg)](https://ollama.com/)
+[![Air-Gapped](https://img.shields.io/badge/Privacy-100%25_Air--Gapped-10B981.svg)](#-security--air-gapped-design)
+[![MCP](https://img.shields.io/badge/MCP-JSON--RPC_2.0-0EA5E9.svg)](#-model-context-protocol-mcp-server)
 
-Instead of routing sensitive enterprise telemetry to public cloud AI APIs, SENTINEL operates **100% locally** using specialized **LangGraph** sub-agents, deterministic threat detection engines (Sigma & YARA), local vector embeddings (ChromaDB + MITRE ATT&CK), and local quantized LLMs (Llama 3.1 via Ollama). It correlates cross-domain forensic evidence into a unified chronological attack story, produces automated SOAR containment playbooks, generates multi-dialect SIEM detection queries, and exports standardized STIX 2.1 intelligence.
+**SENTINEL** is a privacy-first Digital Forensics and Incident Response (DFIR) platform that automates multi-source evidence triage, cross-domain attack correlation, and defensive response generation—entirely on your own infrastructure with zero external telemetry egress.
 
----
-
-## 🚀 Key Features
-
-* **Heterogeneous Evidence Ingestion:**
-  * 💻 **Endpoint Logs (`.evtx`):** Windows Security (4624, 4625, 4688), PowerShell ScriptBlock (4104), and Service Installations (7045).
-  * 🌐 **Streaming Network Captures (`.pcap`, `.pcapng`, `.cap`):** $O(1)$-memory streaming via Scapy `PcapReader`/`PcapNgReader`, HTTP stream extraction, Shannon entropy DNS tunneling detection, and statistical C2 beacon clustering.
-  * 🐧 **Linux Host Logs (`.log`, `.audit`):** Linux `auditd` (`EXECVE`, `SYSCALL`, hex `PROCTITLE`), `sshd` brute-force detection, and `sudo` escalation monitoring.
-  * ☁️ **Cloud Audit Logs (`.json`, `.jsonl`):** AWS CloudTrail (`CreateAccessKey`, `StopLogging`, IAM abuse) and Azure Activity Logs (`roleAssignments/write`, `storageAccounts/listKeys`).
-  * 🧠 **Memory Images (`.mem`, `.raw`, `.vmem`):** Volatility 3 integration for active processes, network sockets, and hidden code injections (`malfind`).
-  * 📧 **Phishing & Email Artifacts (`.eml`):** SPF/DKIM header authentication auditing, malicious URL extraction, and credential harvest lure detection.
-* **Autonomous Agent Tooling & MCP Interoperability:**
-  * **Forensic Tool Binding:** Sub-agents utilize recursive Base64/UTF-16LE/Gzip/Hex decoders, sliding-window Shannon entropy calculators, local IP classifiers, and cached ChromaDB MITRE ATT&CK lookup tools.
-  * **Model Context Protocol (`src/mcp_server.py`):** Exposes SENTINEL parsers, decoders, MITRE lookups, and SQLite case archives over standard JSON-RPC 2.0 stdio.
-* **Quantitative Evaluation & Closed-Loop Validation:**
-  * **Benchmark Suite (`src/eval/benchmark.py`):** Evaluates IOC Precision/Recall/F1, ATT&CK TTP recall, timeline causality fidelity, and latency across multi-domain cyber scenarios.
-  * **Adversary Emulation (`src/eval/adversary_emulation.py`):** Safely simulates 5 ATT&CK techniques, synthesizes containment Sigma rules, and verifies 100% blocking on replay.
-* **Hybrid Deterministic + Semantic Guardrails:**
-  * **YARA & Sigma Engine:** Evaluates native rules against parsed events to eliminate false-negative dropouts for known threats before invoking LLMs.
-  * **Local MITRE ATT&CK RAG:** Queries an on-premise ChromaDB vector store (`all-MiniLM-L6-v2`) to accurately tag artifacts with verified Enterprise Technique IDs.
-* **Autonomous Multi-Agent Pipeline (10-Node LangGraph DAG):**
-  * **4 Domain Specialists:** Dedicated sub-agents for Endpoint/Linux/Cloud, Network, Memory, and Email forensics keep prompt context focused and hallucination-free.
-  * **Lead SOC Correlation Analyst:** Synthesizes multi-source intelligence into a cohesive, chronological incident causality narrative.
-  * **Reporter Node:** Produces structured Markdown forensic reports and OASIS STIX 2.1 threat intelligence bundles.
-  * **SOAR Remediation Agent:** Generates tailored network containment rules (`netsh`, `iptables`), EDR isolation commands (CrowdStrike, Defender), and new detection signatures.
-  * **SIEM Threat Hunter:** Auto-authors hunting queries in **Splunk SPL**, **Microsoft Sentinel KQL**, and **Elastic EQL**.
-  * **Automated Ticketing Engine:** Produces schema-validated Jira / ServiceNow REST API JSON incident payloads.
-* **Presentation-Grade SOC Dashboard:**
-  * 📊 **Plotly Gantt Timeline:** Interactive chronological scatter timeline with severity color-coding.
-  * 🔗 **Attack Relationship Graph:** Interactive Force-Directed Network Graph (Vis.js / `streamlit-agraph`) linking compromised hosts, users, IOCs, and events.
-  * 🧪 **Benchmark & Adversary Emulation View:** Run live multi-domain precision/recall/F1 benchmarks and closed-loop containment verification directly from the sidebar.
-  * 📂 **Persistent SQLite Case Archive:** Preserves past case findings, reports, and extracted artifacts with zero re-computation.
-  * 🔐 **STIX 2.1 Export:** Generates OASIS-compliant CTI bundles for automated threat intelligence sharing.
+Instead of uploading sensitive packet captures, memory dumps, or authentication logs to commercial cloud AI APIs, SENTINEL pairs **deterministic detection engines (Sigma & YARA)** with **local vector retrieval (ChromaDB + MITRE ATT&CK)** and **local LLM reasoning (Ollama)** orchestrated via **LangGraph**.
 
 ---
 
-## 🔒 Privacy & Zero Data Leakage
+## ⚡ Core Capabilities
 
-In real-world incident response, disk dumps, packet captures, and email records contain **unhashed credentials, proprietary intellectual property, employee PII, and cryptographic keys**. 
-
-Sending raw telemetry to external commercial cloud AI models:
-1. Violates enterprise compliance mandates (**GDPR, HIPAA, PCI-DSS, SOC 2**).
-2. Forfeits attorney-client legal privilege during breach litigation.
-
-**SENTINEL runs entirely on your local hardware:**
-* Zero external network egress required.
-* Local quantized weights via **Ollama (`llama3.1:latest`)**.
-* Local vector database via **ChromaDB**.
-* Local relational storage via **SQLite (`data/sentinel.db`)**.
+| Domain / Layer | Capabilities |
+| :--- | :--- |
+| **Multi-Source Ingestion** | Windows Event Logs (`.evtx`), streaming Network Captures (`.pcap`, `.pcapng`, `.cap`), Linux `auditd` & `syslog`/`auth.log` (`.log`, `.audit`), AWS CloudTrail & Azure Activity Logs (`.json`, `.jsonl`), Volatility 3 RAM images (`.raw`, `.mem`, `.vmem`), and Phishing Emails (`.eml`). |
+| **Deterministic Guardrails** | Pre-inference YARA binary scanning, Sigma YAML evaluation (`\|contains`, `\|startswith`, `\|endswith`, `\|re`, `1 of` / `all of`), and automatic multi-layer Base64 / UTF-16LE / Gzip / Hex command deobfuscation. |
+| **Network Anomaly Detection** | $O(1)$-memory streaming packet parsing via `PcapReader`/`PcapNgReader`, Shannon entropy DNS tunneling detection ($H > 4.5$), HTTP payload extraction, and C2 beacon flow clustering. |
+| **Multi-Agent Correlation** | Parallel LangGraph sub-agents for Endpoint/Cloud, Network, Memory, and Email triage with interactive tool binding, converging on a Lead SOC Correlation Analyst to construct chronological attack causality. |
+| **Automated Response (SOAR)** | Generates host containment commands (`netsh`, `iptables`), EDR isolation payloads (CrowdStrike, Microsoft Defender), custom Sigma/YARA rules, Splunk SPL / Sentinel KQL / Elastic EQL threat hunts, Jira incident JSON payloads, and OASIS STIX 2.1 bundles. |
+| **Interfaces & Automation** | Interactive 9-tab Streamlit SOC Dashboard, persistent SQLite case archive, asynchronous FastAPI REST service (`/docs`), and a stdio JSON-RPC 2.0 **Model Context Protocol (MCP)** server. |
 
 ---
 
-## 🛠️ Tech Stack
+## 🐳 Quick Start with Docker (Recommended)
 
-| Layer | Component | Description |
-| :--- | :--- | :--- |
-| **Agent Orchestration** | [LangGraph](https://langchain-ai.github.io/langgraph/) | Directed Acyclic Graph (DAG) state machine for multi-agent workflows |
-| **Local LLM Engine** | [Ollama](https://ollama.ai/) | Local inference for Llama 3.1 (8B / 70B) or Mistral |
-| **Knowledge Retrieval (RAG)** | [ChromaDB](https://www.trychroma.com/) | Local vector database indexing MITRE ATT&CK Enterprise STIX 2.1 |
-| **Embeddings** | `sentence-transformers` | `all-MiniLM-L6-v2` dense vector representations |
-| **Forensic Parsers** | `python-evtx`, `scapy`, `volatility3` | Native parsers for Windows Event Logs, PCAPs, and RAM dumps |
-| **Deterministic Engines** | `yara-python`, `PyYAML` | In-memory signature evaluation and custom Sigma detection rules |
-| **Frontend & Visualizations** | Streamlit, Plotly, `streamlit-agraph` | Interactive SOC web dashboard, Gantt charts, and force-directed graphs |
-| **Case Persistence** | SQLite 3 | Normalized forensic case management and instant replay |
-| **Standards & Interoperability** | STIX 2.1, JSON, Markdown | Machine-readable CTI export and human-readable executive summaries |
+Docker Compose deploys the isolated **REST API (`:8000`)** and **Web Console (`:8501`)** with all native forensic libraries (`libpcap`, `tshark`, `yara-python`, `python-evtx`, `volatility3`) pre-compiled.
 
----
+### 1. Prerequisites
+* **Docker Engine & Docker Compose v2** installed.
+* **Ollama** running on the host machine (or reachable GPU node) with a pulled model:
+  ```bash
+  ollama pull llama3.1
+  ```
+  > **Linux host networking note:** If running Ollama natively on Linux, ensure Ollama listens for bridge traffic (`OLLAMA_HOST=0.0.0.0:11434 ollama serve`) or set `OLLAMA_BASE_URL` to your Ollama server address.
 
-## ⚙️ Multi-Agent Architecture
-
-The pipeline processes forensic telemetry through a structured, multi-stage DAG:
-
-```
-[ Upload Files (.evtx, .pcap/.pcapng, .log/.audit, .json, .mem, .eml) ]
-                                 │
-                                 ▼
-                         1. PARSER NODE
-            ┌────────────────────┴────────────────────┐
-            │  • Extract & normalize events           │
-            │  • Decode Base64 / UTF-16LE commands    │
-            │  • Scan YARA & Sigma YAML rules         │
-            │  • Query cached MITRE ATT&CK ChromaDB   │
-            └────────────────────┬────────────────────┘
-                                 │ (Normalized Artifacts)
-   ┌─────────────────────────────┼─────────────────────────────┬─────────────────┐
-   ▼                             ▼                             ▼                 ▼
-Endpoint & Cloud              Network                       Memory             Email
-    Analyst                   Analyst                       Analyst          Analyst
-(EVTX/Linux/Cloud + Tools) (PCAP/Entropy + Tools)       (Volatility RAM)  (SPF/DKIM/Lures)
-   └─────────────────────────────┼─────────────────────────────┴─────────────────┘
-                                 │ (Domain Intelligence Summaries)
-                                 ▼
-                    2. LEAD SOC CORRELATION AGENT
-               (Synthesizes Cross-Domain Causality & Timeline)
-                                 │
-                                 ▼
-                         3. REPORTER NODE
-               (Markdown Forensic Report & STIX 2.1 Bundle)
-                                 │
-                                 ▼
-                     4. SOAR REMEDIATION AGENT
-               (Firewall Netsh/Iptables & EDR Isolation APIs)
-                                 │
-                                 ▼
-                      5. SIEM THREAT HUNTER
-               (Splunk SPL, Sentinel KQL, Elastic EQL Queries)
-                                 │
-                                 ▼
-                   6. AUTOMATED TICKETING ENGINE
-               (Schema-Repaired Jira / ServiceNow JSON Payload)
-                                 │
-                                 ▼
-                      7. SOC DASHBOARD REPLAY
-               (Plotly Timeline + Interactive Vis.js Attack Graph)
-```
-
----
-
-## 💻 Local Setup & Installation
-
-### Prerequisites
-* **Python 3.9+**
-* **Ollama** installed and running on your system ([Download Ollama](https://ollama.ai/))
-* Minimum 16GB RAM recommended for local 8B model inference
-
-### 1. Clone the Repository
+### 2. Clone & Launch the Stack
 ```bash
 git clone https://github.com/udaygr0ver/SENTINEL.git
 cd SENTINEL
+docker compose up -d --build
 ```
 
-### 2. Create and Activate a Virtual Environment
+Verify containers and API health:
 ```bash
+docker compose ps
+curl http://localhost:8000/health
+```
+
+### 3. Access the Platform
+* **SOC Web Console:** [`http://localhost:8501`](http://localhost:8501)
+* **REST API & Swagger Docs:** [`http://localhost:8000/docs`](http://localhost:8000/docs)
+
+### 4. Persistent Volumes & Custom Rules
+The default [`docker-compose.yml`](docker-compose.yml) mounts two local directories into both containers:
+* `./data:/app/data` — Persists the SQLite case archive (`sentinel.db`) and ChromaDB MITRE ATT&CK vector store (`chroma_db/`).
+* `./rules:/app/rules:ro` — Mounts custom `.yar` and `.yml` rules read-only. Restart containers (`docker compose restart`) after adding rules.
+
+### 5. Remote Ollama or Active DNS Enrichment
+Override defaults via shell environment variables before starting Compose:
+```bash
+OLLAMA_BASE_URL=http://10.0.5.20:11434 SENTINEL_AIRGAPPED=0 docker compose up -d
+```
+
+To stop the stack:
+```bash
+docker compose down
+```
+
+---
+
+## 💻 Local Bare-Metal Installation (Python / Apple Silicon)
+
+For native Apple Silicon Metal acceleration or local development without Docker:
+
+### Prerequisites
+* **Python 3.9+** (`3.10` / `3.11` recommended)
+* **Ollama** installed and running (`ollama pull llama3.1`)
+* Optional: `wireshark`/`tshark` (`brew install wireshark` or `apt install tshark`) and system C build headers if compiling `yara-python` from source.
+
+### Installation
+```bash
+git clone https://github.com/udaygr0ver/SENTINEL.git
+cd SENTINEL
+
 python3 -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
-```
-
-### 3. Install Dependencies
-```bash
+source venv/bin/activate        # Windows: venv\Scripts\activate
+pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-### 4. Pull the Local LLM Model
-Ensure the Ollama service is active, then pull the target model:
+### Launch Services Locally
+* **Web Dashboard:**
+  ```bash
+  streamlit run src/app.py
+  ```
+* **REST API Server:**
+  ```bash
+  uvicorn src.api:app --host 0.0.0.0 --port 8000
+  ```
+* **Re-index MITRE ATT&CK Knowledge Base (requires internet once):**
+  A pre-built vector database is included in `data/chroma_db/`. To refresh it from MITRE's official STIX 2.1 feed:
+  ```bash
+  python -m src.kb.ingest_mitre
+  ```
+
+---
+
+## ⚙️ Configuration Reference
+
+| Variable | Default | Description |
+| :--- | :--- | :--- |
+| `OLLAMA_BASE_URL` | `http://localhost:11434` | Ollama inference endpoint URL. Compose sets this to `http://host.docker.internal:11434`. |
+| `SENTINEL_AIRGAPPED` | `1` | When `1`, blocks external reverse/forward DNS resolution in agent tools for strict air-gapped operation. |
+| `SENTINEL_CHROMA_DIR` | `./data/chroma_db` | Path to the persistent ChromaDB directory storing MITRE ATT&CK embeddings. |
+
+---
+
+## 🔌 REST API & MCP Integrations
+
+### REST API Examples
+Submit forensic evidence asynchronously:
 ```bash
-ollama pull llama3.1
+curl -X POST "http://localhost:8000/api/v1/analyze" \
+  -F "files=@demo_data/phishing_attack.eml" \
+  -F "files=@demo_data/lateral_movement.pcap" \
+  -F "files=@demo_data/security_log.evtx" \
+  -F "llm_model=llama3.1"
 ```
 
-### 5. (Optional) Ingest MITRE ATT&CK Knowledge Base
-The local ChromaDB vector store is pre-initialized in `data/chroma_db`. If you wish to re-ingest the latest MITRE ATT&CK Enterprise STIX dataset:
+Query archived investigations or trigger built-in evaluation checks:
 ```bash
-python -m src.kb.ingest_mitre
+curl http://localhost:8000/api/v1/cases
+curl http://localhost:8000/api/v1/cases/<CASE_UUID>
+curl http://localhost:8000/api/v1/benchmark
+curl http://localhost:8000/api/v1/emulation
+```
+
+### Model Context Protocol (MCP) Server
+SENTINEL exposes 8 forensic tools (`parse_forensic_file`, `lookup_mitre_attack`, `decode_obfuscated_payload`, `calculate_shannon_entropy`, `classify_network_indicator`, `extract_iocs_from_text`, `list_forensic_cases`, `get_forensic_case`) and 2 resource URIs (`sentinel://cases`, `sentinel://rules/sigma`) over stdio JSON-RPC 2.0:
+
+```json
+{
+  "mcpServers": {
+    "sentinel-dfir": {
+      "command": "/path/to/SENTINEL/venv/bin/python",
+      "args": ["-m", "src.mcp_server"],
+      "cwd": "/path/to/SENTINEL",
+      "env": {
+        "SENTINEL_AIRGAPPED": "1"
+      }
+    }
+  }
+}
 ```
 
 ---
 
-## 🚀 Running the Platform
+## 🧪 CLI Utilities & Automated Tests
 
-### Option A: Interactive SOC Dashboard (Recommended)
-Launch the Streamlit web dashboard:
 ```bash
-streamlit run src/app.py
-```
-Open your browser at **`http://localhost:8501`**.
-
-1. Drag-and-drop evidence files from `demo_data/`:
-   * `demo_data/phishing_attack.eml` (Phishing email lure)
-   * `demo_data/lateral_movement.pcap` (DNS tunneling & C2 traffic)
-   * `demo_data/security_log.evtx` (Process creation & logon events)
-2. Click **🚀 Run Analysis**.
-3. Inspect real-time agent progression across the 9 interactive tabs:
-   * **📊 Timeline:** Plotly chronological sequence & AI narrative.
-   * **🔗 Attack Graph:** Interactive force-directed node-link mapping.
-   * **🤖 Agent Summaries:** Detailed breakdown from each forensic specialist.
-   * **🎯 IOCs & Evidence:** Extracted IPs, domains, and MITRE TTP badges.
-   * **🌍 Threat Intel:** VirusTotal & AbuseIPDB enrichment results.
-   * **🛡️ SOAR Remediation:** Auto-generated firewall and containment commands.
-   * **🔍 Threat Hunting:** Ready-to-deploy Splunk SPL, KQL, and EQL queries.
-   * **🎫 SOC Ticket:** Jira/ServiceNow API JSON payload.
-   * **📋 Report & STIX:** Full Markdown report & downloadable STIX 2.1 JSON bundle.
-
-### Option B: Headless Automated CLI Demo
-To run the complete multi-agent pipeline headlessly and generate a comprehensive markdown report:
-```bash
+# Run headless end-to-end demo across sample artifacts -> demo_output.md
 python run_demo.py
-```
-Outputs are automatically written to `demo_output.md`.
 
-### Option C: REST API (FastAPI)
-For headless ingestion from SIEM forwarders or automated pipelines:
-```bash
-uvicorn src.api:app --reload --port 8000
-```
-Interactive OpenAPI documentation will be accessible at **`http://localhost:8000/docs`**.
-
-### Option D: Docker Compose (Containerized Deployment)
-```bash
-docker compose up -d --build
-```
-Launches `sentinel-api` (`:8000`) and `sentinel-ui` (`:8501`) wired to your local Ollama daemon via `host.docker.internal:11434`.
-
-### Option E: Benchmark, Adversary Emulation & MCP Server
-```bash
-# Run quantitative multi-domain benchmark
+# Run multi-domain detection & latency benchmark
 python -m src.eval.benchmark
 
-# Run closed-loop Atomic-style containment verification
+# Run closed-loop Sigma containment verification across 5 ATT&CK techniques
 python -m src.eval.adversary_emulation
 
-# Start Model Context Protocol (MCP) stdio server
-python -m src.mcp_server
-```
-
----
-
-## 🧪 Testing & Validation
-
-SENTINEL maintains a strict automated test suite covering all forensic parsers, agent tools, MCP server, benchmarks, adversary emulation, and rule engines:
-
-```bash
+# Execute automated test suite
 pytest -v
 ```
-All **24 unit & integration tests** pass with zero errors.
 
 ---
 
-## 📁 Repository Structure
+## 🔒 Security & Air-Gapped Design
+
+Incident response evidence routinely contains **cleartext credentials, customer PII, session tokens, and proprietary source code**. Sending raw logs to external SaaS AI endpoints introduces regulatory exposure (GDPR, HIPAA, SOC 2) and risks waiving legal privilege.
+
+SENTINEL enforces local-first boundaries:
+* Inference runs strictly against `OLLAMA_BASE_URL` on local or private-VPC hardware.
+* MITRE ATT&CK embeddings and similarity search execute inside embedded ChromaDB (`all-MiniLM-L6-v2`).
+* External Threat Intel API enrichment (VirusTotal / AbuseIPDB) is **opt-in only** and never invoked unless API keys are explicitly supplied.
+* Uploaded staging files are automatically deleted from `temp_uploads/` and `temp_api_uploads/` after analysis completes, while compact normalized artifacts remain archived in SQLite (`data/sentinel.db`).
+
+---
+
+## 📚 Documentation & Repository Structure
+
+Build and preview the full technical manual locally with MkDocs:
+```bash
+mkdocs serve
+```
 
 ```
 SENTINEL/
-├── data/
-│   ├── chroma_db/            # Local vector store with MITRE ATT&CK embeddings
-│   ├── pcap/                 # Sample PCAP test fixtures
-│   ├── evtx/                 # Sample Windows Event Log fixtures
-│   └── sentinel.db           # Persistent SQLite case history database
-├── demo_data/                # Verified test fixtures for evaluation & demos
-│   ├── lateral_movement.pcap # Scapy capture (DNS tunnel + HTTP C2 beacons)
-│   ├── phishing_attack.eml   # Spoofed Office365 phishing lure
-│   └── security_log.evtx     # Real Windows process creation events
-├── docs/                     # Full MkDocs documentation site
-│   ├── index.md              # Documentation overview
-│   ├── architecture.md       # Multi-agent architecture and DAG flow
-│   ├── usage.md              # User guide, dashboard walkthrough & CLI
-│   ├── roadmap.md            # Differentiation matrix & endterm sprints
-│   ├── paper.md              # IEEE/ACM-formatted capstone research paper
-│   └── development.md        # Developer guide: writing parsers & rules
+├── Dockerfile                # Production multi-tool DFIR image (Python 3.11 + tshark + libpcap)
+├── docker-compose.yml        # API (:8000) + Dashboard (:8501) service orchestration
+├── requirements.txt          # Python package dependencies
 ├── rules/
-│   ├── sigma/                # Custom Sigma YAML rules (Windows, Linux, Cloud)
-│   └── yara/                 # YARA malware and attack pattern rules
+│   ├── sigma/                # Sigma YAML rules (Windows, Linux, Cloud)
+│   └── yara/                 # Compiled YARA signature files
 ├── src/
-│   ├── agent/
-│   │   ├── graph.py          # LangGraph DAG state machine compiler
-│   │   ├── nodes.py          # Multi-agent implementations & tool-calling loop
-│   │   ├── state.py          # TypedDict AgentState schema
-│   │   └── tools.py          # Base64/Gzip/Hex decoders, entropy, WHOIS & RAG tools
-│   ├── db/
-│   │   └── case_manager.py   # SQLite persistence layer with auto-migration
-│   ├── enrichment/
-│   │   └── threat_intel.py   # VirusTotal & AbuseIPDB reputation clients
-│   ├── eval/
-│   │   ├── benchmark.py      # Multi-domain IOC/TTP/Causality benchmark suite
-│   │   ├── metrics.py        # Precision/Recall/F1 and causality evaluators
-│   │   └── adversary_emulation.py # Closed-loop Atomic containment verifier
-│   ├── kb/
-│   │   ├── ingest_mitre.py   # STIX 2.1 MITRE ATT&CK vector ingestion
-│   │   └── retriever.py      # Cached ChromaDB semantic similarity client
-│   ├── parsers/              # Forensic parser suite
-│   │   ├── cloud_parser.py   # AWS CloudTrail & Azure Activity Log parser
-│   │   ├── eml_parser.py     # Email & phishing header analyzer
-│   │   ├── evtx_parser.py    # Windows EVTX XML parser
-│   │   ├── linux_parser.py   # Linux auditd & syslog/auth.log parser
-│   │   ├── mem_parser.py     # Volatility 3 RAM parser
-│   │   ├── pcap_parser.py    # Streaming Scapy PCAP/PCAPNG & DNS entropy parser
-│   │   ├── sigma_scanner.py  # Sigma rule evaluator with modifiers & conditions
-│   │   └── yara_scanner.py   # Compiled YARA signature scanner
-│   ├── reporting/
-│   │   ├── graph_viz.py      # Vis.js attack relationship graph
-│   │   ├── stix_exporter.py  # OASIS STIX 2.1 bundle exporter
-│   │   └── timeline_viz.py   # Plotly chronological Gantt timeline
-│   ├── api.py                # FastAPI REST interface
-│   ├── app.py                # Main Streamlit SOC dashboard
-│   ├── mcp_server.py         # Model Context Protocol (MCP) JSON-RPC stdio server
-│   └── schema.py             # ForensicArtifact model & UTC timestamp helpers
-├── tests/                    # Pytest test suite (24/24 passing)
-├── Dockerfile                # Multi-service container image definition
-├── docker-compose.yml        # API + UI orchestration bridged to local Ollama
-├── mkdocs.yml                # MkDocs Material configuration
-├── requirements.txt          # Production dependencies
-└── run_demo.py               # Standalone end-to-end evaluation runner
+│   ├── agent/                # LangGraph DAG, specialized nodes, and forensic tool bindings
+│   ├── db/                   # SQLite case manager with automatic schema migration
+│   ├── enrichment/           # Optional VirusTotal and AbuseIPDB API clients
+│   ├── eval/                 # Quantitative benchmark suite and closed-loop emulation harness
+│   ├── kb/                   # MITRE ATT&CK STIX 2.1 ingestion and cached ChromaDB retriever
+│   ├── parsers/              # EVTX, streaming PCAP/PCAPNG, Linux, Cloud, EML, RAM, Sigma, YARA
+│   ├── reporting/            # Plotly timeline, Vis.js attack graph, and STIX 2.1 exporter
+│   ├── api.py                # FastAPI backend service
+│   ├── app.py                # Streamlit SOC web console
+│   ├── mcp_server.py         # JSON-RPC 2.0 MCP stdio server
+│   └── schema.py             # Normalized ForensicArtifact model & UTC time utilities
+├── demo_data/                # Pre-packaged phishing, PCAP, and EVTX test fixtures
+├── docs/                     # Full MkDocs documentation source
+└── tests/                    # Automated Pytest suite
 ```
 
----
-
-## 🗺️ Endterm Delivery Status
-
-* ✅ **Sprint 1:** Quantitative evaluation suite (`src/eval/benchmark.py`) across 4 multi-domain cyber scenarios (`1.00` IOC F1, `1.00` hybrid TTP recall, `1.00` causality fidelity).
-* ✅ **Sprint 2:** Autonomous forensic tool binding (`src/agent/tools.py`) and JSON-RPC 2.0 MCP stdio server (`src/mcp_server.py`).
-* ✅ **Sprint 3:** Streaming $O(1)$-memory PCAP/PCAPNG parsing plus Linux `auditd`/`syslog` and AWS CloudTrail / Azure Activity Log parsers.
-* ✅ **Sprint 4:** Closed-loop Atomic-style adversary emulation (`src/eval/adversary_emulation.py`) with `5/5` (`100%`) verified containment on replay.
-* ✅ **Sprint 5:** Hardened Docker + Compose deployment (`Dockerfile`, `docker-compose.yml`) and formal capstone paper (`docs/paper.md`).
-
----
-
-## 👥 Author & Acknowledgments
-
-* **Lead Developer:** [Uday Grover](https://github.com/udaygr0ver)
-* **Frameworks & Research Grounding:** MITRE ATT&CK®, OASIS CTI STIX 2.1, LangChain / LangGraph, Ollama, SigmaHQ, and YARA.
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) to contribute parsers, rules, or integrations.

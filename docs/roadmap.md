@@ -1,96 +1,42 @@
-# Competitive Differentiation & Endterm Roadmap
+# Platform Comparison & Product Roadmap
 
-This document outlines SENTINEL's unique scientific and engineering advantages over pre-existing cybersecurity platforms, followed by the week-by-week development roadmap leading to the final Endterm capstone defense.
-
----
-
-## 🥊 How SENTINEL Differs from Pre-Existing Solutions
-
-To understand SENTINEL's novelty, we benchmark it against the four prevailing paradigms in enterprise cybersecurity:
-
-```
-┌────────────────────────────────────────────────────────────────────────────────────────┐
-│                               CYBERSECURITY ARCHITECTURES                              │
-├────────────────────────┬────────────────────────┬──────────────────────────────────────┤
-│ 1. Legacy SIEM / SOAR  │ 2. Cloud AI Copilots   │ 3. Raw DFIR Tools    │ 4. SENTINEL   │
-│ (Splunk, Microsoft     │ (Microsoft Security    │ (Autopsy, FTK,       │ (Autonomous,  │
-│ Sentinel, Cortex SOAR) │ Copilot, Charlotte AI) │ Volatility CLI)      │ Local Multi-  │
-│                        │                        │                      │ Agent DFIR)   │
-└────────────────────────┴────────────────────────┴──────────────────────┴───────────────┘
-```
-
-### 1. vs. Traditional SIEM & SOAR (Splunk, Microsoft Sentinel, Cortex XSOAR)
-* **The Problem:** Traditional SIEMs are passive, rule-based log aggregation databases. During a multi-stage attack, they generate dozens of disconnected alerts (e.g., an alert from the firewall, an alert from Windows event logs, an alert from the email gateway). Human Tier-1/Tier-2 analysts must spend 45+ minutes manually stitching logs together into an incident story. SOAR playbooks are rigid Python scripts that break as soon as an attacker modifies minor command-line parameters.
-* **The SENTINEL Advantage:** SENTINEL is **autonomous and generative**. Instead of creating 10 disconnected alerts, it synthesizes the entire intrusion into a **single, chronological causality narrative** (e.g., *"Attacker lured user via phishing email → established C2 beacon → executed PowerShell → exfiltrated credentials"*), and dynamically authors custom containment rules (firewall, EDR API, Sigma).
-
-### 2. vs. Cloud-Based AI Tools (Microsoft Security Copilot, CrowdStrike Charlotte AI)
-* **The Problem:** Cloud Copilots send confidential enterprise telemetry over the WAN to commercial cloud LLMs. Incident response artifacts contain proprietary secrets, unhashed passwords, user PII, and sensitive network architecture. **Sending this data to external APIs violates GDPR, HIPAA, SOC 2, and destroys legal attorney-client privilege during corporate breach litigation.** Furthermore, they lock customers into proprietary ecosystems (Defender/Falcon).
-* **The SENTINEL Advantage:** **100% Privacy-Preserving and Air-Gapped.** Zero bytes leave the machine. It runs entirely on local quantized open-weights models (`Llama 3.1` via Ollama) and local vector embeddings (`ChromaDB`). It is vendor-agnostic and ingests raw open forensic standards (`.evtx`, `.pcap`, `.mem`, `.eml`).
-
-### 3. vs. Forensic Suites (Autopsy, FTK Imager, Volatility)
-* **The Problem:** These tools are **extractors, not analyzers**. They dump massive tables of raw data (e.g., 500 processes from `pslist`, thousands of raw packets in Wireshark) but cannot deduce *intent*, correlate across domains, or recommend defensive actions.
-* **The SENTINEL Advantage:** SENTINEL acts as a **virtual Tier-2/Tier-3 forensic analyst team**. It reasons over raw evidence, calculates entropy to identify DNS tunnels, extracts IOCs, matches MITRE ATT&CK techniques, and auto-generates SIEM queries and Jira tickets.
-
-### 4. vs. Generic LLM Chatbots (ChatGPT / Prompt Wrappers)
-* **The Problem:** Dumping raw logs into ChatGPT causes massive token exhaustion and dangerous **hallucinations** (inventing fake IP addresses or hallucinating attack stages).
-* **The SENTINEL Advantage:** **Hybrid Deterministic-to-Probabilistic Guardrails.** High-severity artifacts are first grounded against hardened Sigma and YARA rules before reaching the LLMs. The multi-agent fan-out ensures domain models stay focused on their specific telemetry.
+SENTINEL bridges the gap between passive rule-based log collectors, cloud-bound AI copilots, and manual forensic toolkits by running a full multi-agent investigation stack completely locally.
 
 ---
 
-## 📊 Comprehensive Feature Comparison Matrix
+## Comparison with Existing Platforms
 
-| Dimension / Capability | Legacy SIEM / SOAR | Cloud AI (Security Copilot) | Raw DFIR Suites (FTK, Volatility) | **SENTINEL (Our Solution)** |
+| Capability | Legacy SIEM / SOAR | Cloud AI Copilots | Raw DFIR Suites | **SENTINEL** |
 | :--- | :--- | :--- | :--- | :--- |
-| **Data Privacy & Air-Gap** | ⚠️ Partial (On-prem DB) | ❌ Cloud Only (WAN Egress) | ✅ Local | **✅ 100% Local & Air-Gapped** |
-| **Multi-Source Ingestion** | ⚠️ Log text only | ⚠️ Proprietary telemetry | ✅ Raw binaries/RAM/PCAP | **✅ Native EVTX, PCAP, RAM, EML** |
-| **Cross-Domain Correlation** | ❌ Manual by Analyst | ⚠️ Cloud Copilot Prompting | ❌ None | **✅ Autonomous LangGraph DAG** |
-| **Hallucination Prevention** | N/A (Static Rules) | ⚠️ Probabilistic only | N/A (Raw Data) | **✅ Hybrid Deterministic Guardrails** |
-| **Automated Threat Hunting** | ❌ Requires manual query authoring | ⚠️ Natural Language to KQL | ❌ None | **✅ Multi-Dialect (SPL, KQL, EQL)** |
-| **Automated SOAR Remediation** | ⚠️ Rigid predefined playbooks | ⚠️ Guided recommendations | ❌ None | **✅ Custom Netsh, Iptables, EDR API** |
-| **Threat Intel Interoperability** | ⚠️ Add-on modules | ⚠️ Closed intelligence | ❌ None | **✅ Standard STIX 2.1 JSON Bundles** |
-| **Cost & Accessibility** | 💸 \$50k–\$200k/year | 💸 High per-query token cost | 💸 Expensive licenses | **🆓 Open-Source & Self-Hosted** |
+| **Deployment Model** | On-prem / Cloud Cluster | Cloud SaaS (WAN Egress) | Local Desktop / CLI | **Self-Hosted Docker / Air-Gapped Local** |
+| **Data Privacy** | Telemetry retained internally | Prompts & logs sent to external LLM APIs | Fully local | **100% Local (`Ollama` + `ChromaDB` + `SQLite`)** |
+| **Native Telemetry** | Log forwarding only | Proprietary EDR/SIEM telemetry | Disk / RAM / PCAP files | **EVTX, Streaming PCAP/NG, Linux Auditd, CloudTrail/Azure, RAM, EML** |
+| **Cross-Domain Correlation** | Manual rules & analyst pivoting | Natural-language Q&A | None | **Autonomous LangGraph Fan-Out / Fan-In** |
+| **Hallucination Mitigations** | Static rules only | Prompt engineering | N/A | **YARA + Sigma + Deterministic Decoding + RAG** |
+| **Threat Hunt Generation** | Manual query writing | Single-vendor (e.g., KQL only) | None | **Splunk SPL, Microsoft KQL & Elastic EQL** |
+| **Automated Containment** | Rigid pre-built playbooks | Advisory text suggestions | None | **Netsh, Iptables, EDR APIs, Custom Sigma/YARA** |
+| **Automation & Agent API** | Proprietary REST webhooks | Cloud portals | CLI scripts | **FastAPI REST (`/docs`) + JSON-RPC 2.0 MCP Server** |
+| **Threat Intel Standards** | Plugin/connector dependent | Platform-specific | Limited CSV/JSON | **OASIS STIX 2.1 Bundles** |
 
 ---
 
-## 🗺️ Midterm-to-Endterm Execution (Sprints 1–5)
+## Where Each Paradigm Fits
 
-All five sprints planned after the October 14th midterm have been delivered and verified in **SENTINEL v3.0.0**:
-
-```
-OCT 14                OCT 28                NOV 11                NOV 26                DEC 04
-MIDTERM               SPRINT 1-3            SPRINT 2-3            SPRINT 4              ENDTERM DEFENSE
-   │                     │                     │                     │                     │
-   ▼                     ▼                     ▼                     ▼                     ▼
-[Baseline] ──────► [Streaming PCAP] ──► [Agent Tools &] ────► [Adversary] ────► [Docker, Paper &]
-[Working]          [Linux & Cloud ]     [MCP + Eval   ]       [Emulation]        [Final v3.0.0   ]
-[System ]          [Telemetry     ]     [Benchmarks   ]       [100% Pass]        [24/24 Tests    ]
-```
+* **vs. SIEM / SOAR (Splunk, Microsoft Sentinel, Cortex XSOAR):** Traditional SIEMs excel at long-term log retention and static alerting, but still rely heavily on human analysts to investigate cross-domain alerts or maintain brittle playbooks. SENTINEL acts as an autonomous triage layer that consumes exported evidence (or receives uploads via REST API) and returns unified attack timelines, threat hunts, and actionable firewall/Sigma remediations.
+* **vs. Cloud Security Copilots (Security Copilot, Charlotte AI):** Cloud copilots provide strong natural-language query translation inside single-vendor cloud suites, but require external telemetry egress and vendor lock-in. SENTINEL works completely offline on open-standard raw forensic captures across heterogeneous OS and cloud sources.
+* **vs. Standalone DFIR Suites (Volatility, Wireshark, Autopsy):** Low-level forensic tools extract raw tables of processes, sockets, and packets, leaving correlation and reporting to the responder. SENTINEL wraps raw parsers and adds multi-agent causality reasoning, MITRE ATT&CK mapping, and SOAR output generation on top.
 
 ---
 
-### ✅ Sprint 1: Research Benchmarking & Quantitative Evaluation (`src/eval/`)
-* **Implemented:** Reproducible multi-domain benchmark harness (`src/eval/benchmark.py` & `src/eval/metrics.py`) covering BOTS-style phishing + DNS tunneling + PowerShell, Linux SSH brute-force + sudo, AWS CloudTrail tampering, and DARPA-style WMI + VSS deletion.
-* **Measured Results:** `1.00` IOC Precision/Recall/F1, `1.00` Hybrid TTP Recall (improving from `0.50` Sigma-only on Scenario 1), `1.00` Causality Fidelity, and `1.62s` average latency vs. the 45-minute human Tier-2 baseline.
+## Engineering Roadmap
 
----
+### Current Release (`v3.0.0`)
+* Docker + Compose production stack (`sentinel-api`, `sentinel-ui`, host Ollama bridge)
+* Streaming $O(1)$ PCAP/PCAPNG engine and Linux `auditd`/`syslog` + AWS CloudTrail/Azure parsers
+* Tool-calling forensic sub-agents + zero-dependency JSON-RPC 2.0 MCP stdio server
+* Automated quantitative benchmark (`src/eval/benchmark.py`) and closed-loop containment verifier (`src/eval/adversary_emulation.py`)
 
-### ✅ Sprint 2: Autonomous Agent Tool-Use & MCP Protocol (`src/agent/tools.py`, `src/mcp_server.py`)
-* **Implemented:** Interactive forensic tools bound via `invoke_with_tools()` (recursive Base64/UTF-16LE/Gzip/Hex decoding, sliding-window Shannon entropy, local RFC1918/domain classification, regex IOC extraction, cached ChromaDB MITRE lookup) plus a JSON-RPC 2.0 stdio **Model Context Protocol (MCP)** server exposing 8 tools and 2 resource URIs.
-
----
-
-### ✅ Sprint 3: Big-Data Ingestion & Linux / Cloud Telemetry (`src/parsers/`)
-* **Implemented:**
-  * Memory-bounded streaming `PcapReader` / `PcapNgReader` engine in `pcap_parser.py`.
-  * Linux `auditd` and `syslog`/`auth.log` parser (`src/parsers/linux_parser.py`).
-  * AWS CloudTrail & Azure Activity Log parser (`src/parsers/cloud_parser.py`) + upgraded Sigma engine and Linux/AWS Sigma rules.
-
----
-
-### ✅ Sprint 4: Closed-Loop Adversary Emulation (`src/eval/adversary_emulation.py`)
-* **Implemented:** Automated safe Atomic-style validation harness covering 5 ATT&CK techniques (`T1059.001`, `T1047`, `T1490`, `T1071.004`, `T1548.003`), synthesizing Sigma rules + IOC blocklists and re-running telemetry to verify **`5/5` (`100%`)** containment.
-
----
-
-### ✅ Sprint 5: Production Packaging, Academic Paper & Final Defense
-* **Implemented:** Hardened containerization (`Dockerfile`, `docker-compose.yml`, `.dockerignore`), **🧪 Benchmark & Emulation** dashboard view, `/api/v1/benchmark` and `/api/v1/emulation` endpoints, and the IEEE/ACM capstone paper ([`paper.md`](paper.md)).
+### Planned Enhancements
+* **v3.1 — Asynchronous Worker Queue & Kubernetes Helm Chart:** Decouple heavy multi-GB forensic jobs into Celery/Redis background workers with Prometheus metrics and Helm deployment manifests.
+* **v3.2 — SIEM Webhook Listeners & Zeek Ingestion:** Add native alert webhooks from Wazuh/Elastic/Splunk forwarders plus Zeek HTTP/DNS/SSL log and Kubernetes Audit parsers.
+* **v3.3 — Dynamic Live Sandboxing & Direct SOAR Execution:** Optional integration with isolated Cuckoo/CAPE sandboxes for binary detonation and human-in-the-loop (HITL) approval gates before pushing firewall/EDR isolation commands directly to hosts.
