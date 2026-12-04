@@ -1,8 +1,11 @@
+from __future__ import annotations
+
 import json
 import os
 import sys
 import time
 from datetime import datetime
+from typing import Optional
 
 # Ensure project root is in sys.path before importing from src
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -580,7 +583,7 @@ def extract_ttps(artifacts):
 # ──────────────────────────────────────────────
 # Helper: Shared LangGraph Pipeline Executor
 # ──────────────────────────────────────────────
-def _run_forensic_pipeline(file_paths: list, initial_artifacts: list | None = None):
+def _run_forensic_pipeline(file_paths: list, initial_artifacts: Optional[list] = None):
     """Execute the full LangGraph pipeline with live progress tracking and SQLite archival."""
     start_time = time.time()
     case_id = create_case(llm_model)
