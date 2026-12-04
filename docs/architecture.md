@@ -11,21 +11,21 @@ The core orchestration engine operates as a Directed Acyclic Graph (DAG) using a
 ```mermaid
 flowchart TD
     subgraph INGESTION["1. Heterogeneous Ingestion & Deterministic Layer"]
-        RAW["Uploaded Telemetry (.evtx, .pcap, .mem, .eml)"] --> PARSER["Parser Node"]
+        RAW["Uploaded Telemetry (.evtx, .pcap/.pcapng, .log/.audit, .json, .mem, .eml)"] --> PARSER["Parser Node + Base64 Pre-Decoder"]
         PARSER --> SIGMA["Sigma Rule Engine (YAML)"]
         PARSER --> YARA["YARA Scanner (.yar)"]
         PARSER --> NORM["ForensicArtifact Normalization (Pydantic)"]
     end
 
     subgraph RAG_KB["Local Knowledge Retrieval Layer"]
-        CHROMA[("ChromaDB Vector Store\n(MITRE ATT&CK STIX 2.1)")]
+        CHROMA[("Cached ChromaDB Vector Store\n(MITRE ATT&CK STIX 2.1)")]
         NORM -.-> |Semantic Similarity| CHROMA
     end
 
     subgraph DOMAIN_AGENTS["2. Domain-Specific Forensic Agents (Fan-Out)"]
-        NORM --> EP["Endpoint Analyst Agent\n(EVTX & Sigma Matches)"]
-        NORM --> NET["Network Analyst Agent\n(PCAP, DNS Entropy, C2 Beacons)"]
-        NORM --> MEM["Memory Analyst Agent\n(Volatility 3 & Injections)"]
+        NORM --> EP["Endpoint & Cloud Analyst Agent\n(EVTX, Linux, Cloud & Bound Tools)"]
+        NORM --> NET["Network Analyst Agent\n(Streaming PCAP, Entropy & Lookup Tools)"]
+        NORM --> MEM["Memory Analyst Agent\n(Volatility 3 & YARA Matches)"]
         NORM --> EML["Email Analyst Agent\n(SPF/DKIM & Phishing Lures)"]
     end
 
@@ -68,13 +68,14 @@ class ForensicArtifact(BaseModel):
     ioc_detected: Optional[str] # Extracted IP, domain, hash, or suspicious URL
 ```
 
-### 2. Deterministic Guardrails (Sigma & YARA)
+### 2. Deterministic Guardrails & Payload Enrichment
 To ensure reliable, auditable detection of known malicious indicators:
-* **Sigma Engine (`src/parsers/sigma_scanner.py`):** Ingests community YAML Sigma rules from `rules/sigma/`. Checks normalized EVTX event details for known adversarial techniques (e.g., encoded PowerShell execution, remote WMI process creation, volume shadow copy deletion).
+* **Payload Deobfuscation (`src/agent/tools.py`):** Automatically decodes Base64 / UTF-16LE `-EncodedCommand` PowerShell strings, nested gzip payloads, hex, and URL encodings prior to LLM reasoning.
+* **Sigma Engine (`src/parsers/sigma_scanner.py`):** Ingests YAML Sigma rules from `rules/sigma/`. Supports list patterns, modifiers (`|contains`, `|startswith`, `|endswith`, `|re`), and multi-selection conditions (`1 of`, `all of`) across Windows EVTX, Linux `auditd`/syslog, AWS CloudTrail, Azure Activity Logs, and network telemetry.
 * **YARA Engine (`src/parsers/yara_scanner.py`):** Automatically compiles `.yar` signatures from `rules/yara/` to scan memory dumps and file binaries for PsExec artifacts, lateral movement tools, and ransomware headers.
 
 ### 3. Local RAG & MITRE ATT&CK Mapping (`src/kb/`)
-* **Embedding Model:** `all-MiniLM-L6-v2` dense sentence representations running locally via `sentence-transformers`.
+* **Embedding Model:** `all-MiniLM-L6-v2` dense sentence representations running locally via `sentence-transformers` (cached via `@lru_cache` for fast repeat lookups).
 * **Vector Store:** **ChromaDB** indexed against enterprise MITRE ATT&CK STIX 2.1 objects.
 * **Operation:** When suspicious activities are identified, SENTINEL performs semantic vector similarity queries to retrieve exact MITRE Technique IDs (e.g., `T1059.001 - PowerShell`, `T1071.004 - DNS Tunneling`, `T1566.002 - Spearphishing Link`).
 
@@ -83,17 +84,16 @@ To ensure reliable, auditable detection of known malicious indicators:
 ## 🤖 The Multi-Agent Pipeline
 
 ### A. Domain Specialist Agents (Fan-Out)
-Rather than overloading a single model with thousands of disparate logs, four dedicated sub-agents evaluate their specific forensic domains independently:
+Rather than overloading a single model with thousands of disparate logs, four dedicated sub-agents evaluate their prioritized forensic domains (`_prioritize_artifacts`) independently:
 
-1. **💻 Endpoint Analyst Agent:**
-   * Examines Windows Security logs (Event IDs `4624`, `4625`, `4688`, `4104`, `7045`).
-   * Evaluates parent-child process hierarchies and Sigma rule detections.
-   * Identifies privilege escalation, execution, and persistence techniques.
+1. **💻 Endpoint & Cloud Analyst Agent:**
+   * Examines Windows Security logs (`4624`, `4625`, `4688`, `4104`, `7045`), Linux `auditd`/`syslog`, AWS CloudTrail, Azure Activity Logs, and Sigma detections.
+   * Uses bound tools (`lookup_mitre`, `decode_base64_payload`) to verify obfuscated commands and ATT&CK techniques.
 
 2. **🌐 Network Analyst Agent:**
-   * Computes **Shannon Entropy** over DNS query subdomains to flag high-entropy DNS tunneling tools (e.g., Iodine, DNSCat2).
-   * Parses HTTP streams to identify unencrypted credential transmissions and exfiltration payloads.
-   * Computes temporal connection counts to flag periodic Command and Control (C2) beacons.
+   * Streams PCAP/PCAPNG captures in $O(1)$ memory via Scapy `PcapReader`/`PcapNgReader`.
+   * Computes **Shannon Entropy** over DNS subdomains to flag DNS tunneling tools, extracts HTTP payloads, and detects C2 beacons.
+   * Binds `calculate_entropy` and local RFC1918/domain `whois_dns_lookup` tools.
 
 3. **🧠 Memory Analyst Agent:**
    * Evaluates Volatility 3 outputs (`windows.pslist`, `windows.netscan`, `windows.malfind`).

@@ -485,10 +485,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#3-interactive-soc-dashboard" class="md-nav__link">
+  <a href="#3-interactive-soc-dashboard-mcp-evaluation-suite" class="md-nav__link">
     <span class="md-ellipsis">
       
-        3. Interactive SOC Dashboard
+        3. Interactive SOC Dashboard, MCP &amp; Evaluation Suite
       
     </span>
   </a>
@@ -737,10 +737,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#3-interactive-soc-dashboard" class="md-nav__link">
+  <a href="#3-interactive-soc-dashboard-mcp-evaluation-suite" class="md-nav__link">
     <span class="md-ellipsis">
       
-        3. Interactive SOC Dashboard
+        3. Interactive SOC Dashboard, MCP &amp; Evaluation Suite
       
     </span>
   </a>
@@ -821,8 +821,18 @@
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Network Streams</strong></td>
-<td style="text-align: left;"><code>.pcap</code>, <code>.cap</code></td>
-<td style="text-align: left;">HTTP request/response payloads, Shannon entropy DNS tunneling detection, statistical C2 beacon volume clustering</td>
+<td style="text-align: left;"><code>.pcap</code>, <code>.pcapng</code>, <code>.cap</code></td>
+<td style="text-align: left;">Streaming $O(1)$ packet parsing, HTTP payloads, Shannon entropy DNS tunneling detection, statistical C2 beacon volume clustering</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Linux Host Logs</strong></td>
+<td style="text-align: left;"><code>.log</code>, <code>.audit</code></td>
+<td style="text-align: left;">Linux <code>auditd</code> (<code>EXECVE</code>, <code>SYSCALL</code>, hex <code>PROCTITLE</code>), <code>sshd</code> authentication &amp; brute-force bursts, <code>sudo</code> privilege escalation</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Cloud Audit Logs</strong></td>
+<td style="text-align: left;"><code>.json</code>, <code>.jsonl</code></td>
+<td style="text-align: left;">AWS CloudTrail (<code>CreateAccessKey</code>, <code>StopLogging</code>, <code>AssumeRole</code>) and Azure Activity Logs (<code>roleAssignments/write</code>, <code>listKeys</code>)</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Memory Images</strong></td>
@@ -837,29 +847,31 @@
 </tbody>
 </table>
 <h3 id="2-multi-agent-langgraph-pipeline">2. Multi-Agent LangGraph Pipeline</h3>
-<p>A coordinated team of autonomous agents operating under a strictly validated schema:
-- <strong>💻 Endpoint Analyst Agent:</strong> Evaluates EVTX logs, Sigma detections, and process trees.
-- <strong>🌐 Network Analyst Agent:</strong> Inspects DNS tunneling anomalies, HTTP requests, and C2 beacons.
+<p>A coordinated 10-node DAG orchestrating specialized agents under a strictly validated schema:
+- <strong>💻 Endpoint &amp; Cloud Analyst Agent:</strong> Evaluates EVTX logs, Linux <code>auditd</code>/syslog, AWS/Azure audit logs, Sigma detections, and base64-decoded commands.
+- <strong>🌐 Network Analyst Agent:</strong> Inspects DNS tunneling anomalies, HTTP requests, and C2 beacons with entropy and IP classification tools.
 - <strong>🧠 Memory Analyst Agent:</strong> Analyzes process hollowing and RAM injections.
 - <strong>📧 Email / Phishing Analyst Agent:</strong> Analyzes social engineering tactics and credential harvesting lures.
 - <strong>⚡ Lead SOC Correlation Agent:</strong> Synthesizes domain findings into a unified, chronological attack narrative.
+- <strong>📋 Reporter Node:</strong> Compiles the Markdown report and OASIS STIX 2.1 intelligence bundle.
 - <strong>🛡️ SOAR Remediation Agent:</strong> Generates immediate firewall blocking rules and EDR isolation commands.
 - <strong>🔍 SIEM Threat Hunter:</strong> Auto-authors ready-to-deploy Splunk SPL, Azure KQL, and Elastic EQL hunting queries.
-- <strong>🎫 Automated Ticketing Engine:</strong> Generates structured Jira and ServiceNow incident payloads.</p>
-<h3 id="3-interactive-soc-dashboard">3. Interactive SOC Dashboard</h3>
-<p>A 9-tab interactive command center powered by Streamlit:
-- <strong>📊 Interactive Timeline:</strong> Plotly Gantt scatter chart displaying chronologically sequenced forensic events.
-- <strong>🔗 Attack Relationship Graph:</strong> Force-directed Vis.js network graph connecting hosts, user accounts, and IOCs.
-- <strong>🎯 IOCs &amp; MITRE TTPs:</strong> Extracted indicators and dynamic ATT&amp;CK technique badges.
-- <strong>🌍 Threat Intel Integration:</strong> On-demand reputation lookups with VirusTotal and AbuseIPDB.
-- <strong>🔐 STIX 2.1 Export:</strong> Downloadable OASIS CTI bundles for automated threat sharing.</p>
+- <strong>🎫 Automated Ticketing Engine:</strong> Generates schema-repaired Jira and ServiceNow JSON incident payloads.</p>
+<h3 id="3-interactive-soc-dashboard-mcp-evaluation-suite">3. Interactive SOC Dashboard, MCP &amp; Evaluation Suite</h3>
+<ul>
+<li><strong>📊 Interactive Timeline &amp; Attack Graph:</strong> Plotly Gantt timeline and Force-Directed Vis.js network graph.</li>
+<li><strong>🧪 Benchmark &amp; Adversary Emulation UI:</strong> Measure IOC F1, TTP recall, and closed-loop Sigma containment directly in the dashboard.</li>
+<li><strong>🔌 Model Context Protocol (<code>src/mcp_server.py</code>):</strong> Exposes forensic parsers, decoders, ATT&amp;CK RAG lookup, and case history over standard JSON-RPC 2.0 stdio.</li>
+<li><strong>🔐 STIX 2.1 Export &amp; Threat Intel:</strong> On-demand VirusTotal/AbuseIPDB lookups and OASIS CTI bundle export.</li>
+</ul>
 <hr />
 <h2 id="documentation-navigation">🧭 Documentation Navigation</h2>
 <p>Explore the complete documentation:</p>
 <ul>
 <li><a href="architecture/"><strong>Architecture &amp; Multi-Agent Flow</strong></a>: Deep-dive into the LangGraph state machine, deterministic guardrails, and local vector RAG.</li>
-<li><a href="usage/"><strong>User Guide &amp; Walkthrough</strong></a>: Step-by-step instructions for local deployment, dashboard navigation, and automated CLI evaluation.</li>
-<li><a href="roadmap/"><strong>Differentiation &amp; Endterm Roadmap</strong></a>: Comprehensive comparison against SIEM, SOAR, and Cloud Copilots, plus the Sprint plan to the final capstone defense.</li>
+<li><a href="usage/"><strong>User Guide &amp; Walkthrough</strong></a>: Step-by-step instructions for local/Docker deployment, dashboard navigation, MCP, and REST API usage.</li>
+<li><a href="roadmap/"><strong>Differentiation &amp; Endterm Roadmap</strong></a>: Comprehensive comparison against SIEM, SOAR, and Cloud Copilots, plus completed Sprint milestones.</li>
+<li><a href="paper/"><strong>Research Paper (IEEE/ACM)</strong></a>: Formal evaluation paper detailing architecture, quantitative metrics, and closed-loop validation.</li>
 <li><a href="development/"><strong>Developer Guide</strong></a>: How to add custom Sigma/YARA rules, write new parsers, and extend LangGraph sub-agents.</li>
 </ul>
 

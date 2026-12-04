@@ -54,7 +54,9 @@ Open your browser and navigate to **`http://localhost:8501`**.
 In the **🆕 New Investigation** view, drag and drop one or more forensic evidence files into the upload zone:
 
 * `.evtx` (Windows Event Logs)
-* `.pcap` or `.cap` (Network Packet Captures)
+* `.pcap`, `.pcapng`, or `.cap` (Streaming Network Packet Captures)
+* `.log` or `.audit` (Linux `auditd` & `syslog`/`auth.log`)
+* `.json` or `.jsonl` (AWS CloudTrail & Azure Activity Logs)
 * `.mem`, `.raw`, or `.vmem` (Memory Dumps)
 * `.eml` (Phishing Email Files)
 
@@ -73,10 +75,10 @@ In the **🆕 New Investigation** view, drag and drop one or more forensic evide
 
 ### 3. Execute Analysis
 
-Click **🚀 Run Analysis**. The real-time progress bar will track the 7-agent pipeline:
+Click **🚀 Run Analysis**. The real-time progress bar will track all stages of the 10-node LangGraph DAG:
 
 $$
-\text{Parser} \rightarrow \text{Domain Specialists} \rightarrow \text{Lead SOC Correlation} \rightarrow \text{SOAR} \rightarrow \text{Threat Hunter} \rightarrow \text{Ticketing}
+\text{Parser} \rightarrow \text{Domain Specialists} \rightarrow \text{Lead SOC Correlation} \rightarrow \text{Reporter} \rightarrow \text{SOAR} \rightarrow \text{Threat Hunter} \rightarrow \text{Ticketing}
 $$
 
 ---
@@ -169,13 +171,28 @@ If you want to evaluate the complete multi-agent pipeline from the terminal with
 python run_demo.py
 ```
 
-This runs the complete 7-agent pipeline across the sample EML, PCAP, and EVTX files in `demo_data/` and saves the full report to **`demo_output.md`**.
+This runs the complete multi-agent pipeline across the sample EML, PCAP, and EVTX files in `demo_data/` and saves the full report to **`demo_output.md`**.
+
+---
+
+## 🧪 Quantitative Benchmark & Adversary Emulation Mode
+
+Switch to **🧪 Benchmark & Emulation** in the sidebar to run quantitative evaluations directly from the UI:
+
+* **📊 Run Quantitative Benchmark:** Evaluates IOC Precision/Recall/F1, Hybrid TTP Recall, Timeline Causality Fidelity, and latency across 4 multi-domain cyber scenarios (`BOTS`-style phishing+tunnel, Linux SSH brute-force+sudo, AWS CloudTrail tampering, and DARPA-style WMI+VSS impact).
+* **⚔️ Run Closed-Loop Adversary Emulation:** Safely triggers 5 simulated ATT&CK techniques, synthesizes containment Sigma rules + IOC blocklists, and verifies `100%` detection on replay.
+
+You can also run both tools headlessly from the CLI:
+```bash
+python -m src.eval.benchmark
+python -m src.eval.adversary_emulation
+```
 
 ---
 
 ## 🌐 REST API Usage (FastAPI)
 
-For enterprise automation, SENTINEL exposes a full REST API:
+For enterprise automation, SENTINEL exposes a full REST API (`v3.0.0`):
 
 ```bash
 uvicorn src.api:app --reload --port 8000
@@ -186,18 +203,40 @@ uvicorn src.api:app --reload --port 8000
 * `POST /api/v1/analyze`: Upload evidence files and trigger background multi-agent investigation.
 * `GET /api/v1/cases`: Retrieve a list of all historical forensic cases.
 * `GET /api/v1/cases/{case_id}`: Retrieve detailed state, timeline, report, and IOCs for a specific case.
+* `GET /api/v1/benchmark`: Run the quantitative multi-domain benchmark suite.
+* `GET /api/v1/emulation`: Run closed-loop Atomic-style adversary emulation.
 * `GET /health`: Healthcheck endpoint.
 
 Visit **`http://localhost:8000/docs`** for interactive Swagger/OpenAPI documentation.
 
 ---
 
+## 🐳 Docker Compose Deployment
+
+Launch both `sentinel-api` (`:8000`) and `sentinel-ui` (`:8501`) with a single command (routing LLM inference to your host Ollama server via `host.docker.internal:11434`):
+
+```bash
+docker compose up -d --build
+```
+
+---
+
+## 🔌 Model Context Protocol (MCP) Server
+
+Run SENTINEL's stdio JSON-RPC 2.0 MCP server to expose forensic file parsing, MITRE ATT&CK lookup, payload deobfuscation, entropy scoring, and case archives to external AI clients:
+
+```bash
+python -m src.mcp_server
+```
+
+---
+
 ## 🧪 Running Unit Tests
 
-Run the full pytest suite to verify all forensic parsers and rule engines:
+Run the full pytest suite to verify all forensic parsers, tools, MCP handlers, benchmarks, and adversary emulation checks:
 
 ```bash
 pytest -v
 ```
 
-All 10 tests should pass cleanly in under 1 second.
+All **24 unit and integration tests** pass cleanly.

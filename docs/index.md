@@ -32,28 +32,29 @@ SENTINEL natively extracts, normalizes, and correlates evidence across all prima
 | Artifact Type | File Formats | Forensic Extractions |
 | :--- | :--- | :--- |
 | **Endpoint Logs** | `.evtx` | Process execution (`4688`), User logon sessions (`4624`/`4625`), Service installations (`7045`), PowerShell ScriptBlock execution (`4104`) |
-| **Network Streams** | `.pcap`, `.cap` | HTTP request/response payloads, Shannon entropy DNS tunneling detection, statistical C2 beacon volume clustering |
+| **Network Streams** | `.pcap`, `.pcapng`, `.cap` | Streaming $O(1)$ packet parsing, HTTP payloads, Shannon entropy DNS tunneling detection, statistical C2 beacon volume clustering |
+| **Linux Host Logs** | `.log`, `.audit` | Linux `auditd` (`EXECVE`, `SYSCALL`, hex `PROCTITLE`), `sshd` authentication & brute-force bursts, `sudo` privilege escalation |
+| **Cloud Audit Logs** | `.json`, `.jsonl` | AWS CloudTrail (`CreateAccessKey`, `StopLogging`, `AssumeRole`) and Azure Activity Logs (`roleAssignments/write`, `listKeys`) |
 | **Memory Images** | `.mem`, `.raw`, `.vmem` | Volatility 3 integration for active processes (`pslist`), socket connections (`netscan`), and in-RAM code injections (`malfind`) |
 | **Email Forensics** | `.eml` | SPF/DKIM header authentication auditing, sender spoofing detection, malicious URL extraction, attachment MD5 hashing |
 
 ### 2. Multi-Agent LangGraph Pipeline
-A coordinated team of autonomous agents operating under a strictly validated schema:
-- **💻 Endpoint Analyst Agent:** Evaluates EVTX logs, Sigma detections, and process trees.
-- **🌐 Network Analyst Agent:** Inspects DNS tunneling anomalies, HTTP requests, and C2 beacons.
+A coordinated 10-node DAG orchestrating specialized agents under a strictly validated schema:
+- **💻 Endpoint & Cloud Analyst Agent:** Evaluates EVTX logs, Linux `auditd`/syslog, AWS/Azure audit logs, Sigma detections, and base64-decoded commands.
+- **🌐 Network Analyst Agent:** Inspects DNS tunneling anomalies, HTTP requests, and C2 beacons with entropy and IP classification tools.
 - **🧠 Memory Analyst Agent:** Analyzes process hollowing and RAM injections.
 - **📧 Email / Phishing Analyst Agent:** Analyzes social engineering tactics and credential harvesting lures.
 - **⚡ Lead SOC Correlation Agent:** Synthesizes domain findings into a unified, chronological attack narrative.
+- **📋 Reporter Node:** Compiles the Markdown report and OASIS STIX 2.1 intelligence bundle.
 - **🛡️ SOAR Remediation Agent:** Generates immediate firewall blocking rules and EDR isolation commands.
 - **🔍 SIEM Threat Hunter:** Auto-authors ready-to-deploy Splunk SPL, Azure KQL, and Elastic EQL hunting queries.
-- **🎫 Automated Ticketing Engine:** Generates structured Jira and ServiceNow incident payloads.
+- **🎫 Automated Ticketing Engine:** Generates schema-repaired Jira and ServiceNow JSON incident payloads.
 
-### 3. Interactive SOC Dashboard
-A 9-tab interactive command center powered by Streamlit:
-- **📊 Interactive Timeline:** Plotly Gantt scatter chart displaying chronologically sequenced forensic events.
-- **🔗 Attack Relationship Graph:** Force-directed Vis.js network graph connecting hosts, user accounts, and IOCs.
-- **🎯 IOCs & MITRE TTPs:** Extracted indicators and dynamic ATT&CK technique badges.
-- **🌍 Threat Intel Integration:** On-demand reputation lookups with VirusTotal and AbuseIPDB.
-- **🔐 STIX 2.1 Export:** Downloadable OASIS CTI bundles for automated threat sharing.
+### 3. Interactive SOC Dashboard, MCP & Evaluation Suite
+- **📊 Interactive Timeline & Attack Graph:** Plotly Gantt timeline and Force-Directed Vis.js network graph.
+- **🧪 Benchmark & Adversary Emulation UI:** Measure IOC F1, TTP recall, and closed-loop Sigma containment directly in the dashboard.
+- **🔌 Model Context Protocol (`src/mcp_server.py`):** Exposes forensic parsers, decoders, ATT&CK RAG lookup, and case history over standard JSON-RPC 2.0 stdio.
+- **🔐 STIX 2.1 Export & Threat Intel:** On-demand VirusTotal/AbuseIPDB lookups and OASIS CTI bundle export.
 
 ---
 
@@ -62,6 +63,7 @@ A 9-tab interactive command center powered by Streamlit:
 Explore the complete documentation:
 
 * [**Architecture & Multi-Agent Flow**](architecture.md): Deep-dive into the LangGraph state machine, deterministic guardrails, and local vector RAG.
-* [**User Guide & Walkthrough**](usage.md): Step-by-step instructions for local deployment, dashboard navigation, and automated CLI evaluation.
-* [**Differentiation & Endterm Roadmap**](roadmap.md): Comprehensive comparison against SIEM, SOAR, and Cloud Copilots, plus the Sprint plan to the final capstone defense.
+* [**User Guide & Walkthrough**](usage.md): Step-by-step instructions for local/Docker deployment, dashboard navigation, MCP, and REST API usage.
+* [**Differentiation & Endterm Roadmap**](roadmap.md): Comprehensive comparison against SIEM, SOAR, and Cloud Copilots, plus completed Sprint milestones.
+* [**Research Paper (IEEE/ACM)**](paper.md): Formal evaluation paper detailing architecture, quantitative metrics, and closed-loop validation.
 * [**Developer Guide**](development.md): How to add custom Sigma/YARA rules, write new parsers, and extend LangGraph sub-agents.

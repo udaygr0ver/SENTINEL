@@ -734,6 +734,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#quantitative-benchmark-adversary-emulation-mode" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        🧪 Quantitative Benchmark &amp; Adversary Emulation Mode
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#rest-api-usage-fastapi" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -758,6 +769,28 @@
         
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#docker-compose-deployment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        🐳 Docker Compose Deployment
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#model-context-protocol-mcp-server" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        🔌 Model Context Protocol (MCP) Server
+      
+    </span>
+  </a>
   
 </li>
       
@@ -1137,6 +1170,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#quantitative-benchmark-adversary-emulation-mode" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        🧪 Quantitative Benchmark &amp; Adversary Emulation Mode
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#rest-api-usage-fastapi" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1161,6 +1205,28 @@
         
       </ul>
     </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#docker-compose-deployment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        🐳 Docker Compose Deployment
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#model-context-protocol-mcp-server" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        🔌 Model Context Protocol (MCP) Server
+      
+    </span>
+  </a>
   
 </li>
       
@@ -1226,7 +1292,9 @@
 <p>In the <strong>🆕 New Investigation</strong> view, drag and drop one or more forensic evidence files into the upload zone:</p>
 <ul>
 <li><code>.evtx</code> (Windows Event Logs)</li>
-<li><code>.pcap</code> or <code>.cap</code> (Network Packet Captures)</li>
+<li><code>.pcap</code>, <code>.pcapng</code>, or <code>.cap</code> (Streaming Network Packet Captures)</li>
+<li><code>.log</code> or <code>.audit</code> (Linux <code>auditd</code> &amp; <code>syslog</code>/<code>auth.log</code>)</li>
+<li><code>.json</code> or <code>.jsonl</code> (AWS CloudTrail &amp; Azure Activity Logs)</li>
 <li><code>.mem</code>, <code>.raw</code>, or <code>.vmem</code> (Memory Dumps)</li>
 <li><code>.eml</code> (Phishing Email Files)</li>
 </ul>
@@ -1246,9 +1314,9 @@ The repository includes verified attack fixtures in the <code>demo_data/</code> 
 <li><strong>Threat Intel APIs (Optional):</strong> Enter your VirusTotal and AbuseIPDB API keys to enable real-time reputation queries for extracted IOCs.</li>
 </ul>
 <h3 id="3-execute-analysis">3. Execute Analysis</h3>
-<p>Click <strong>🚀 Run Analysis</strong>. The real-time progress bar will track the 7-agent pipeline:</p>
+<p>Click <strong>🚀 Run Analysis</strong>. The real-time progress bar will track all stages of the 10-node LangGraph DAG:</p>
 <p>$$
-\text{Parser} \rightarrow \text{Domain Specialists} \rightarrow \text{Lead SOC Correlation} \rightarrow \text{SOAR} \rightarrow \text{Threat Hunter} \rightarrow \text{Ticketing}
+\text{Parser} \rightarrow \text{Domain Specialists} \rightarrow \text{Lead SOC Correlation} \rightarrow \text{Reporter} \rightarrow \text{SOAR} \rightarrow \text{Threat Hunter} \rightarrow \text{Ticketing}
 $$</p>
 <hr />
 <h2 id="navigating-the-9-tab-results-dashboard">📊 Navigating the 9-Tab Results Dashboard</h2>
@@ -1327,26 +1395,49 @@ $$</p>
 <p>If you want to evaluate the complete multi-agent pipeline from the terminal without opening a browser:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>python<span class="w"> </span>run_demo.py
 </code></pre></div>
-<p>This runs the complete 7-agent pipeline across the sample EML, PCAP, and EVTX files in <code>demo_data/</code> and saves the full report to <strong><code>demo_output.md</code></strong>.</p>
+<p>This runs the complete multi-agent pipeline across the sample EML, PCAP, and EVTX files in <code>demo_data/</code> and saves the full report to <strong><code>demo_output.md</code></strong>.</p>
+<hr />
+<h2 id="quantitative-benchmark-adversary-emulation-mode">🧪 Quantitative Benchmark &amp; Adversary Emulation Mode</h2>
+<p>Switch to <strong>🧪 Benchmark &amp; Emulation</strong> in the sidebar to run quantitative evaluations directly from the UI:</p>
+<ul>
+<li><strong>📊 Run Quantitative Benchmark:</strong> Evaluates IOC Precision/Recall/F1, Hybrid TTP Recall, Timeline Causality Fidelity, and latency across 4 multi-domain cyber scenarios (<code>BOTS</code>-style phishing+tunnel, Linux SSH brute-force+sudo, AWS CloudTrail tampering, and DARPA-style WMI+VSS impact).</li>
+<li><strong>⚔️ Run Closed-Loop Adversary Emulation:</strong> Safely triggers 5 simulated ATT&amp;CK techniques, synthesizes containment Sigma rules + IOC blocklists, and verifies <code>100%</code> detection on replay.</li>
+</ul>
+<p>You can also run both tools headlessly from the CLI:
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>python<span class="w"> </span>-m<span class="w"> </span>src.eval.benchmark
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>python<span class="w"> </span>-m<span class="w"> </span>src.eval.adversary_emulation
+</code></pre></div></p>
 <hr />
 <h2 id="rest-api-usage-fastapi">🌐 REST API Usage (FastAPI)</h2>
-<p>For enterprise automation, SENTINEL exposes a full REST API:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>uvicorn<span class="w"> </span>src.api:app<span class="w"> </span>--reload<span class="w"> </span>--port<span class="w"> </span><span class="m">8000</span>
+<p>For enterprise automation, SENTINEL exposes a full REST API (<code>v3.0.0</code>):</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>uvicorn<span class="w"> </span>src.api:app<span class="w"> </span>--reload<span class="w"> </span>--port<span class="w"> </span><span class="m">8000</span>
 </code></pre></div>
 <h3 id="endpoints">Endpoints</h3>
 <ul>
 <li><code>POST /api/v1/analyze</code>: Upload evidence files and trigger background multi-agent investigation.</li>
 <li><code>GET /api/v1/cases</code>: Retrieve a list of all historical forensic cases.</li>
 <li><code>GET /api/v1/cases/{case_id}</code>: Retrieve detailed state, timeline, report, and IOCs for a specific case.</li>
+<li><code>GET /api/v1/benchmark</code>: Run the quantitative multi-domain benchmark suite.</li>
+<li><code>GET /api/v1/emulation</code>: Run closed-loop Atomic-style adversary emulation.</li>
 <li><code>GET /health</code>: Healthcheck endpoint.</li>
 </ul>
 <p>Visit <strong><code>http://localhost:8000/docs</code></strong> for interactive Swagger/OpenAPI documentation.</p>
 <hr />
-<h2 id="running-unit-tests">🧪 Running Unit Tests</h2>
-<p>Run the full pytest suite to verify all forensic parsers and rule engines:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>pytest<span class="w"> </span>-v
+<h2 id="docker-compose-deployment">🐳 Docker Compose Deployment</h2>
+<p>Launch both <code>sentinel-api</code> (<code>:8000</code>) and <code>sentinel-ui</code> (<code>:8501</code>) with a single command (routing LLM inference to your host Ollama server via <code>host.docker.internal:11434</code>):</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>-d<span class="w"> </span>--build
 </code></pre></div>
-<p>All 10 tests should pass cleanly in under 1 second.</p>
+<hr />
+<h2 id="model-context-protocol-mcp-server">🔌 Model Context Protocol (MCP) Server</h2>
+<p>Run SENTINEL's stdio JSON-RPC 2.0 MCP server to expose forensic file parsing, MITRE ATT&amp;CK lookup, payload deobfuscation, entropy scoring, and case archives to external AI clients:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>python<span class="w"> </span>-m<span class="w"> </span>src.mcp_server
+</code></pre></div>
+<hr />
+<h2 id="running-unit-tests">🧪 Running Unit Tests</h2>
+<p>Run the full pytest suite to verify all forensic parsers, tools, MCP handlers, benchmarks, and adversary emulation checks:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>pytest<span class="w"> </span>-v
+</code></pre></div>
+<p>All <strong>24 unit and integration tests</strong> pass cleanly.</p>
 
 
 

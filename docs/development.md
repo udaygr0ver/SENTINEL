@@ -10,22 +10,28 @@ SENTINEL is built with modularity as a first-class engineering principle. This g
 src/
 ├── agent/
 │   ├── graph.py          # LangGraph DAG compiler and node edge routing
-│   ├── nodes.py          # Implementation of all 7 specialized sub-agent nodes
+│   ├── nodes.py          # Multi-agent implementations & tool-calling loop
 │   ├── state.py          # AgentState TypedDict schema definition
-│   └── tools.py          # Reusable forensic tools (decoders, entropy, RAG)
+│   └── tools.py          # Forensic tools (decoders, entropy, WHOIS, RAG)
 ├── db/
-│   └── case_manager.py   # SQLite persistence layer and CRUD operations
+│   └── case_manager.py   # SQLite persistence layer with schema auto-migration
 ├── enrichment/
 │   └── threat_intel.py   # VirusTotal & AbuseIPDB client connectors
+├── eval/
+│   ├── adversary_emulation.py # Closed-loop Atomic-style containment verifier
+│   ├── benchmark.py      # Multi-domain quantitative benchmark suite
+│   └── metrics.py        # Precision/Recall/F1 and causality scorers
 ├── kb/
 │   ├── ingest_mitre.py   # MITRE ATT&CK STIX 2.1 embedding ingestion
-│   └── retriever.py      # ChromaDB vector similarity search interface
+│   └── retriever.py      # Cached ChromaDB vector similarity interface
 ├── parsers/              # Native forensic parser suite
+│   ├── cloud_parser.py   # AWS CloudTrail & Azure Activity Log parser
 │   ├── eml_parser.py     # RFC 5322 email & phishing parser
 │   ├── evtx_parser.py    # Windows EVTX XML parser
+│   ├── linux_parser.py   # Linux auditd & syslog/auth.log parser
 │   ├── mem_parser.py     # Volatility 3 RAM parser
-│   ├── pcap_parser.py    # Scapy packet & DNS entropy parser
-│   ├── sigma_scanner.py  # In-memory Sigma YAML rule evaluator
+│   ├── pcap_parser.py    # Streaming Scapy PCAP/PCAPNG & DNS entropy parser
+│   ├── sigma_scanner.py  # Sigma YAML rule evaluator (modifiers & conditions)
 │   └── yara_scanner.py   # Compiled YARA signature scanner
 ├── reporting/
 │   ├── graph_viz.py      # Vis.js attack relationship graph renderer
@@ -33,7 +39,8 @@ src/
 │   └── timeline_viz.py   # Plotly Gantt chronological timeline generator
 ├── api.py                # FastAPI REST interface
 ├── app.py                # Streamlit SOC dashboard
-└── schema.py             # Normalized ForensicArtifact Pydantic model
+├── mcp_server.py         # Model Context Protocol (MCP) JSON-RPC stdio server
+└── schema.py             # ForensicArtifact model & UTC timestamp helpers
 ```
 
 ---
@@ -89,42 +96,41 @@ level: critical
 
 ## 🔌 Writing a New Forensic Parser
 
-To add support for a new evidence format (e.g., Linux Auditd, Zeek logs, or AWS CloudTrail):
+To add support for an additional telemetry format (e.g., Zeek HTTP/DNS TSV logs or Kubernetes Audit logs):
 
 ### Step 1: Create the Parser in `src/parsers/`
 Implement a function that accepts the evidence file path and returns a list of normalized `ForensicArtifact` objects:
 
 ```python
-# src/parsers/auditd_parser.py
-import re
-from datetime import datetime, timezone
+# src/parsers/k8s_audit_parser.py
+import json
 from typing import List
-from src.schema import ForensicArtifact
+from src.schema import ForensicArtifact, utc_now_iso
 
-def parse_auditd(file_path: str) -> List[ForensicArtifact]:
+def parse_k8s_audit(file_path: str) -> List[ForensicArtifact]:
     artifacts = []
     with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
         for line in f:
-            if "type=EXECVE" in line:
-                # Extract command and timestamp
+            event = json.loads(line)
+            if event.get("verb") in ("create", "exec"):
                 artifacts.append(
                     ForensicArtifact(
-                        timestamp=datetime.now(timezone.utc).isoformat(),
-                        source_type="LINUX_AUDITD",
-                        host="linux-server",
-                        user="root",
-                        details=f"Execve event: {line.strip()}",
-                        ioc_detected=None
+                        timestamp=event.get("requestReceivedTimestamp") or utc_now_iso(),
+                        source_type="K8S_AUDIT",
+                        host="k8s-apiserver",
+                        user=(event.get("user") or {}).get("username", "UNKNOWN"),
+                        details=f"Verb={event.get('verb')} URI={event.get('requestURI')}",
+                        ioc_detected=(event.get("sourceIPs") or [None])[0],
                     )
                 )
     return artifacts
 ```
 
-### Step 2: Register in `src/agent/nodes.py`
-In `parser_node()`, wire the file extension to your new parser:
+### Step 2: Register in `src/agent/nodes.py` and `src/mcp_server.py`
+In `parser_node()`, route the target file extension or schema to your new parser:
 ```python
-elif fp.endswith(".audit") or fp.endswith(".log"):
-    artifacts.extend(parse_auditd(fp))
+elif fp.endswith(".k8s.jsonl"):
+    artifacts.extend(parse_k8s_audit(fp))
 ```
 
 ---
