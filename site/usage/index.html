@@ -287,6 +287,25 @@
   
   
     <li class="md-tabs__item">
+      <a href="../paper/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Research Paper (IEEE/ACM)
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
       <a href="../development/" class="md-tabs__link">
         
   
@@ -795,6 +814,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../paper/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Research Paper (IEEE/ACM)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../development/" class="md-nav__link">
         
   
@@ -1164,30 +1210,34 @@
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>pip<span class="w"> </span>install<span class="w"> </span>-r<span class="w"> </span>requirements.txt
 </code></pre></div>
 <h3 id="step-3-start-ollama-pull-llama-31">Step 3: Start Ollama &amp; Pull Llama 3.1</h3>
-<p>Install <a href="https://ollama.ai/">Ollama</a> if not already installed, ensure the Ollama daemon is running, and pull the default Llama 3.1 model:
+<p>Install <a href="https://ollama.ai/">Ollama</a> if not already installed, ensure the Ollama daemon is running, and pull the default Llama 3.1 model:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>ollama<span class="w"> </span>pull<span class="w"> </span>llama3.1
 </code></pre></div>
-<em>(You can also pull <code>mistral</code> or <code>llama3.1:70b</code> if your hardware permits).</em></p>
+<p><em>(You can also pull <code>mistral</code> or <code>llama3.1:70b</code> if your hardware permits).</em></p>
 <hr />
 <h2 id="running-the-interactive-soc-dashboard">🚀 Running the Interactive SOC Dashboard</h2>
-<p>Launch the Streamlit web dashboard:
+<p>Launch the Streamlit web dashboard:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>streamlit<span class="w"> </span>run<span class="w"> </span>src/app.py
 </code></pre></div>
-Open your browser and navigate to <strong><code>http://localhost:8501</code></strong>.</p>
+<p>Open your browser and navigate to <strong><code>http://localhost:8501</code></strong>.</p>
 <hr />
 <h2 id="conducting-an-investigation-step-by-step">🔍 Conducting an Investigation (Step-by-Step)</h2>
 <h3 id="1-upload-forensic-evidence">1. Upload Forensic Evidence</h3>
-<p>In the <strong>🆕 New Investigation</strong> view, drag and drop one or more forensic evidence files into the upload zone:
-* <code>.evtx</code> (Windows Event Logs)
-* <code>.pcap</code> or <code>.cap</code> (Network Packet Captures)
-* <code>.mem</code>, <code>.raw</code>, or <code>.vmem</code> (Memory Dumps)
-* <code>.eml</code> (Phishing Email Files)</p>
+<p>In the <strong>🆕 New Investigation</strong> view, drag and drop one or more forensic evidence files into the upload zone:</p>
+<ul>
+<li><code>.evtx</code> (Windows Event Logs)</li>
+<li><code>.pcap</code> or <code>.cap</code> (Network Packet Captures)</li>
+<li><code>.mem</code>, <code>.raw</code>, or <code>.vmem</code> (Memory Dumps)</li>
+<li><code>.eml</code> (Phishing Email Files)</li>
+</ul>
 <blockquote>
 <p><strong>💡 Try the Pre-Packaged Demo Data:</strong>
-The repository includes verified attack fixtures in the <code>demo_data/</code> folder:
-* <code>demo_data/phishing_attack.eml</code>: Spoofed Office 365 credential harvesting email with failed SPF/DKIM records.
-* <code>demo_data/lateral_movement.pcap</code>: Scapy capture containing high-entropy DNS tunneling and HTTP C2 beaconing.
-* <code>demo_data/security_log.evtx</code>: Real Windows Event Log containing suspicious process creations and logon sessions.</p>
+The repository includes verified attack fixtures in the <code>demo_data/</code> folder:</p>
+<ul>
+<li><code>demo_data/phishing_attack.eml</code>: Spoofed Office 365 credential harvesting email with failed SPF/DKIM records.</li>
+<li><code>demo_data/lateral_movement.pcap</code>: Scapy capture containing high-entropy DNS tunneling and HTTP C2 beaconing.</li>
+<li><code>demo_data/security_log.evtx</code>: Real Windows Event Log containing suspicious process creations and logon sessions.</li>
+</ul>
 </blockquote>
 <h3 id="2-configure-investigation-settings-sidebar">2. Configure Investigation Settings (Sidebar)</h3>
 <ul>
@@ -1196,8 +1246,10 @@ The repository includes verified attack fixtures in the <code>demo_data/</code> 
 <li><strong>Threat Intel APIs (Optional):</strong> Enter your VirusTotal and AbuseIPDB API keys to enable real-time reputation queries for extracted IOCs.</li>
 </ul>
 <h3 id="3-execute-analysis">3. Execute Analysis</h3>
-<p>Click <strong>🚀 Run Analysis</strong>. The real-time progress bar will track the 7-agent pipeline:
-$$\text{Parser} \rightarrow \text{Domain Specialists} \rightarrow \text{Lead SOC Correlation} \rightarrow \text{SOAR} \rightarrow \text{Threat Hunter} \rightarrow \text{Ticketing}$$</p>
+<p>Click <strong>🚀 Run Analysis</strong>. The real-time progress bar will track the 7-agent pipeline:</p>
+<p>$$
+\text{Parser} \rightarrow \text{Domain Specialists} \rightarrow \text{Lead SOC Correlation} \rightarrow \text{SOAR} \rightarrow \text{Threat Hunter} \rightarrow \text{Ticketing}
+$$</p>
 <hr />
 <h2 id="navigating-the-9-tab-results-dashboard">📊 Navigating the 9-Tab Results Dashboard</h2>
 <p>Once the investigation completes, SENTINEL presents a comprehensive multi-tab SOC interface:</p>
@@ -1221,11 +1273,13 @@ $$\text{Parser} \rightarrow \text{Domain Specialists} \rightarrow \text{Lead SOC
 <li><strong>Physics Engine:</strong> Tuned repulsive physics allow dragging nodes and inspecting relationship edges without text overlap.</li>
 </ul>
 <h3 id="tab-3-agent-summaries">Tab 3: 🤖 Agent Summaries</h3>
-<p>A 2-column comparative layout displaying the individual intelligence summaries from each specialized agent:
-* <strong>💻 Endpoint Analyst:</strong> Process anomalies, Sigma rule hits, privilege escalation attempts.
-* <strong>🌐 Network Analyst:</strong> DNS tunneling anomalies, C2 beacon intervals, exfiltration targets.
-* <strong>🧠 Memory Analyst:</strong> Volatility RAM analysis and injected code detection.
-* <strong>📧 Email Analyst:</strong> Spoofed sender headers, failed SPF/DKIM records, and phishing lure tactics.</p>
+<p>A 2-column comparative layout displaying the individual intelligence summaries from each specialized agent:</p>
+<ul>
+<li><strong>💻 Endpoint Analyst:</strong> Process anomalies, Sigma rule hits, privilege escalation attempts.</li>
+<li><strong>🌐 Network Analyst:</strong> DNS tunneling anomalies, C2 beacon intervals, exfiltration targets.</li>
+<li><strong>🧠 Memory Analyst:</strong> Volatility RAM analysis and injected code detection.</li>
+<li><strong>📧 Email Analyst:</strong> Spoofed sender headers, failed SPF/DKIM records, and phishing lure tactics.</li>
+</ul>
 <h3 id="tab-4-iocs-evidence">Tab 4: 🎯 IOCs &amp; Evidence</h3>
 <ul>
 <li><strong>IOC Badges:</strong> Extracted indicators of compromise ready for copying into firewall or proxy blocklists.</li>
@@ -1263,9 +1317,11 @@ $$\text{Parser} \rightarrow \text{Domain Specialists} \rightarrow \text{Lead SOC
 </ul>
 <hr />
 <h2 id="reviewing-past-cases-case-history">📂 Reviewing Past Cases (Case History)</h2>
-<p>In the sidebar, switch from <strong>🆕 New Investigation</strong> to <strong>📂 Case History</strong>:
-* View all previous investigations stored in the local SQLite database (<code>data/sentinel.db</code>).
-* Click <strong>📂 View Report</strong> on any case to instantly restore the full dashboard, timeline, attack graph, and IOCs in milliseconds with <strong>zero LLM re-computation</strong>.</p>
+<p>In the sidebar, switch from <strong>🆕 New Investigation</strong> to <strong>📂 Case History</strong>:</p>
+<ul>
+<li>View all previous investigations stored in the local SQLite database (<code>data/sentinel.db</code>).</li>
+<li>Click <strong>📂 View Report</strong> on any case to instantly restore the full dashboard, timeline, attack graph, and IOCs in milliseconds with <strong>zero LLM re-computation</strong>.</li>
+</ul>
 <hr />
 <h2 id="headless-automated-cli-demo-run_demopy">⚡ Headless Automated CLI Demo (<code>run_demo.py</code>)</h2>
 <p>If you want to evaluate the complete multi-agent pipeline from the terminal without opening a browser:</p>
@@ -1287,10 +1343,10 @@ $$\text{Parser} \rightarrow \text{Domain Specialists} \rightarrow \text{Lead SOC
 <p>Visit <strong><code>http://localhost:8000/docs</code></strong> for interactive Swagger/OpenAPI documentation.</p>
 <hr />
 <h2 id="running-unit-tests">🧪 Running Unit Tests</h2>
-<p>Run the full pytest suite to verify all forensic parsers and rule engines:
+<p>Run the full pytest suite to verify all forensic parsers and rule engines:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>pytest<span class="w"> </span>-v
 </code></pre></div>
-All 10 tests should pass cleanly in under 1 second.</p>
+<p>All 10 tests should pass cleanly in under 1 second.</p>
 
 
 

@@ -6,7 +6,8 @@
 [![Architecture: LangGraph](https://img.shields.io/badge/Orchestration-LangGraph-purple.svg)](https://langchain-ai.github.io/langgraph/)
 [![Engine: Ollama](https://img.shields.io/badge/LLM-Llama_3.1_(Local)-orange.svg)](https://ollama.ai/)
 [![Privacy: 100% Local](https://img.shields.io/badge/Data_Privacy-100%25_Air--Gapped-green.svg)](#-privacy--zero-data-leakage)
-[![Tests: Passing](https://img.shields.io/badge/Tests-10%2F10_Passing-brightgreen.svg)](#-testing--validation)
+[![Tests: Passing](https://img.shields.io/badge/Tests-24%2F24_Passing-brightgreen.svg)](#-testing--validation)
+[![Endterm: v3.0.0](https://img.shields.io/badge/Version-v3.0.0_Endterm-cyan.svg)](#-roadmap-to-endterm)
 
 SENTINEL is an **air-gapped, privacy-preserving, autonomous multi-agent incident response system** built to resolve two critical challenges in modern Security Operations Centers (SOCs): **alert fatigue** and **data privacy/legal privilege**.
 
@@ -18,9 +19,17 @@ Instead of routing sensitive enterprise telemetry to public cloud AI APIs, SENTI
 
 * **Heterogeneous Evidence Ingestion:**
   * 💻 **Endpoint Logs (`.evtx`):** Windows Security (4624, 4625, 4688), PowerShell ScriptBlock (4104), and Service Installations (7045).
-  * 🌐 **Network Captures (`.pcap`, `.cap`):** HTTP stream extraction, Shannon entropy DNS tunneling detection, and statistical C2 beacon clustering.
+  * 🌐 **Streaming Network Captures (`.pcap`, `.pcapng`, `.cap`):** $O(1)$-memory streaming via Scapy `PcapReader`/`PcapNgReader`, HTTP stream extraction, Shannon entropy DNS tunneling detection, and statistical C2 beacon clustering.
+  * 🐧 **Linux Host Logs (`.log`, `.audit`):** Linux `auditd` (`EXECVE`, `SYSCALL`, hex `PROCTITLE`), `sshd` brute-force detection, and `sudo` escalation monitoring.
+  * ☁️ **Cloud Audit Logs (`.json`, `.jsonl`):** AWS CloudTrail (`CreateAccessKey`, `StopLogging`, IAM abuse) and Azure Activity Logs (`roleAssignments/write`, `storageAccounts/listKeys`).
   * 🧠 **Memory Images (`.mem`, `.raw`, `.vmem`):** Volatility 3 integration for active processes, network sockets, and hidden code injections (`malfind`).
   * 📧 **Phishing & Email Artifacts (`.eml`):** SPF/DKIM header authentication auditing, malicious URL extraction, and credential harvest lure detection.
+* **Autonomous Agent Tooling & MCP Interoperability:**
+  * **Forensic Tool Binding:** Sub-agents utilize recursive Base64/UTF-16LE/Gzip/Hex decoders, sliding-window Shannon entropy calculators, local IP classifiers, and cached ChromaDB MITRE ATT&CK lookup tools.
+  * **Model Context Protocol (`src/mcp_server.py`):** Exposes SENTINEL parsers, decoders, MITRE lookups, and SQLite case archives over standard JSON-RPC 2.0 stdio.
+* **Quantitative Evaluation & Closed-Loop Validation:**
+  * **Benchmark Suite (`src/eval/benchmark.py`):** Evaluates IOC Precision/Recall/F1, ATT&CK TTP recall, timeline causality fidelity, and latency across multi-domain cyber scenarios.
+  * **Adversary Emulation (`src/eval/adversary_emulation.py`):** Safely simulates 5 ATT&CK techniques, synthesizes containment Sigma rules, and verifies 100% blocking on replay.
 * **Hybrid Deterministic + Semantic Guardrails:**
   * **YARA & Sigma Engine:** Evaluates native rules against parsed events to eliminate false-negative dropouts for known threats before invoking LLMs.
   * **Local MITRE ATT&CK RAG:** Queries an on-premise ChromaDB vector store (`all-MiniLM-L6-v2`) to accurately tag artifacts with verified Enterprise Technique IDs.
@@ -197,29 +206,34 @@ uvicorn src.api:app --reload --port 8000
 ```
 Interactive OpenAPI documentation will be accessible at **`http://localhost:8000/docs`**.
 
+### Option D: Docker Compose (Containerized Deployment)
+```bash
+docker compose up -d --build
+```
+Launches `sentinel-api` (`:8000`) and `sentinel-ui` (`:8501`) wired to your local Ollama daemon via `host.docker.internal:11434`.
+
+### Option E: Benchmark, Adversary Emulation & MCP Server
+```bash
+# Run quantitative multi-domain benchmark
+python -m src.eval.benchmark
+
+# Run closed-loop Atomic-style containment verification
+python -m src.eval.adversary_emulation
+
+# Start Model Context Protocol (MCP) stdio server
+python -m src.mcp_server
+```
+
 ---
 
 ## 🧪 Testing & Validation
 
-SENTINEL maintains a strict automated test suite covering all forensic parsers and scanners:
+SENTINEL maintains a strict automated test suite covering all forensic parsers, agent tools, MCP server, benchmarks, adversary emulation, and rule engines:
 
 ```bash
 pytest -v
 ```
-
-```
-============================== test session starts ==============================
-collected 10 items
-
-tests/test_eml_parser.py .                                               [ 10%]
-tests/test_evtx_parser.py .                                              [ 20%]
-tests/test_mem_parser.py .                                               [ 30%]
-tests/test_pcap_parser.py ....                                           [ 70%]
-tests/test_sigma_scanner.py ..                                           [ 90%]
-tests/test_yara_scanner.py .                                             [100%]
-
-============================== 10 passed in 0.35s ==============================
-```
+All **24 unit & integration tests** pass with zero errors.
 
 ---
 

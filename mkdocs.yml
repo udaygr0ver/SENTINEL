@@ -23,6 +23,7 @@ nav:
   - Architecture & Multi-Agent Flow: architecture.md
   - User Guide & Walkthrough: usage.md
   - Differentiation & Endterm Roadmap: roadmap.md
+  - Research Paper (IEEE/ACM): paper.md
   - Developer Guide: development.md
 
 markdown_extensions:
