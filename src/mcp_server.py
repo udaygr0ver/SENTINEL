@@ -15,6 +15,7 @@ from src.agent.tools import (
     lookup_mitre,
     whois_dns_lookup,
 )
+from src.collectors.host_scraper import collect_live_host_telemetry
 from src.db.case_manager import get_all_cases, get_case
 from src.parsers.cloud_parser import parse_cloud_logs
 from src.parsers.eml_parser import parse_eml
@@ -128,6 +129,19 @@ MCP_TOOLS = [
             "required": ["case_id"],
         },
     },
+    {
+        "name": "scrape_live_host",
+        "description": "Scrape live OS processes, network sockets, and authentication logs with Sigma matching.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "include_processes": {"type": "boolean"},
+                "include_sockets": {"type": "boolean"},
+                "include_logs": {"type": "boolean"},
+                "log_minutes": {"type": "integer"},
+            },
+        },
+    },
 ]
 
 
@@ -149,6 +163,19 @@ def _execute_tool(name: str, arguments: dict[str, Any]) -> str:
     if name == "get_forensic_case":
         case = get_case(arguments["case_id"])
         return json.dumps(case, indent=2) if case else json.dumps({"error": "Case not found"})
+    if name == "scrape_live_host":
+        res = collect_live_host_telemetry(
+            include_processes=arguments.get("include_processes", True),
+            include_sockets=arguments.get("include_sockets", True),
+            include_logs=arguments.get("include_logs", False),
+            log_minutes=arguments.get("log_minutes", 15),
+        )
+        return json.dumps({
+            "os_platform": res["os_platform"],
+            "hostname": res["hostname"],
+            "sources": res["sources"],
+            "artifacts": [a.model_dump() for a in res["artifacts"]],
+        }, indent=2)
     raise KeyError(f"Unknown MCP tool: {name}")
 
 

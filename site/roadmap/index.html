@@ -877,8 +877,9 @@
 <h3 id="current-release-v300">Current Release (<code>v3.0.0</code>)</h3>
 <ul>
 <li>Docker + Compose production stack (<code>sentinel-api</code>, <code>sentinel-ui</code>, host Ollama bridge)</li>
+<li>Automated live host telemetry scraper (<code>ps</code>, <code>lsof</code>/<code>netstat</code>, Unified Log/Linux auth/Windows Security), SHA-256 watch-folder daemon, and SIEM/Syslog webhook ingestion</li>
 <li>Streaming $O(1)$ PCAP/PCAPNG engine and Linux <code>auditd</code>/<code>syslog</code> + AWS CloudTrail/Azure parsers</li>
-<li>Tool-calling forensic sub-agents + zero-dependency JSON-RPC 2.0 MCP stdio server</li>
+<li>Tool-calling forensic sub-agents + zero-dependency JSON-RPC 2.0 MCP stdio server (9 tools)</li>
 <li>Automated quantitative benchmark (<code>src/eval/benchmark.py</code>) and closed-loop containment verifier (<code>src/eval/adversary_emulation.py</code>)</li>
 </ul>
 <h3 id="planned-enhancements">Planned Enhancements</h3>

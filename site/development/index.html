@@ -837,34 +837,38 @@
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>│   ├── nodes.py          # Parser, domain specialists, correlation, SOAR, hunting, ticketing
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>│   ├── state.py          # AgentState TypedDict schema
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>│   └── tools.py          # Decoders, entropy scoring, WHOIS lookup, IOC regex &amp; MITRE tool
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>├── db/
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>│   └── case_manager.py   # SQLite persistence layer with automatic schema migration
-<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>├── enrichment/
-<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>│   └── threat_intel.py   # Optional VirusTotal &amp; AbuseIPDB API clients
-<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>├── eval/
-<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>│   ├── adversary_emulation.py # Closed-loop Sigma containment verification harness
-<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>│   ├── benchmark.py      # Multi-domain precision/recall/latency evaluator
-<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>│   └── metrics.py        # PRF &amp; causality scoring utilities
-<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>├── kb/
-<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>│   ├── ingest_mitre.py   # MITRE ATT&amp;CK STIX 2.1 embedding ingestion script
-<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>│   └── retriever.py      # Cached ChromaDB vector similarity search
-<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>├── parsers/
-<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>│   ├── cloud_parser.py   # AWS CloudTrail &amp; Azure Activity Log parser
-<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>│   ├── eml_parser.py     # RFC 5322 email &amp; phishing parser
-<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>│   ├── evtx_parser.py    # Windows EVTX XML parser
-<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>│   ├── linux_parser.py   # Linux auditd &amp; syslog/auth.log parser
-<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>│   ├── mem_parser.py     # Volatility 3 RAM plugin wrapper
-<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>│   ├── pcap_parser.py    # Streaming Scapy PCAP/PCAPNG &amp; DNS entropy parser
-<a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>│   ├── sigma_scanner.py  # YAML Sigma rule evaluator (modifiers &amp; boolean conditions)
-<a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>│   └── yara_scanner.py   # Compiled YARA signature scanner
-<a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>├── reporting/
-<a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a>│   ├── graph_viz.py      # Vis.js attack relationship graph builder
-<a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a>│   ├── stix_exporter.py  # OASIS STIX 2.1 bundle exporter
-<a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a>│   └── timeline_viz.py   # Plotly chronological scatter chart builder
-<a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a>├── api.py                # FastAPI REST service
-<a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a>├── app.py                # Streamlit SOC web console
-<a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a>├── mcp_server.py         # JSON-RPC 2.0 MCP stdio server
-<a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a>└── schema.py             # ForensicArtifact model &amp; UTC ISO timestamp helpers
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>├── collectors/
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>│   ├── host_scraper.py   # Live OS process, socket (lsof/netstat), and auth log scraper
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>│   ├── live_ingest.py    # Webhook normalizer, ring buffer, and Syslog UDP receiver
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>│   └── watch_folder.py   # SHA-256 deduplicated drop-folder poller &amp; CLI daemon
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>├── db/
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>│   └── case_manager.py   # SQLite persistence layer with automatic schema migration
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>├── enrichment/
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>│   └── threat_intel.py   # Optional VirusTotal &amp; AbuseIPDB API clients
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>├── eval/
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>│   ├── adversary_emulation.py # Closed-loop Sigma containment verification harness
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>│   ├── benchmark.py      # Multi-domain precision/recall/latency evaluator
+<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>│   └── metrics.py        # PRF &amp; causality scoring utilities
+<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>├── kb/
+<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>│   ├── ingest_mitre.py   # MITRE ATT&amp;CK STIX 2.1 embedding ingestion script
+<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>│   └── retriever.py      # Cached ChromaDB vector similarity search
+<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>├── parsers/
+<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>│   ├── cloud_parser.py   # AWS CloudTrail &amp; Azure Activity Log parser
+<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>│   ├── eml_parser.py     # RFC 5322 email &amp; phishing parser
+<a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>│   ├── evtx_parser.py    # Windows EVTX XML parser
+<a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>│   ├── linux_parser.py   # Linux auditd &amp; syslog/auth.log parser
+<a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>│   ├── mem_parser.py     # Volatility 3 RAM plugin wrapper
+<a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a>│   ├── pcap_parser.py    # Streaming Scapy PCAP/PCAPNG &amp; DNS entropy parser
+<a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a>│   ├── sigma_scanner.py  # YAML Sigma rule evaluator (modifiers &amp; boolean conditions)
+<a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a>│   └── yara_scanner.py   # Compiled YARA signature scanner
+<a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a>├── reporting/
+<a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a>│   ├── graph_viz.py      # Vis.js attack relationship graph builder
+<a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a>│   ├── stix_exporter.py  # OASIS STIX 2.1 bundle exporter
+<a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a>│   └── timeline_viz.py   # Plotly chronological scatter chart builder
+<a id="__codelineno-0-35" name="__codelineno-0-35" href="#__codelineno-0-35"></a>├── api.py                # FastAPI REST service
+<a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a>├── app.py                # Streamlit SOC web console
+<a id="__codelineno-0-37" name="__codelineno-0-37" href="#__codelineno-0-37"></a>├── mcp_server.py         # JSON-RPC 2.0 MCP stdio server
+<a id="__codelineno-0-38" name="__codelineno-0-38" href="#__codelineno-0-38"></a>└── schema.py             # ForensicArtifact model &amp; UTC ISO timestamp helpers
 </code></pre></div>
 <hr />
 <h2 id="adding-custom-detection-rules">Adding Custom Detection Rules</h2>

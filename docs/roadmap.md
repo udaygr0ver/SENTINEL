@@ -32,8 +32,9 @@ SENTINEL bridges the gap between passive rule-based log collectors, cloud-bound 
 
 ### Current Release (`v3.0.0`)
 * Docker + Compose production stack (`sentinel-api`, `sentinel-ui`, host Ollama bridge)
+* Automated live host telemetry scraper (`ps`, `lsof`/`netstat`, Unified Log/Linux auth/Windows Security), SHA-256 watch-folder daemon, and SIEM/Syslog webhook ingestion
 * Streaming $O(1)$ PCAP/PCAPNG engine and Linux `auditd`/`syslog` + AWS CloudTrail/Azure parsers
-* Tool-calling forensic sub-agents + zero-dependency JSON-RPC 2.0 MCP stdio server
+* Tool-calling forensic sub-agents + zero-dependency JSON-RPC 2.0 MCP stdio server (9 tools)
 * Automated quantitative benchmark (`src/eval/benchmark.py`) and closed-loop containment verifier (`src/eval/adversary_emulation.py`)
 
 ### Planned Enhancements

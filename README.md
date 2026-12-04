@@ -19,6 +19,7 @@ Instead of uploading sensitive packet captures, memory dumps, or authentication 
 
 | Domain / Layer | Capabilities |
 | :--- | :--- |
+| **Live Automated Collection** | Cross-platform **Live Host Scraper** (running processes, active `lsof`/`netstat` network sockets, macOS Unified Log / Linux auth/journald / Windows Security logs), autonomous **Watch-Folder Poller** (`watch_drop/`), real-time **SIEM/EDR Webhook (`POST /api/v1/ingest/webhook`)**, and **Syslog UDP Receiver**. |
 | **Multi-Source Ingestion** | Windows Event Logs (`.evtx`), streaming Network Captures (`.pcap`, `.pcapng`, `.cap`), Linux `auditd` & `syslog`/`auth.log` (`.log`, `.audit`), AWS CloudTrail & Azure Activity Logs (`.json`, `.jsonl`), Volatility 3 RAM images (`.raw`, `.mem`, `.vmem`), and Phishing Emails (`.eml`). |
 | **Deterministic Guardrails** | Pre-inference YARA binary scanning, Sigma YAML evaluation (`\|contains`, `\|startswith`, `\|endswith`, `\|re`, `1 of` / `all of`), and automatic multi-layer Base64 / UTF-16LE / Gzip / Hex command deobfuscation. |
 | **Network Anomaly Detection** | $O(1)$-memory streaming packet parsing via `PcapReader`/`PcapNgReader`, Shannon entropy DNS tunneling detection ($H > 4.5$), HTTP payload extraction, and C2 beacon flow clustering. |
@@ -138,12 +139,15 @@ Query archived investigations or trigger built-in evaluation checks:
 ```bash
 curl http://localhost:8000/api/v1/cases
 curl http://localhost:8000/api/v1/cases/<CASE_UUID>
+curl -X POST http://localhost:8000/api/v1/live/scrape
+curl -X POST http://localhost:8000/api/v1/ingest/webhook -H "Content-Type: application/json" -d '{"host":"web-01","user":"root","message":"Failed password from 203.0.113.5"}'
+curl http://localhost:8000/api/v1/live/telemetry
 curl http://localhost:8000/api/v1/benchmark
 curl http://localhost:8000/api/v1/emulation
 ```
 
 ### Model Context Protocol (MCP) Server
-SENTINEL exposes 8 forensic tools (`parse_forensic_file`, `lookup_mitre_attack`, `decode_obfuscated_payload`, `calculate_shannon_entropy`, `classify_network_indicator`, `extract_iocs_from_text`, `list_forensic_cases`, `get_forensic_case`) and 2 resource URIs (`sentinel://cases`, `sentinel://rules/sigma`) over stdio JSON-RPC 2.0:
+SENTINEL exposes 9 forensic tools (`parse_forensic_file`, `scrape_live_host`, `lookup_mitre_attack`, `decode_obfuscated_payload`, `calculate_shannon_entropy`, `classify_network_indicator`, `extract_iocs_from_text`, `list_forensic_cases`, `get_forensic_case`) and 2 resource URIs (`sentinel://cases`, `sentinel://rules/sigma`) over stdio JSON-RPC 2.0:
 
 ```json
 {
@@ -209,6 +213,7 @@ SENTINEL/
 │   └── yara/                 # Compiled YARA signature files
 ├── src/
 │   ├── agent/                # LangGraph DAG, specialized nodes, and forensic tool bindings
+│   ├── collectors/           # Live host scraper, watch-folder poller, webhook & syslog ingest
 │   ├── db/                   # SQLite case manager with automatic schema migration
 │   ├── enrichment/           # Optional VirusTotal and AbuseIPDB API clients
 │   ├── eval/                 # Quantitative benchmark suite and closed-loop emulation harness

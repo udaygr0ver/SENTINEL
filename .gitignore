@@ -5,4 +5,5 @@ __pycache__/
 data/
 temp_uploads/
 temp_api_uploads/
+watch_drop/
 .DS_Store

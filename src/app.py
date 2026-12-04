@@ -10,6 +10,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import streamlit as st
 
 from src.agent.graph import build_forensic_graph
+from src.collectors.host_scraper import collect_live_host_telemetry
+from src.collectors.live_ingest import get_live_buffer, clear_live_buffer
+from src.collectors.watch_folder import scan_watch_folder
 from src.db.case_manager import create_case, get_all_cases, get_case, update_case
 from src.enrichment.threat_intel import enrich_iocs
 from src.eval.adversary_emulation import run_adversary_emulation
@@ -500,7 +503,7 @@ with st.sidebar:
     st.markdown("##### 🔍 Navigation")
     app_mode = st.radio(
         "Mode",
-        ["🆕 New Investigation", "📂 Case History", "🧪 Benchmark & Emulation"],
+        ["🆕 New Investigation", "🛰️ Live Collector", "📂 Case History", "🧪 Benchmark & Emulation"],
         label_visibility="collapsed",
     )
 
@@ -550,7 +553,7 @@ with st.sidebar:
     <div style="font-size: 0.7rem; color: #4a5568; text-align: center;">
         Engine: Ollama ({llm_model})<br>
         KB: ChromaDB + {embedding_model}<br>
-        v3.0.0 • Endterm Edition 🔒
+        v3.0.0 • Air-Gapped Mode 🔒
     </div>
     """, unsafe_allow_html=True)
 
@@ -572,6 +575,92 @@ def extract_ttps(artifacts):
             found = re.findall(r'T\d{4}(?:\.\d{3})?', a.details)
             ttps.update(found)
     return ttps
+
+
+# ──────────────────────────────────────────────
+# Helper: Shared LangGraph Pipeline Executor
+# ──────────────────────────────────────────────
+def _run_forensic_pipeline(file_paths: list, initial_artifacts: list | None = None):
+    """Execute the full LangGraph pipeline with live progress tracking and SQLite archival."""
+    start_time = time.time()
+    case_id = create_case(llm_model)
+    progress = st.progress(0, text="Initializing agent pipeline...")
+    status_box = st.empty()
+
+    try:
+        graph_app = build_forensic_graph()
+        state_input = {
+            "file_paths": file_paths,
+            "llm_model": llm_model,
+            "artifacts": list(initial_artifacts or []),
+            "endpoint_summary": "",
+            "network_summary": "",
+            "memory_summary": "",
+            "email_summary": "",
+            "timeline": "",
+            "report": "",
+            "remediation_plan": "",
+            "threat_hunt_queries": "",
+            "jira_ticket": "",
+        }
+        final_state = dict(state_input)
+
+        for output in graph_app.stream(state_input):
+            for node_name, state_update in output.items():
+                if node_name == "parser":
+                    progress.progress(10, text="📥 Artifact parsing & normalization complete.")
+                    status_box.info("🔍 Extracted artifacts and ran YARA/Sigma deterministic checks.")
+                elif node_name == "endpoint_agent":
+                    progress.progress(25, text="💻 Endpoint/Cloud Analyst complete.")
+                    status_box.info("💻 **Endpoint Agent** summarized EVTX, Linux, Cloud, and Sigma matches.")
+                elif node_name == "network_agent":
+                    progress.progress(35, text="🌐 Network Analyst complete.")
+                    status_box.info("🌐 **Network Agent** summarized PCAP traffic and open network sockets.")
+                elif node_name == "memory_agent":
+                    progress.progress(45, text="🧠 Memory Analyst complete.")
+                    status_box.info("🧠 **Memory Agent** summarized process injections and YARA matches.")
+                elif node_name == "email_agent":
+                    progress.progress(55, text="📧 Email Analyst complete.")
+                    status_box.info("📧 **Email Agent** analyzed phishing indicators and header anomalies.")
+                elif node_name == "correlation":
+                    progress.progress(65, text="⚡ Lead SOC Analyst correlated findings.")
+                    status_box.info("⚡ **Lead Agent** fused multi-domain intelligence into a chronological narrative.")
+                elif node_name == "reporter":
+                    progress.progress(70, text="📄 Report generated.")
+                    status_box.info("📄 Compiled Markdown report with IOC extraction.")
+                elif node_name == "remediation_agent":
+                    progress.progress(80, text="🛡️ SOAR Remediation plan generated.")
+                    status_box.info("🛡️ **SOAR Agent** generated firewall rules, EDR commands, and detection signatures.")
+                elif node_name == "threat_hunter_agent":
+                    progress.progress(88, text="🔍 Threat hunting queries generated.")
+                    status_box.info("🔍 **Threat Hunter** generated Splunk SPL, KQL, and EQL queries.")
+                elif node_name == "ticketing_agent":
+                    progress.progress(95, text="🎫 SOC ticket generated.")
+                    status_box.info("🎫 **Ticketing Engine** generated Jira/ServiceNow API payload.")
+
+                final_state.update(state_update)
+
+        if vt_api_key or abuse_api_key:
+            progress.progress(98, text="🌍 Querying External Threat Intel APIs...")
+            status_box.info("🌍 Querying VirusTotal and AbuseIPDB...")
+            iocs_to_check = [a.ioc_detected for a in final_state.get("artifacts", []) if a.ioc_detected]
+            final_state["threat_intel"] = enrich_iocs(iocs_to_check, vt_api_key, abuse_api_key)
+        else:
+            final_state["threat_intel"] = {}
+
+        update_case(case_id, final_state)
+        elapsed = round(time.time() - start_time, 1)
+        progress.progress(100, text=f"✅ Analysis complete! (Case ID: {case_id[:8]})")
+        status_box.empty()
+
+        st.session_state.final_state = final_state
+        st.session_state.elapsed = elapsed
+    except Exception as e:
+        progress.empty()
+        status_box.empty()
+        st.error(f"❌ **Pipeline Error:** {e}")
+        import traceback
+        st.code(traceback.format_exc())
 
 
 # ──────────────────────────────────────────────
@@ -632,127 +721,140 @@ if app_mode == "🆕 New Investigation":
             st.rerun()
 
     if run_btn and uploaded_files:
-        start_time = time.time()
-
-        # ── CREATE DB CASE ──
-        case_id = create_case(llm_model)
-
         os.makedirs("temp_uploads", exist_ok=True)
         file_paths = []
         for f in uploaded_files:
-            fp = os.path.join("temp_uploads", f.name)
+            fp = os.path.join("temp_uploads", os.path.basename(f.name))
             with open(fp, "wb") as out:
                 out.write(f.read())
             file_paths.append(fp)
 
-        progress = st.progress(0, text="Initializing agent pipeline...")
-        status_box = st.empty()
-
         try:
-            app = build_forensic_graph()
-            state_input = {
-                "file_paths": file_paths,
-                "llm_model": llm_model,
-                "artifacts": [],
-                "endpoint_summary": "",
-                "network_summary": "",
-                "memory_summary": "",
-                "email_summary": "",
-                "timeline": "",
-                "report": "",
-                "remediation_plan": "",
-                "threat_hunt_queries": "",
-                "jira_ticket": "",
-            }
-
-            final_state = state_input
-
-            for output in app.stream(state_input):
-                for node_name, state_update in output.items():
-                    if node_name == "parser":
-                        progress.progress(
-                            10, text="📥 Artifact parsing complete.")
-                        status_box.info(
-                            "🔍 Extracted artifacts and ran YARA/Sigma deterministic checks.")
-                    elif node_name == "endpoint_agent":
-                        progress.progress(
-                            25, text="💻 Endpoint Analyst complete.")
-                        status_box.info(
-                            "💻 **Endpoint Agent** summarized EVTX and Sigma matches.")
-                    elif node_name == "network_agent":
-                        progress.progress(
-                            35, text="🌐 Network Analyst complete.")
-                        status_box.info(
-                            "🌐 **Network Agent** summarized PCAP and HTTP traffic.")
-                    elif node_name == "memory_agent":
-                        progress.progress(
-                            45, text="🧠 Memory Analyst complete.")
-                        status_box.info(
-                            "🧠 **Memory Agent** summarized process injections and YARA matches.")
-                    elif node_name == "email_agent":
-                        progress.progress(
-                            55, text="📧 Email Analyst complete.")
-                        status_box.info(
-                            "📧 **Email Agent** analyzed phishing indicators and header anomalies.")
-                    elif node_name == "correlation":
-                        progress.progress(
-                            65, text="⚡ Lead SOC Analyst correlated findings.")
-                        status_box.info(
-                            "⚡ **Lead Agent** fused multi-domain intelligence into a chronological narrative.")
-                    elif node_name == "reporter":
-                        progress.progress(70, text="📄 Report generated.")
-                        status_box.info(
-                            "📄 Compiled Markdown report with IOC extraction.")
-                    elif node_name == "remediation_agent":
-                        progress.progress(
-                            80, text="🛡️ SOAR Remediation plan generated.")
-                        status_box.info(
-                            "🛡️ **SOAR Agent** generated firewall rules, EDR commands, and detection signatures.")
-                    elif node_name == "threat_hunter_agent":
-                        progress.progress(
-                            88, text="🔍 Threat hunting queries generated.")
-                        status_box.info(
-                            "🔍 **Threat Hunter** generated Splunk SPL, KQL, and EQL queries.")
-                    elif node_name == "ticketing_agent":
-                        progress.progress(
-                            95, text="🎫 SOC ticket generated.")
-                        status_box.info(
-                            "🎫 **Ticketing Engine** generated Jira/ServiceNow API payload.")
-
-                    final_state.update(state_update)
-
-            # ── EXTERNAL THREAT INTEL ──
-            if vt_api_key or abuse_api_key:
-                progress.progress(98, text="🌍 Querying External Threat Intel APIs...")
-                status_box.info("🌍 Querying VirusTotal and AbuseIPDB...")
-                iocs_to_check = [a.ioc_detected for a in final_state.get("artifacts", []) if a.ioc_detected]
-                final_state["threat_intel"] = enrich_iocs(iocs_to_check, vt_api_key, abuse_api_key)
-            else:
-                final_state["threat_intel"] = {}
-
-            # ── UPDATE DB CASE ──
-            update_case(case_id, final_state)
-
-            elapsed = round(time.time() - start_time, 1)
-            progress.progress(
-                100, text=f"✅ Analysis complete! (Case ID: {case_id[:8]})")
-            status_box.empty()
-
-            st.session_state.final_state = final_state
-            st.session_state.elapsed = elapsed
-
-        except Exception as e:
-            progress.empty()
-            status_box.empty()
-            st.error(f"❌ **Pipeline Error:** {e}")
-            import traceback
-            st.code(traceback.format_exc())
+            _run_forensic_pipeline(file_paths=file_paths)
         finally:
             for fp in file_paths:
                 try:
                     os.remove(fp)
                 except OSError:
                     pass
+
+elif app_mode == "🛰️ Live Collector":
+    st.markdown('''
+    <div class="hero-banner">
+        <p class="hero-title">Live Telemetry Collector & Auto-Ingest</p>
+        <p class="hero-subtitle">
+            Eliminate manual log exports — automatically scrape live host processes, open sockets, OS security logs,
+            monitored watch directories, and incoming SIEM/Syslog streams.
+        </p>
+    </div>
+    ''', unsafe_allow_html=True)
+
+    lc_tab1, lc_tab2, lc_tab3 = st.tabs([
+        "🖥️ Live Host Scraper",
+        "📂 Watch-Folder Poller",
+        "📡 Webhook & Syslog Stream",
+    ])
+
+    with lc_tab1:
+        st.markdown("Collect real-time endpoint telemetry directly from this host OS (`ps`, `lsof`/`netstat`, and Unified Log / Linux auth / Windows Security):")
+        hc1, hc2, hc3, hc4 = st.columns(4)
+        inc_proc = hc1.checkbox("Running Processes", value=True)
+        inc_sock = hc2.checkbox("Open Network Sockets", value=True)
+        inc_logs = hc3.checkbox("OS Auth/Security Logs", value=True)
+        run_ai_live = hc4.checkbox("Run AI Correlation + SOAR", value=True)
+        log_mins = st.slider("Auth Log Lookback Window (minutes)", 5, 120, 15)
+
+        if st.button("🛰️ Scrape Live Host Now", use_container_width=True):
+            with st.spinner("Scraping live host processes, network sockets, and OS logs..."):
+                res = collect_live_host_telemetry(
+                    include_processes=inc_proc,
+                    include_sockets=inc_sock,
+                    include_logs=inc_logs,
+                    log_minutes=log_mins,
+                )
+            st.success(
+                f"Collected **{len(res['artifacts'])}** artifacts from `{res['hostname']}` ({res['os_platform']}) — "
+                f"Processes: `{res['sources'].get('processes', 0)}` • "
+                f"Sockets: `{res['sources'].get('network_sockets', 0)}` • "
+                f"Auth Logs: `{res['sources'].get('auth_security_logs', 0)}` • "
+                f"Sigma Matches: `{res['sources'].get('sigma_matches', 0)}`"
+            )
+            if res["warnings"]:
+                for w in res["warnings"]:
+                    st.warning(w)
+
+            if run_ai_live and res["artifacts"]:
+                _run_forensic_pipeline(file_paths=[], initial_artifacts=res["artifacts"])
+            elif res["artifacts"]:
+                st.session_state.final_state = {
+                    "artifacts": res["artifacts"],
+                    "endpoint_summary": "Deterministic live host scrape (AI Correlation skipped).",
+                    "network_summary": "Deterministic live socket capture (AI Correlation skipped).",
+                    "memory_summary": "N/A",
+                    "email_summary": "N/A",
+                    "timeline": "Live telemetry scraped directly from host without LLM summarization.",
+                    "report": f"# Live Host Telemetry Snapshot ({res['hostname']})\n\nCollected {len(res['artifacts'])} artifacts at {res['collected_at']}.",
+                    "remediation_plan": "",
+                    "threat_hunt_queries": "",
+                    "jira_ticket": "",
+                    "threat_intel": {},
+                }
+                st.session_state.elapsed = 0.5
+
+    with lc_tab2:
+        st.markdown("Monitor a local drop directory (`watch_drop/` or SIEM export share) and automatically triage new artifacts:")
+        wc1, wc2 = st.columns([3, 1])
+        watch_path = wc1.text_input("Watch Directory Path", value="watch_drop")
+        watch_ai = wc2.checkbox("Auto-Trigger Full AI Case", value=False)
+        wb1, wb2 = st.columns(2)
+        if wb1.button("🔍 Scan Watch Folder Now", use_container_width=True):
+            with st.spinner(f"Scanning {watch_path}..."):
+                wres = scan_watch_folder(watch_dir=watch_path, auto_investigate=watch_ai, llm_model=llm_model)
+            if not wres["new_files"]:
+                st.info(f"No new unprocessed files found in `{wres['watch_dir']}`.")
+            else:
+                st.success(
+                    f"Ingested **{len(wres['new_files'])}** new file(s) → **{len(wres['artifacts'])}** artifacts "
+                    f"(**{wres['sigma_hits']}** Sigma alerts)"
+                )
+                if wres["final_state"]:
+                    st.session_state.final_state = wres["final_state"]
+                    st.session_state.elapsed = "Auto"
+                elif wres["artifacts"]:
+                    st.session_state.final_state = {
+                        "artifacts": wres["artifacts"],
+                        "endpoint_summary": "",
+                        "network_summary": "",
+                        "memory_summary": "",
+                        "email_summary": "",
+                        "timeline": f"Watch-folder auto-ingest from `{wres['watch_dir']}`.",
+                        "report": f"Ingested files: {wres['new_files']}",
+                        "remediation_plan": "",
+                        "threat_hunt_queries": "",
+                        "jira_ticket": "",
+                        "threat_intel": {},
+                    }
+                    st.session_state.elapsed = 0.2
+        if wb2.button("🤖 Start Continuous CLI Daemon Help", use_container_width=True):
+            st.code("python -m src.collectors.watch_folder --dir watch_drop --interval 10 --auto-investigate", language="bash")
+
+    with lc_tab3:
+        st.markdown("Stream SIEM/EDR alerts or syslog forwards straight into SENTINEL without file uploads:")
+        st.code(
+            'curl -X POST "http://localhost:8000/api/v1/ingest/webhook?auto_investigate=false" \\\n'
+            '  -H "Content-Type: application/json" \\\n'
+            '  -d \'{"host": "prod-web-01", "user": "root", "source": "sshd", "message": "Failed password for invalid user admin from 203.0.113.55"}\'',
+            language="bash",
+        )
+        rb1, rb2 = st.columns(2)
+        rb1.button("🔄 Refresh Live Feed")
+        if rb2.button("🧹 Clear Live Feed"):
+            clear_live_buffer()
+        live_events = get_live_buffer(limit=50)
+        if live_events:
+            st.dataframe(live_events, use_container_width=True)
+        else:
+            st.caption("Live webhook/syslog buffer is currently empty. Send an event to `/api/v1/ingest/webhook` to see it appear here.")
 
 elif app_mode == "📂 Case History":
     st.markdown('''

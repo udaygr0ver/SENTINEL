@@ -87,21 +87,26 @@ def get_llm(state: AgentState):
 
 
 def endpoint_analyst_node(state: AgentState):
-    """Analyzes Windows EVTX, Linux auditd/syslog, Cloud audit logs, and Sigma matches."""
+    """Analyzes Windows EVTX, Linux auditd/syslog, Cloud audit logs, live host telemetry, and Sigma matches."""
     print("--- ENDPOINT ANALYST ---")
     artifacts = state.get("artifacts", [])
     endpoint_arts = [
         a for a in artifacts
-        if a.source_type.startswith(("EVTX_", "SIGMA_", "LINUX_", "CLOUD_"))
+        if a.source_type.startswith(("EVTX_", "SIGMA_", "LINUX_", "CLOUD_", "HOST_", "WEBHOOK_", "SYSLOG_"))
+        and a.source_type != "HOST_NETSTAT"
     ]
 
     if not endpoint_arts:
-        return {"endpoint_summary": "No endpoint, Linux, or cloud artifacts provided."}
+        return {"endpoint_summary": "No endpoint, Linux, cloud, or live host artifacts provided."}
 
     prioritized = _prioritize_artifacts(endpoint_arts, limit=25)
     enriched = []
     for art in prioritized:
-        if art.ioc_detected or "powershell" in art.details.lower() or art.source_type.startswith(("SIGMA_", "CLOUD_", "LINUX_SSH_")):
+        if (
+            art.ioc_detected
+            or "powershell" in art.details.lower()
+            or art.source_type.startswith(("SIGMA_", "CLOUD_", "LINUX_SSH_", "HOST_MACOS_"))
+        ):
             matches = get_mitre_mapping(art.details, top_k=1)
             enriched.append({"artifact": art.model_dump(), "mitre": matches})
         else:
@@ -111,9 +116,9 @@ def endpoint_analyst_node(state: AgentState):
     sys_msg = SystemMessage(
         content=(
             "You are the Endpoint & Cloud Forensics Expert. Summarize the Windows EVTX, Linux auditd/syslog, "
-            "CloudTrail/Azure activity logs, and Sigma matches, identifying execution, persistence, credential "
-            "compromise, or privilege escalation. Use available tools if you need to decode Base64 payloads or "
-            "look up MITRE ATT&CK techniques. Be concise."
+            "live host process/auth telemetry, CloudTrail/Azure activity logs, and Sigma matches, identifying execution, "
+            "persistence, credential compromise, or privilege escalation. Use available tools if you need to decode "
+            "Base64 payloads or look up MITRE ATT&CK techniques. Be concise."
         )
     )
     user_msg = HumanMessage(content=f"Analyze these endpoint/host/cloud artifacts:\n{enriched!s}")
@@ -123,10 +128,10 @@ def endpoint_analyst_node(state: AgentState):
 
 
 def network_analyst_node(state: AgentState):
-    """Analyzes PCAP logs with entropy & IP/domain lookup tool support."""
+    """Analyzes PCAP and live socket telemetry with entropy & IP/domain lookup tool support."""
     print("--- NETWORK ANALYST ---")
     artifacts = state.get("artifacts", [])
-    net_arts = [a for a in artifacts if "PCAP" in a.source_type]
+    net_arts = [a for a in artifacts if "PCAP" in a.source_type or a.source_type == "HOST_NETSTAT"]
 
     if not net_arts:
         return {"network_summary": "No network artifacts provided."}
@@ -135,8 +140,9 @@ def network_analyst_node(state: AgentState):
     chat = get_llm(state)
     sys_msg = SystemMessage(
         content=(
-            "You are the Network Forensics Expert. Summarize the PCAP HTTP/DNS logs, looking for C2 beacons, "
-            "DNS tunneling, exfiltration, or lateral movement. You may use tools to check entropy or classify IPs. Be concise."
+            "You are the Network Forensics Expert. Summarize the PCAP HTTP/DNS logs and live open sockets, looking for "
+            "C2 beacons, DNS tunneling, suspicious outbound connections, exfiltration, or lateral movement. "
+            "You may use tools to check entropy or classify IPs. Be concise."
         )
     )
     user_msg = HumanMessage(content=f"Analyze these network artifacts:\n{[a.model_dump() for a in prioritized]!s}")

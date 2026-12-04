@@ -34,7 +34,16 @@ Navigate to **🆕 New Investigation** in the left sidebar:
 ### 3. Case History Replay (`📂 Case History`)
 Raw files uploaded via the UI are staged briefly and removed automatically after parsing completes. Extracted `ForensicArtifact` records, domain summaries, timelines, reports, and SOAR outputs are persisted in SQLite (`data/sentinel.db`). Switching to **📂 Case History** restores full graphs, timelines, and exports in milliseconds without re-invoking the LLM.
 
-### 4. Benchmark & Adversary Emulation (`🧪 Benchmark & Emulation`)
+### 4. Automated Live Collection (`🛰️ Live Collector`)
+Eliminate manual file exports with three automated ingestion paths directly in the UI:
+* **🖥️ Live Host Scraper:** Scrapes active host processes (`ps`/PowerShell), open network sockets (`lsof`/`netstat`), and recent OS security/authentication logs (macOS Unified Log, Linux `/var/log/auth.log` + `journalctl`, or Windows Security events), evaluates Sigma rules, and optionally launches the full multi-agent AI pipeline.
+* **📂 Watch-Folder Poller (`watch_drop/`):** Computes SHA-256 fingerprints to ingest newly arrived forensic artifacts automatically without duplicate processing, or runs continuously via CLI:
+  ```bash
+  python -m src.collectors.watch_folder --dir watch_drop --interval 10 --auto-investigate
+  ```
+* **📡 Webhook & Syslog Stream:** Displays live JSON events pushed via `POST /api/v1/ingest/webhook` or received via `SyslogUDPReceiver`.
+
+### 5. Benchmark & Adversary Emulation (`🧪 Benchmark & Emulation`)
 Run automated detection health checks directly from the sidebar:
 * **Run Quantitative Benchmark:** Evaluates IOC Precision/Recall/F1, Hybrid RAG ATT&CK TTP Recall, Causality Fidelity, and pipeline latency across multi-domain attack scenarios.
 * **Run Closed-Loop Adversary Emulation:** Generates synthetic telemetry for 5 ATT&CK techniques, synthesizes containment Sigma rules + blocklists, and validates rule hits upon replay.
@@ -70,6 +79,20 @@ curl http://localhost:8000/api/v1/cases
 # Fetch complete case JSON (artifacts, summaries, timeline, report, STIX inputs)
 curl http://localhost:8000/api/v1/cases/3c72cfd8-9228-4fee-86ed-dcba65ccbdca
 
+# Retrieve recent live webhook & syslog telemetry
+curl http://localhost:8000/api/v1/live/telemetry
+
+# Trigger live host telemetry scrape
+curl -X POST "http://localhost:8000/api/v1/live/scrape?auto_investigate=false"
+
+# Push SIEM/EDR alert webhook
+curl -X POST "http://localhost:8000/api/v1/ingest/webhook" \
+  -H "Content-Type: application/json" \
+  -d '{"host":"prod-web-01","user":"ops","message":"sudo: ops : COMMAND=/bin/bash -i"}'
+
+# Trigger watch-folder scan
+curl -X POST "http://localhost:8000/api/v1/live/watch-scan?watch_dir=watch_drop"
+
 # Run multi-domain detection benchmark
 curl "http://localhost:8000/api/v1/benchmark?use_rag=true"
 
@@ -103,7 +126,7 @@ SENTINEL implements a zero-dependency JSON-RPC 2.0 MCP server (`src/mcp_server.p
 ```
 
 ### Exposed Tools & Resources
-* **Tools:** `parse_forensic_file`, `lookup_mitre_attack`, `decode_obfuscated_payload`, `calculate_shannon_entropy`, `classify_network_indicator`, `extract_iocs_from_text`, `list_forensic_cases`, `get_forensic_case`
+* **Tools:** `parse_forensic_file`, `scrape_live_host`, `lookup_mitre_attack`, `decode_obfuscated_payload`, `calculate_shannon_entropy`, `classify_network_indicator`, `extract_iocs_from_text`, `list_forensic_cases`, `get_forensic_case`
 * **Resources:** `sentinel://cases`, `sentinel://rules/sigma`
 
 ---

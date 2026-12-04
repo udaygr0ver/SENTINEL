@@ -547,10 +547,21 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#4-benchmark-adversary-emulation-benchmark-emulation" class="md-nav__link">
+  <a href="#4-automated-live-collection-live-collector" class="md-nav__link">
     <span class="md-ellipsis">
       
-        4. Benchmark &amp; Adversary Emulation (🧪 Benchmark &amp; Emulation)
+        4. Automated Live Collection (🛰️ Live Collector)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#5-benchmark-adversary-emulation-benchmark-emulation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Benchmark &amp; Adversary Emulation (🧪 Benchmark &amp; Emulation)
       
     </span>
   </a>
@@ -839,10 +850,21 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#4-benchmark-adversary-emulation-benchmark-emulation" class="md-nav__link">
+  <a href="#4-automated-live-collection-live-collector" class="md-nav__link">
     <span class="md-ellipsis">
       
-        4. Benchmark &amp; Adversary Emulation (🧪 Benchmark &amp; Emulation)
+        4. Automated Live Collection (🛰️ Live Collector)
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#5-benchmark-adversary-emulation-benchmark-emulation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Benchmark &amp; Adversary Emulation (🧪 Benchmark &amp; Emulation)
       
     </span>
   </a>
@@ -1027,7 +1049,14 @@
 </table>
 <h3 id="3-case-history-replay-case-history">3. Case History Replay (<code>📂 Case History</code>)</h3>
 <p>Raw files uploaded via the UI are staged briefly and removed automatically after parsing completes. Extracted <code>ForensicArtifact</code> records, domain summaries, timelines, reports, and SOAR outputs are persisted in SQLite (<code>data/sentinel.db</code>). Switching to <strong>📂 Case History</strong> restores full graphs, timelines, and exports in milliseconds without re-invoking the LLM.</p>
-<h3 id="4-benchmark-adversary-emulation-benchmark-emulation">4. Benchmark &amp; Adversary Emulation (<code>🧪 Benchmark &amp; Emulation</code>)</h3>
+<h3 id="4-automated-live-collection-live-collector">4. Automated Live Collection (<code>🛰️ Live Collector</code>)</h3>
+<p>Eliminate manual file exports with three automated ingestion paths directly in the UI:
+* <strong>🖥️ Live Host Scraper:</strong> Scrapes active host processes (<code>ps</code>/PowerShell), open network sockets (<code>lsof</code>/<code>netstat</code>), and recent OS security/authentication logs (macOS Unified Log, Linux <code>/var/log/auth.log</code> + <code>journalctl</code>, or Windows Security events), evaluates Sigma rules, and optionally launches the full multi-agent AI pipeline.
+* <strong>📂 Watch-Folder Poller (<code>watch_drop/</code>):</strong> Computes SHA-256 fingerprints to ingest newly arrived forensic artifacts automatically without duplicate processing, or runs continuously via CLI:
+  <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>python<span class="w"> </span>-m<span class="w"> </span>src.collectors.watch_folder<span class="w"> </span>--dir<span class="w"> </span>watch_drop<span class="w"> </span>--interval<span class="w"> </span><span class="m">10</span><span class="w"> </span>--auto-investigate
+</code></pre></div>
+* <strong>📡 Webhook &amp; Syslog Stream:</strong> Displays live JSON events pushed via <code>POST /api/v1/ingest/webhook</code> or received via <code>SyslogUDPReceiver</code>.</p>
+<h3 id="5-benchmark-adversary-emulation-benchmark-emulation">5. Benchmark &amp; Adversary Emulation (<code>🧪 Benchmark &amp; Emulation</code>)</h3>
 <p>Run automated detection health checks directly from the sidebar:
 * <strong>Run Quantitative Benchmark:</strong> Evaluates IOC Precision/Recall/F1, Hybrid RAG ATT&amp;CK TTP Recall, Causality Fidelity, and pipeline latency across multi-domain attack scenarios.
 * <strong>Run Closed-Loop Adversary Emulation:</strong> Generates synthetic telemetry for 5 ATT&amp;CK techniques, synthesizes containment Sigma rules + blocklists, and validates rule hits upon replay.</p>
@@ -1035,69 +1064,83 @@
 <h2 id="rest-api-reference-httplocalhost8000">REST API Reference (<code>http://localhost:8000</code>)</h2>
 <p>Interactive OpenAPI documentation is available at <code>http://localhost:8000/docs</code>.</p>
 <h3 id="submit-artifacts-for-asynchronous-triage">Submit Artifacts for Asynchronous Triage</h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span><span class="s2">"http://localhost:8000/api/v1/analyze"</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span>-F<span class="w"> </span><span class="s2">"files=@demo_data/phishing_attack.eml"</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">  </span>-F<span class="w"> </span><span class="s2">"files=@demo_data/lateral_movement.pcap"</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">  </span>-F<span class="w"> </span><span class="s2">"files=@demo_data/security_log.evtx"</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="w">  </span>-F<span class="w"> </span><span class="s2">"llm_model=llama3.1"</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span><span class="s2">"http://localhost:8000/api/v1/analyze"</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span>-F<span class="w"> </span><span class="s2">"files=@demo_data/phishing_attack.eml"</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">  </span>-F<span class="w"> </span><span class="s2">"files=@demo_data/lateral_movement.pcap"</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">  </span>-F<span class="w"> </span><span class="s2">"files=@demo_data/security_log.evtx"</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="w">  </span>-F<span class="w"> </span><span class="s2">"llm_model=llama3.1"</span>
 </code></pre></div>
 <p>Response:
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="p">{</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Analysis Started"</span><span class="p">,</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">  </span><span class="nt">"case_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"3c72cfd8-9228-4fee-86ed-dcba65ccbdca"</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="p">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="p">{</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Analysis Started"</span><span class="p">,</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">  </span><span class="nt">"case_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"3c72cfd8-9228-4fee-86ed-dcba65ccbdca"</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="p">}</span>
 </code></pre></div></p>
 <h3 id="retrieve-cases-run-diagnostics">Retrieve Cases &amp; Run Diagnostics</h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># List all cases</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>curl<span class="w"> </span>http://localhost:8000/api/v1/cases
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="c1"># Fetch complete case JSON (artifacts, summaries, timeline, report, STIX inputs)</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>curl<span class="w"> </span>http://localhost:8000/api/v1/cases/3c72cfd8-9228-4fee-86ed-dcba65ccbdca
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>
-<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="c1"># Run multi-domain detection benchmark</span>
-<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>curl<span class="w"> </span><span class="s2">"http://localhost:8000/api/v1/benchmark?use_rag=true"</span>
-<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a>
-<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="c1"># Run closed-loop Sigma containment verification</span>
-<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a>curl<span class="w"> </span>http://localhost:8000/api/v1/emulation
-<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a>
-<a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="c1"># Service health check</span>
-<a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a>curl<span class="w"> </span>http://localhost:8000/health
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="c1"># List all cases</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>curl<span class="w"> </span>http://localhost:8000/api/v1/cases
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="c1"># Fetch complete case JSON (artifacts, summaries, timeline, report, STIX inputs)</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>curl<span class="w"> </span>http://localhost:8000/api/v1/cases/3c72cfd8-9228-4fee-86ed-dcba65ccbdca
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="c1"># Retrieve recent live webhook &amp; syslog telemetry</span>
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>curl<span class="w"> </span>http://localhost:8000/api/v1/live/telemetry
+<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a>
+<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="c1"># Trigger live host telemetry scrape</span>
+<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span><span class="s2">"http://localhost:8000/api/v1/live/scrape?auto_investigate=false"</span>
+<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a>
+<a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="c1"># Push SIEM/EDR alert webhook</span>
+<a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span><span class="s2">"http://localhost:8000/api/v1/ingest/webhook"</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a><span class="w">  </span>-H<span class="w"> </span><span class="s2">"Content-Type: application/json"</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a><span class="w">  </span>-d<span class="w"> </span><span class="s1">'{"host":"prod-web-01","user":"ops","message":"sudo: ops : COMMAND=/bin/bash -i"}'</span>
+<a id="__codelineno-3-17" name="__codelineno-3-17" href="#__codelineno-3-17"></a>
+<a id="__codelineno-3-18" name="__codelineno-3-18" href="#__codelineno-3-18"></a><span class="c1"># Trigger watch-folder scan</span>
+<a id="__codelineno-3-19" name="__codelineno-3-19" href="#__codelineno-3-19"></a>curl<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span><span class="s2">"http://localhost:8000/api/v1/live/watch-scan?watch_dir=watch_drop"</span>
+<a id="__codelineno-3-20" name="__codelineno-3-20" href="#__codelineno-3-20"></a>
+<a id="__codelineno-3-21" name="__codelineno-3-21" href="#__codelineno-3-21"></a><span class="c1"># Run multi-domain detection benchmark</span>
+<a id="__codelineno-3-22" name="__codelineno-3-22" href="#__codelineno-3-22"></a>curl<span class="w"> </span><span class="s2">"http://localhost:8000/api/v1/benchmark?use_rag=true"</span>
+<a id="__codelineno-3-23" name="__codelineno-3-23" href="#__codelineno-3-23"></a>
+<a id="__codelineno-3-24" name="__codelineno-3-24" href="#__codelineno-3-24"></a><span class="c1"># Run closed-loop Sigma containment verification</span>
+<a id="__codelineno-3-25" name="__codelineno-3-25" href="#__codelineno-3-25"></a>curl<span class="w"> </span>http://localhost:8000/api/v1/emulation
+<a id="__codelineno-3-26" name="__codelineno-3-26" href="#__codelineno-3-26"></a>
+<a id="__codelineno-3-27" name="__codelineno-3-27" href="#__codelineno-3-27"></a><span class="c1"># Service health check</span>
+<a id="__codelineno-3-28" name="__codelineno-3-28" href="#__codelineno-3-28"></a>curl<span class="w"> </span>http://localhost:8000/health
 </code></pre></div>
 <hr />
 <h2 id="model-context-protocol-mcp-server">Model Context Protocol (MCP) Server</h2>
 <p>SENTINEL implements a zero-dependency JSON-RPC 2.0 MCP server (<code>src/mcp_server.py</code>) over standard input/output so external AI assistants and automation runners can query SENTINEL safely.</p>
 <h3 id="client-configuration-example">Client Configuration Example</h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="p">{</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="w">  </span><span class="nt">"mcpServers"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">    </span><span class="nt">"sentinel-dfir"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">      </span><span class="nt">"command"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/opt/sentinel/venv/bin/python"</span><span class="p">,</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">      </span><span class="nt">"args"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"-m"</span><span class="p">,</span><span class="w"> </span><span class="s2">"src.mcp_server"</span><span class="p">],</span>
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">      </span><span class="nt">"cwd"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/opt/sentinel"</span><span class="p">,</span>
-<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="w">      </span><span class="nt">"env"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="w">        </span><span class="nt">"SENTINEL_AIRGAPPED"</span><span class="p">:</span><span class="w"> </span><span class="s2">"1"</span>
-<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="w">      </span><span class="p">}</span>
-<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="w">    </span><span class="p">}</span>
-<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="w">  </span><span class="p">}</span>
-<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="p">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="p">{</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span><span class="nt">"mcpServers"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">    </span><span class="nt">"sentinel-dfir"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">      </span><span class="nt">"command"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/opt/sentinel/venv/bin/python"</span><span class="p">,</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="w">      </span><span class="nt">"args"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"-m"</span><span class="p">,</span><span class="w"> </span><span class="s2">"src.mcp_server"</span><span class="p">],</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="w">      </span><span class="nt">"cwd"</span><span class="p">:</span><span class="w"> </span><span class="s2">"/opt/sentinel"</span><span class="p">,</span>
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="w">      </span><span class="nt">"env"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="w">        </span><span class="nt">"SENTINEL_AIRGAPPED"</span><span class="p">:</span><span class="w"> </span><span class="s2">"1"</span>
+<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="w">      </span><span class="p">}</span>
+<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="w">    </span><span class="p">}</span>
+<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="w">  </span><span class="p">}</span>
+<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="p">}</span>
 </code></pre></div>
 <h3 id="exposed-tools-resources">Exposed Tools &amp; Resources</h3>
 <ul>
-<li><strong>Tools:</strong> <code>parse_forensic_file</code>, <code>lookup_mitre_attack</code>, <code>decode_obfuscated_payload</code>, <code>calculate_shannon_entropy</code>, <code>classify_network_indicator</code>, <code>extract_iocs_from_text</code>, <code>list_forensic_cases</code>, <code>get_forensic_case</code></li>
+<li><strong>Tools:</strong> <code>parse_forensic_file</code>, <code>scrape_live_host</code>, <code>lookup_mitre_attack</code>, <code>decode_obfuscated_payload</code>, <code>calculate_shannon_entropy</code>, <code>classify_network_indicator</code>, <code>extract_iocs_from_text</code>, <code>list_forensic_cases</code>, <code>get_forensic_case</code></li>
 <li><strong>Resources:</strong> <code>sentinel://cases</code>, <code>sentinel://rules/sigma</code></li>
 </ul>
 <hr />
 <h2 id="cli-utilities">CLI Utilities</h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="c1"># Headless end-to-end pipeline test writing to demo_output.md</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>python<span class="w"> </span>run_demo.py
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="c1"># Quantitative multi-domain benchmark output (JSON)</span>
-<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>python<span class="w"> </span>-m<span class="w"> </span>src.eval.benchmark
-<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>
-<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="c1"># Closed-loop adversary emulation output (JSON)</span>
-<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>python<span class="w"> </span>-m<span class="w"> </span>src.eval.adversary_emulation
-<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a>
-<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="c1"># Full test suite</span>
-<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a>pytest<span class="w"> </span>-v
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="c1"># Headless end-to-end pipeline test writing to demo_output.md</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>python<span class="w"> </span>run_demo.py
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="c1"># Quantitative multi-domain benchmark output (JSON)</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>python<span class="w"> </span>-m<span class="w"> </span>src.eval.benchmark
+<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a>
+<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="c1"># Closed-loop adversary emulation output (JSON)</span>
+<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a>python<span class="w"> </span>-m<span class="w"> </span>src.eval.adversary_emulation
+<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a>
+<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a><span class="c1"># Full test suite</span>
+<a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a>pytest<span class="w"> </span>-v
 </code></pre></div>
 
 

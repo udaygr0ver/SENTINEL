@@ -13,6 +13,10 @@ src/
 │   ├── nodes.py          # Parser, domain specialists, correlation, SOAR, hunting, ticketing
 │   ├── state.py          # AgentState TypedDict schema
 │   └── tools.py          # Decoders, entropy scoring, WHOIS lookup, IOC regex & MITRE tool
+├── collectors/
+│   ├── host_scraper.py   # Live OS process, socket (lsof/netstat), and auth log scraper
+│   ├── live_ingest.py    # Webhook normalizer, ring buffer, and Syslog UDP receiver
+│   └── watch_folder.py   # SHA-256 deduplicated drop-folder poller & CLI daemon
 ├── db/
 │   └── case_manager.py   # SQLite persistence layer with automatic schema migration
 ├── enrichment/

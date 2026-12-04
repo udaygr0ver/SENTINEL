@@ -78,15 +78,15 @@ def _match_selection_block(artifact: ForensicArtifact, selection: Any) -> bool:
 
 def _is_source_compatible(artifact: ForensicArtifact, rule: dict[str, Any]) -> bool:
     """Check whether an artifact's domain is compatible with the rule's logsource."""
-    if artifact.source_type.startswith(("EVTX_", "LINUX_", "CLOUD_")):
+    if artifact.source_type.startswith(("EVTX_", "LINUX_", "CLOUD_", "HOST_", "WEBHOOK_", "SYSLOG_")):
         return True
 
     logsource = rule.get("logsource", {}) or {}
     category = str(logsource.get("category", "")).lower()
     product = str(logsource.get("product", "")).lower()
 
-    if category in ("dns", "network", "proxy") or product in ("zeek", "linux", "aws", "azure"):
-        return artifact.source_type.startswith(("PCAP_", "LINUX_", "CLOUD_"))
+    if category in ("dns", "network", "proxy") or product in ("zeek", "linux", "aws", "azure", "macos"):
+        return artifact.source_type.startswith(("PCAP_", "LINUX_", "CLOUD_", "HOST_", "WEBHOOK_", "SYSLOG_"))
     return False
 
 
