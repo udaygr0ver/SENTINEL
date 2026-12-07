@@ -8,8 +8,8 @@
 **Project Team:**
 
 - **Uday Grover** (Roll No. `500121185`) — `Uday.121185@stu.upes.ac.in` *(Team Lead & Architecture)*
-- **Bhumi Chhabra** (Roll No. `500125959`) — *B.Tech CSE (Cyber Security & Forensics)*
-- **Sanskriti Negi** (Roll No. `500119733`) — *B.Tech CSE (Cyber Security & Forensics)*
+- **Bhumi Chhabra** (Roll No. `500125959`) — `Bhumi.125959@stu.upes.ac.in`
+- **Sanskriti Negi** (Roll No. `500119733`) — `Sanskriti.119733@stu.upes.ac.in`
 - **Kuldhwaj Singh** (Roll No. `500123592`) — *B.Tech CSE (Cyber Security & Forensics)*
 
 **Faculty Project Mentor:** **Narendra Sharma** — `narendra.sharma@ddn.upes.ac.in` *(School of Computer Science, UPES, Dehradun)*
@@ -398,7 +398,7 @@ Respected Sir,
 Please find enclosed our completed final deliverables ahead of tomorrow's End-Term presentation and viva:
 
 1. **End-Term Project Report:** `SENTINEL_Project_End-Term_Report_Updated.docx` covering Chapters 1–8 (Literature Review, PERT Schedule, M1–M6 Modular Architecture, State Transitions, Algorithms, Detection Rule Inventory, 4-Scenario Evaluation, Case Study, and Limitations).
-2. **IEEE Conference Paper (`docs/sentinel_conference_paper.tex`):** Extended Overleaf `IEEEtran` manuscript listing all four team members (`UPES, Dehradun`), crossing-free TikZ architecture & state diagrams, `algorithmic` pseudocode, native TikZ recall comparison chart, and 19 sequentially ordered references (verified with zero structural/formatting errors).
+2. **IEEE Conference Paper (`docs/sentinel_conference_paper.tex`):** Extended Overleaf `IEEEtran` manuscript listing mentor Narendra Sharma as 1st author alongside Uday Grover, Bhumi Chhabra, and Sanskriti Negi (`UPES, Dehradun`), crossing-free TikZ architecture & state diagrams, `algorithmic` pseudocode, native TikZ recall comparison chart, and 19 sequentially ordered references (verified with zero structural/formatting errors).
 3. **Codebase & Verification:** Live FastAPI + Streamlit console, `29/29` passing `pytest` tests, `5/5` closed-loop adversary emulation verification, and updated `mkdocs --strict` documentation pushed to GitHub (`dbe2eb3`).
 
 Kindly grant clearance for tomorrow's final presentation.
