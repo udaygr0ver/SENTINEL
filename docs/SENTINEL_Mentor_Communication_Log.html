@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>SENTINEL - Student-Mentor Communication Log (UPES, Dehradun)</title>
+<style>
+  @page {
+    size: A4;
+    margin: 13mm 14mm 14mm 14mm;
+  }
+  * {
+    box-sizing: border-box;
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: 9.5pt;
+    line-height: 1.42;
+    color: #0f172a;
+    background: #ffffff;
+    max-width: 190mm;
+    margin: 0 auto;
+    padding: 0;
+  }
+  .print-banner {
+    border: 1.5px solid #0f766e;
+    border-left: 6px solid #0f766e;
+    background: #f0fdfa;
+    padding: 9px 14px;
+    border-radius: 5px;
+    margin-bottom: 10px;
+  }
+  .print-banner .uni {
+    font-size: 8.5pt;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: #0f766e;
+    margin-bottom: 2px;
+  }
+  .print-banner .doc-title {
+    font-size: 14.5pt;
+    font-weight: 700;
+    color: #0f172a;
+    margin: 0;
+  }
+  .print-banner .sub {
+    font-size: 9pt;
+    color: #334155;
+    margin-top: 2px;
+  }
+  h1 {
+    display: none;
+  }
+  h2 {
+    font-size: 11.5pt;
+    color: #0f766e;
+    border-bottom: 1.5px solid #cbd5e1;
+    padding-bottom: 3px;
+    margin-top: 12px;
+    margin-bottom: 7px;
+    page-break-after: avoid;
+  }
+  h3 {
+    font-size: 10.5pt;
+    color: #1e293b;
+    background: #f1f5f9;
+    border-left: 4px solid #0f766e;
+    padding: 5px 9px;
+    margin-top: 14px;
+    margin-bottom: 6px;
+    page-break-after: avoid;
+  }
+  blockquote {
+    margin: 7px 0 10px 0;
+    padding: 6px 10px;
+    background: #f8fafc;
+    border-left: 3px solid #64748b;
+    color: #334155;
+    font-size: 8.5pt;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 6px 0 12px 0;
+    font-size: 8.1pt;
+    line-height: 1.32;
+  }
+  th, td {
+    border: 1px solid #cbd5e1;
+    padding: 4.5px 6px;
+    text-align: left;
+    vertical-align: top;
+  }
+  th {
+    background: #0f766e;
+    color: #ffffff;
+    font-weight: 600;
+  }
+  tr:nth-child(even) td {
+    background: #f8fafc;
+  }
+  table.signoff-table {
+    page-break-inside: avoid;
+    font-size: 9pt;
+    margin-top: 8px;
+  }
+  table.signoff-table th:nth-child(1), table.signoff-table td:nth-child(1) {
+    width: 26%;
+  }
+  table.signoff-table th:nth-child(2), table.signoff-table td:nth-child(2) {
+    width: 44%;
+  }
+  table.signoff-table th:nth-child(3), table.signoff-table td:nth-child(3) {
+    width: 30%;
+    height: 30px;
+  }
+  code {
+    font-family: "SFMono-Regular", Menlo, Consolas, monospace;
+    font-size: 8.2pt;
+    background: #f1f5f9;
+    padding: 1px 3.5px;
+    border-radius: 3px;
+    color: #0f172a;
+  }
+  hr {
+    border: none;
+    border-top: 1px dashed #cbd5e1;
+    margin: 8px 0;
+  }
+  ul, ol {
+    margin: 4px 0 7px 0;
+    padding-left: 18px;
+  }
+  li {
+    margin-bottom: 2px;
+  }
+  p {
+    margin: 4px 0;
+  }
+  .page-break-before {
+    page-break-before: always;
+  }
+  @media print {
+    body {
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .no-print {
+      display: none !important;
+    }
+  }
+  .print-btn {
+    float: right;
+    background: #0f766e;
+    color: #fff;
+    border: none;
+    padding: 6px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 8.5pt;
+    font-weight: 600;
+  }
+</style>
+</head>
+<body>
+  <div class="print-banner">
+    <button class="print-btn no-print" onclick="window.print()">Print / Save PDF</button>
+    <div class="uni">School of Computer Science &bull; University of Petroleum &amp; Energy Studies (UPES), Dehradun</div>
+    <div class="doc-title">Student&ndash;Mentor Email Communication Log</div>
+    <div class="sub">B.Tech. CSE (Cyber Security &amp; Forensics) &bull; Major Project: SENTINEL &bull; August 2026 &ndash; December 2026</div>
+  </div>
+  <h1>Student–Mentor Email Communication Log</h1>
+<p><strong>Project Title:</strong> AI-Driven Digital Forensics &amp; Incident Response Agent (<code>SENTINEL</code>)<br />
+<strong>Institution:</strong> School of Computer Science, University of Petroleum &amp; Energy Studies (UPES), Dehradun<br />
+<strong>Specialization:</strong> B.Tech. CSE (Cyber Security &amp; Forensics)<br />
+<strong>Project Period:</strong> August 2026 – December 2026  </p>
+<p><strong>Project Team:</strong></p>
+<ul>
+<li><strong>Uday Grover</strong> (Roll No. <code>500121185</code>) — <code>udaygrover2580@gmail.com</code> <em>(Team Lead &amp; Architecture)</em></li>
+<li><strong>Bhumi Chhabra</strong> (Roll No. <code>500125959</code>) — <em>B.Tech CSE (Cyber Security &amp; Forensics)</em></li>
+<li><strong>Sanskriti Negi</strong> (Roll No. <code>500119733</code>) — <em>B.Tech CSE (Cyber Security &amp; Forensics)</em></li>
+<li><strong>Kuldhwaj Singh</strong> (Roll No. <code>500123592</code>) — <em>B.Tech CSE (Cyber Security &amp; Forensics)</em></li>
+</ul>
+<p><strong>Faculty Project Mentor:</strong> <strong>Narendra Sharma</strong> — <code>narendra.sharma@ddn.upes.ac.in</code> <em>(School of Computer Science, UPES, Dehradun)</em></p>
+<blockquote>
+<p><strong>Alignment Note:</strong> Milestone dates, technical progress, commit references, and quantitative metrics documented in this communication log follow the verified SENTINEL repository development timeline (<code>10 Aug 2026 – 07 Dec 2026</code>) and End-Term PERT Schedule (<code>P1–P7</code>).</p>
+</blockquote>
+<hr />
+<h2>Summary Table of Mentor Interactions</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Log #</th>
+<th style="text-align: left;">Date</th>
+<th style="text-align: left;">PERT Phase</th>
+<th style="text-align: left;">Coordination Topic</th>
+<th style="text-align: left;">Key Outcome / Mentor Directive</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>01</strong></td>
+<td style="text-align: left;">10 Aug 2026</td>
+<td style="text-align: left;">P1: Foundation</td>
+<td style="text-align: left;">Topic Approval &amp; Threat Model</td>
+<td style="text-align: left;">Approved privacy-first air-gapped DFIR focus; instructed schema-first parsing before LLM prompting</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>02</strong></td>
+<td style="text-align: left;">22 Aug 2026</td>
+<td style="text-align: left;">P1: Foundation</td>
+<td style="text-align: left;">Multi-Domain Parsers &amp; Initial Graph</td>
+<td style="text-align: left;">Reviewed EVTX/PCAP/RAM parsers + ChromaDB RAG; recommended adding YARA/Sigma rules</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>03</strong></td>
+<td style="text-align: left;">28 Aug 2026</td>
+<td style="text-align: left;">P2: Core Platform</td>
+<td style="text-align: left;">Multi-Agent Split &amp; Rule Guardrails</td>
+<td style="text-align: left;">Approved domain-analyst fan-out/fan-in + SOAR/STIX/dashboard; flagged UTC timeline alignment</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>04</strong></td>
+<td style="text-align: left;">14 Oct 2026</td>
+<td style="text-align: left;">P3: Midterm Review</td>
+<td style="text-align: left;">Mid-Term Prototype Demo &amp; Audit</td>
+<td style="text-align: left;">Reviewed v2.0 demo &amp; graph bug fixes; advised <code>O(1)</code> PCAP streaming + Linux/Cloud parsers</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>05</strong></td>
+<td style="text-align: left;">28 Oct 2026</td>
+<td style="text-align: left;">P4: Scale &amp; Breadth</td>
+<td style="text-align: left;">Streaming PCAP, Sigma &amp; Cloud Logs</td>
+<td style="text-align: left;">Validated streaming memory bound &amp; auditd/CloudTrail support; suggested bounded agent tool calling</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>06</strong></td>
+<td style="text-align: left;">12 Nov 2026</td>
+<td style="text-align: left;">P5: Agentic Tooling</td>
+<td style="text-align: left;">ReAct Tools, Decoder &amp; MCP Server</td>
+<td style="text-align: left;">Reviewed 4-layer Base64/UTF-16LE decoder &amp; MCP server; asked for quantitative evaluation &amp; safe replay</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>07</strong></td>
+<td style="text-align: left;">30 Nov 2026</td>
+<td style="text-align: left;">P6: Evaluation</td>
+<td style="text-align: left;">Benchmark &amp; Adversary Emulation</td>
+<td style="text-align: left;">Reviewed <code>1.00</code> IOC F1, <code>1.00</code> hybrid recall, <code>5/5</code> replay; directed honest scope disclosure &amp; live collectors</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>08</strong></td>
+<td style="text-align: left;">04 Dec 2026</td>
+<td style="text-align: left;">P7: Productionisation</td>
+<td style="text-align: left;">Live Telemetry Scrapers &amp; Docker v3.0</td>
+<td style="text-align: left;">Cleared live host scraper, webhook/watch-folder, Docker stack &amp; <code>29/29</code> CI tests</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>09</strong></td>
+<td style="text-align: left;">07 Dec 2026</td>
+<td style="text-align: left;">Final Sign-Off</td>
+<td style="text-align: left;">End-Term Report, IEEE Paper &amp; Viva</td>
+<td style="text-align: left;">Reviewed final <code>.docx</code> report &amp; UPES Overleaf <code>IEEEtran</code> manuscript; approved for final presentation</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 class="page-break-before">Detailed Chronological Email Threads</h2>
+<h3>Exchange 01 — Project Synopsis, Threat Model &amp; Stack Sign-Off (P1: Foundation)</h3>
+<p><strong>From:</strong> Uday Grover <code>&lt;udaygrover2580@gmail.com&gt;</code><br />
+<strong>To:</strong> Narendra Sharma <code>&lt;narendra.sharma@ddn.upes.ac.in&gt;</code><br />
+<strong>Cc:</strong> Bhumi Chhabra, Sanskriti Negi, Kuldhwaj Singh<br />
+<strong>Date:</strong> Mon, 10 Aug 2026, 10:15 IST<br />
+<strong>Subject:</strong> [Major Project] Synopsis Approval &amp; Architecture Proposal – SENTINEL (Air-Gapped Multi-Agent DFIR)</p>
+<p>Respected Sir,</p>
+<p>Our B.Tech CSE (Cyber Security &amp; Forensics) group would like to propose our major project titled <strong>"SENTINEL: AI-Driven Digital Forensics &amp; Incident Response Agent."</strong></p>
+<p><strong>Problem &amp; Motivation:</strong> SOC Tier-2 analysts currently correlate raw <code>.evtx</code> logs, <code>.pcap</code> packet captures, and volatile RAM dumps manually across disconnected tools, while regulated environments (under GDPR, HIPAA, PCI-DSS, and legal privilege) prohibit uploading sensitive evidence containing cleartext credentials or PII to public cloud AI APIs.</p>
+<p><strong>Proposed Stack:</strong></p>
+<ol>
+<li><strong>Local Inference:</strong> Llama 3.1 (8B) served locally via Ollama (<code>SENTINEL_AIRGAPPED=1</code>) with zero external egress.</li>
+<li><strong>Orchestration &amp; Knowledge Base:</strong> LangGraph state machine backed by a local ChromaDB vector index of MITRE ATT&amp;CK STIX 2.1 patterns.</li>
+<li><strong>Ingestion:</strong> Canonical <code>ForensicArtifact</code> schema normalizing Windows EVTX, PCAP, and Volatility 3 RAM images alongside OASIS STIX 2.1 bundle export.</li>
+</ol>
+<p>We have initialized the project repository (<code>e47dd57</code>) and request your approval to proceed with the foundation phase.</p>
+<p>Warm regards,<br />
+Uday Grover (<code>500121185</code>), Bhumi Chhabra (<code>500125959</code>), Sanskriti Negi (<code>500119733</code>), Kuldhwaj Singh (<code>500123592</code>)<br />
+School of Computer Science, UPES, Dehradun</p>
+<hr />
+<p><strong>From:</strong> Narendra Sharma <code>&lt;narendra.sharma@ddn.upes.ac.in&gt;</code><br />
+<strong>To:</strong> Uday Grover <code>&lt;udaygrover2580@gmail.com&gt;</code><br />
+<strong>Cc:</strong> Bhumi Chhabra, Sanskriti Negi, Kuldhwaj Singh<br />
+<strong>Date:</strong> Mon, 10 Aug 2026, 16:40 IST<br />
+<strong>Subject:</strong> Re: [Major Project] Synopsis Approval &amp; Architecture Proposal – SENTINEL (Air-Gapped Multi-Agent DFIR)</p>
+<p>Dear Team,</p>
+<p>The problem statement is timely and well-aligned with practical SOC bottlenecks. You have approval to proceed under <strong>Phase 1 (Foundation)</strong>.</p>
+<p>One important architectural caution before you write LLM prompts: <strong>do not pass raw, unfiltered log dumps directly to an 8B model.</strong> Local models hallucinate IP addresses and drop late-stage indicators when prompts bloat. Design a strict normalized artifact schema first, complete reliable parsers for your evidence types, and keep external threat intelligence calls strictly opt-in so your air-gap claim remains verifiable.</p>
+<p>Please share your first working parser + ChromaDB RAG prototype in two weeks.</p>
+<p>Regards,<br />
+Narendra Sharma<br />
+School of Computer Science, UPES, Dehradun</p>
+<hr />
+<h3>Exchange 02 — Parsers, ChromaDB RAG &amp; Initial LangGraph Review (P1 Completion)</h3>
+<p><strong>From:</strong> Uday Grover <code>&lt;udaygrover2580@gmail.com&gt;</code><br />
+<strong>To:</strong> Narendra Sharma <code>&lt;narendra.sharma@ddn.upes.ac.in&gt;</code><br />
+<strong>Cc:</strong> Bhumi Chhabra, Sanskriti Negi, Kuldhwaj Singh<br />
+<strong>Date:</strong> Sat, 22 Aug 2026, 18:20 IST<br />
+<strong>Subject:</strong> [SENTINEL Update #1] Normalized Parsers, ChromaDB ATT&amp;CK Store &amp; STIX 2.1 Exporter Complete</p>
+<p>Respected Sir,</p>
+<p>Following your guidance, we have completed the Phase 1 deliverables:</p>
+<ul>
+<li>Defined the Pydantic <code>ForensicArtifact</code> schema (<code>timestamp</code>, <code>source_type</code>, <code>host</code>, <code>user</code>, <code>details</code>, <code>ioc_detected</code>) and evidence downloader (<code>2249458</code>).</li>
+<li>Implemented baseline parsers for <code>.evtx</code>, <code>.pcap</code>, and Volatility 3 memory images (<code>windows.pslist</code>, <code>windows.netscan</code>, <code>windows.malfind</code>) (<code>89a79db</code>).</li>
+<li>Indexed MITRE ATT&amp;CK STIX 2.1 Enterprise techniques in ChromaDB using <code>all-MiniLM-L6-v2</code> embeddings (<code>cee6ba7</code>).</li>
+<li>Built the initial LangGraph workflow and OASIS STIX 2.1 bundle generator (<code>366ea66</code>, <code>e749f3a</code>).</li>
+</ul>
+<p>We now plan to wrap this into a Streamlit console and add signature matching. Kindly advise if any adjustments are needed before Phase 2.</p>
+<p>Regards,<br />
+Uday Grover (on behalf of Team SENTINEL)</p>
+<hr />
+<p><strong>From:</strong> Narendra Sharma <code>&lt;narendra.sharma@ddn.upes.ac.in&gt;</code><br />
+<strong>To:</strong> Uday Grover <code>&lt;udaygrover2580@gmail.com&gt;</code><br />
+<strong>Cc:</strong> Bhumi Chhabra, Sanskriti Negi, Kuldhwaj Singh<br />
+<strong>Date:</strong> Mon, 24 Aug 2026, 11:05 IST<br />
+<strong>Subject:</strong> Re: [SENTINEL Update #1] Normalized Parsers, ChromaDB ATT&amp;CK Store &amp; STIX 2.1 Exporter Complete</p>
+<p>Dear Team,</p>
+<p>Good progress on normalizing multi-format forensic records and exporting STIX 2.1 bundles.</p>
+<p>For <strong>Phase 2</strong>, address two key engineering gaps:</p>
+<ol>
+<li><strong>Determinism Before Probability:</strong> Relying solely on semantic embeddings or LLM inference can miss explicit indicators like Mimikatz strings or encoded PowerShell commands. Add <strong>YARA</strong> file scanning and <strong>Sigma</strong> log rule matching <em>upstream</em> of LLM invocation so deterministic detections become non-negotiable inputs to the agents.</li>
+<li><strong>Domain Specialization &amp; Testing:</strong> Split the monolithic summarization node into separate domain analysts (Endpoint, Network, Memory) so each agent receives a compact domain slice, and set up automated <code>pytest</code> checks early.</li>
+</ol>
+<p>Regards,<br />
+Narendra Sharma</p>
+<hr />
+<h3>Exchange 03 — Multi-Agent Refactor, YARA/Sigma Guardrails, Dashboard &amp; SOAR (P2: Core Platform)</h3>
+<p><strong>From:</strong> Uday Grover <code>&lt;udaygrover2580@gmail.com&gt;</code><br />
+<strong>To:</strong> Narendra Sharma <code>&lt;narendra.sharma@ddn.upes.ac.in&gt;</code><br />
+<strong>Cc:</strong> Bhumi Chhabra, Sanskriti Negi, Kuldhwaj Singh<br />
+<strong>Date:</strong> Fri, 28 Aug 2026, 20:10 IST<br />
+<strong>Subject:</strong> [SENTINEL Update #2] Multi-Agent Fan-Out Architecture, YARA/Sigma, Dashboard, SOAR &amp; REST API</p>
+<p>Respected Sir,</p>
+<p>We have implemented all architectural recommendations from Phase 2:</p>
+<ul>
+<li><strong>Deterministic Engines:</strong> Added YARA signatures (<code>baseline.yar</code>, <code>lateral_movement.yar</code>, <code>ransomware.yar</code>) and an in-memory Sigma evaluator, plus Shannon entropy scoring (<code>H &gt; 4.5</code> or length <code>&gt; 60</code>) for DNS tunneling and 5-flow clustering for C2 beaconing (<code>ed6a3c3</code>, <code>80f1368</code>, <code>9b4502d</code>).</li>
+<li><strong>Multi-Agent Refactor:</strong> Migrated to a parallel fan-out / fan-in LangGraph pipeline covering Endpoint, Network, Memory, and a newly added Email (<code>.eml</code> SPF/DKIM) analyst (<code>8fb7e3f</code>, <code>7bf04ae</code>).</li>
+<li><strong>Closed-Loop Response &amp; UI:</strong> Built the Streamlit SOC console with Vis.js attack graph and Plotly Gantt timeline, SQLite persistent case storage, FastAPI service separation, automated SOAR commands (<code>netsh</code>/<code>iptables</code>/EDR payloads), Splunk SPL / Sentinel KQL hunts, and Jira JSON generation. Added <code>pytest</code> + GitHub Actions CI.</li>
+</ul>
+<p>We are now stabilizing runtime packaging and bug fixes ahead of the Mid-Term review.</p>
+<p>Regards,<br />
+Team SENTINEL</p>
+<hr />
+<p><strong>From:</strong> Narendra Sharma <code>&lt;narendra.sharma@ddn.upes.ac.in&gt;</code><br />
+<strong>To:</strong> Uday Grover <code>&lt;udaygrover2580@gmail.com&gt;</code><br />
+<strong>Cc:</strong> Bhumi Chhabra, Sanskriti Negi, Kuldhwaj Singh<br />
+<strong>Date:</strong> Mon, 31 Aug 2026, 12:15 IST<br />
+<strong>Subject:</strong> Re: [SENTINEL Update #2] Multi-Agent Fan-Out Architecture, YARA/Sigma, Dashboard, SOAR &amp; REST API</p>
+<p>Dear Team,</p>
+<p>Impressive sprint covering SOAR generation, email forensics, and CI tests. Ahead of the Mid-Term evaluation:</p>
+<ol>
+<li>Build a <strong>one-command headless demo harness</strong> (<code>run_demo.py</code>) using reproducible multi-domain evidence files (email + PCAP + EVTX) so we can verify end-to-end execution reliably without flaky UI setup during evaluation.</li>
+<li>Verify all UI graph visualizations for duplicate-edge crashes or layout overlaps before submission.</li>
+</ol>
+<p>Best,<br />
+Narendra Sharma</p>
+<hr />
+<h3>Exchange 04 — Mid-Term Hardening, Bug Fixes &amp; Post-Midterm Action Items (P3: Midterm Review)</h3>
+<p><strong>From:</strong> Uday Grover <code>&lt;udaygrover2580@gmail.com&gt;</code><br />
+<strong>To:</strong> Narendra Sharma <code>&lt;narendra.sharma@ddn.upes.ac.in&gt;</code><br />
+<strong>Cc:</strong> Bhumi Chhabra, Sanskriti Negi, Kuldhwaj Singh<br />
+<strong>Date:</strong> Wed, 14 Oct 2026, 17:45 IST<br />
+<strong>Subject:</strong> [SENTINEL Mid-Term Submission] Dashboard Hardening, End-to-End Demo Suite &amp; v2.0 Docs</p>
+<p>Respected Sir,</p>
+<p>Ahead of and following our Mid-Term walkthrough, we completed UI hardening and resolved several stability bugs:</p>
+<ul>
+<li>Overhauled the SOC console UI and added <code>run_demo.py</code> verifying 18 multi-source artifacts (<code>phishing_attack.eml</code>, <code>lateral_movement.pcap</code>, <code>security_log.evtx</code>) end-to-end (<code>9308eb7</code>).</li>
+<li>Fixed Python import path ordering (<code>354161d</code> preventing <code>ModuleNotFoundError</code>), resolved <code>Edge.target</code> <code>AttributeError</code> via Vis.js edge deduplication (<code>6916dd3</code>), and eliminated overlapping labels (<code>daf7e75</code>).</li>
+<li>Published v2.0 architecture documentation (<code>8130b65</code>).</li>
+</ul>
+<p>Please share your written Mid-Term feedback so we can prioritize Phase 4 targets.</p>
+<p>Regards,<br />
+Team SENTINEL</p>
+<hr />
+<p><strong>From:</strong> Narendra Sharma <code>&lt;narendra.sharma@ddn.upes.ac.in&gt;</code><br />
+<strong>To:</strong> Uday Grover <code>&lt;udaygrover2580@gmail.com&gt;</code><br />
+<strong>Cc:</strong> Bhumi Chhabra, Sanskriti Negi, Kuldhwaj Singh<br />
+<strong>Date:</strong> Fri, 16 Oct 2026, 14:20 IST<br />
+<strong>Subject:</strong> Re: [SENTINEL Mid-Term Submission] Dashboard Hardening, End-to-End Demo Suite &amp; v2.0 Docs</p>
+<p>Dear Team,</p>
+<p>Your Mid-Term demonstration ran cleanly, and the deterministic detections anchoring the narrative work well. For <strong>End-Term differentiation (Phases 3–5)</strong>, address three scalability and forensic gaps:</p>
+<ol>
+<li><strong>Uniform Timestamps:</strong> Different OS logs emit local offsets vs. epoch values; enforce strict <strong>UTC ISO-8601 (<code>YYYY-MM-DDTHH:MM:SSZ</code>)</strong> across all parsers so cross-domain timelines never drift.</li>
+<li><strong>Memory Scalability (<code>pcap_parser.py</code>):</strong> Loading entire PCAPs into memory via <code>rdpcap</code> fails on multi-gigabyte enterprise captures. Rewrite the PCAP extractor using <strong><code>O(1)</code>-memory streaming (<code>PcapReader</code>/<code>PcapNgReader</code>)</strong>.</li>
+<li><strong>Broader Telemetry:</strong> Windows + Email alone is narrow; add <strong>Linux (<code>auditd</code>/<code>syslog</code>)</strong> and <strong>Cloud (<code>AWS CloudTrail</code>/<code>Azure Activity</code>)</strong> parsers plus stronger Sigma modifier support.</li>
+</ol>
+<p>Regards,<br />
+Narendra Sharma</p>
+<hr />
+<h3>Exchange 05 — UTC Standardization, Streaming PCAP &amp; Linux/Cloud Telemetry (P3–P4 Completion)</h3>
+<p><strong>From:</strong> Uday Grover <code>&lt;udaygrover2580@gmail.com&gt;</code><br />
+<strong>To:</strong> Narendra Sharma <code>&lt;narendra.sharma@ddn.upes.ac.in&gt;</code><br />
+<strong>Cc:</strong> Bhumi Chhabra, Sanskriti Negi, Kuldhwaj Singh<br />
+<strong>Date:</strong> Wed, 28 Oct 2026, 19:30 IST<br />
+<strong>Subject:</strong> [SENTINEL Update #4] UTC Standardization, O(1) Streaming PCAP &amp; Linux/Cloud Parsers Ready</p>
+<p>Respected Sir,</p>
+<p>We have addressed all three Mid-Term review action items:</p>
+<ul>
+<li>Standardized all extractors around centralized <code>utc_now_iso</code> and <code>unix_to_iso</code> helpers (<code>7061c9c</code>).</li>
+<li>Replaced <code>rdpcap</code> with constant-memory Scapy streaming readers (<code>PcapReader</code> / <code>PcapNgReader</code>) and upgraded the Sigma evaluator to support <code>|contains</code>, <code>|startswith</code>, <code>|endswith</code>, <code>|re</code>, disjunction lists, and logsource filtering (<code>0b0f94d</code>).</li>
+<li>Added <code>linux_parser.py</code> (hex-decoding <code>auditd PROCTITLE/EXECVE</code>, interactive <code>sudo</code> escalation, <code>≥ 5</code> failed SSH burst detection) and <code>cloud_parser.py</code> (<code>AWS CloudTrail CreateAccessKey/StopLogging</code> &amp; <code>Azure Activity Logs</code>) (<code>0f275f0</code>).</li>
+</ul>
+<p>Our next sprint focuses on equipping domain analysts with active forensic tool calling.</p>
+<p>Regards,<br />
+Team SENTINEL</p>
+<hr />
+<p><strong>From:</strong> Narendra Sharma <code>&lt;narendra.sharma@ddn.upes.ac.in&gt;</code><br />
+<strong>To:</strong> Uday Grover <code>&lt;udaygrover2580@gmail.com&gt;</code><br />
+<strong>Cc:</strong> Bhumi Chhabra, Sanskriti Negi, Kuldhwaj Singh<br />
+<strong>Date:</strong> Fri, 30 Oct 2026, 10:50 IST<br />
+<strong>Subject:</strong> Re: [SENTINEL Update #4] UTC Standardization, O(1) Streaming PCAP &amp; Linux/Cloud Parsers Ready</p>
+<p>Dear Team,</p>
+<p>Excellent turnaround on <code>O(1)</code> PCAP streaming and multi-cloud logs.</p>
+<p>As you build <strong>Phase 5 (Agentic Tooling)</strong>:</p>
+<ul>
+<li>Keep ReAct tool loops strictly <strong>bounded</strong> (e.g., max 3 rounds) and implement graceful fallback for quantized local models that may fail schema-based tool calls.</li>
+<li>Ensure obfuscated commands (e.g., PowerShell <code>-EncodedCommand</code> UTF-16LE Base64) are also decoded deterministically <em>before</em> prompting, not left solely to runtime agent guesses.</li>
+<li>Explore exposing your deterministic extractors via the open <strong>Model Context Protocol (MCP)</strong> so external air-gapped clients can reuse SENTINEL safely.</li>
+</ul>
+<p>Regards,<br />
+Narendra Sharma</p>
+<hr />
+<h3>Exchange 06 — Recursive Pre-Decoding, ReAct Tools &amp; MCP Server (P5 Completion)</h3>
+<p><strong>From:</strong> Uday Grover <code>&lt;udaygrover2580@gmail.com&gt;</code><br />
+<strong>To:</strong> Narendra Sharma <code>&lt;narendra.sharma@ddn.upes.ac.in&gt;</code><br />
+<strong>Cc:</strong> Bhumi Chhabra, Sanskriti Negi, Kuldhwaj Singh<br />
+<strong>Date:</strong> Thu, 12 Nov 2026, 16:00 IST<br />
+<strong>Subject:</strong> [SENTINEL Update #5] 4-Layer Pre-Decoder, Bound Agent Tools &amp; JSON-RPC 2.0 MCP Server</p>
+<p>Respected Sir,</p>
+<p>Phase 5 deliverables are now merged:</p>
+<ul>
+<li>Implemented recursive up-to-4-layer payload deobfuscation (<code>URL</code>, <code>Hex</code>, <code>Base64</code>, <code>Gzip</code>, <code>UTF-16LE</code> with printable-text guard) upstream of LLM prompting, plus 5 bound forensic tools (<code>lookup_mitre</code>, <code>decode_base64_payload</code>, 32-char sliding-window <code>calculate_entropy</code>, air-gapped <code>whois_dns_lookup</code>, <code>extract_iocs</code>) bounded to 3 rounds with plain-call fallback (<code>ef501a7</code>).</li>
+<li>Priority-budgeted each domain specialist prompt to the top 25 severity-ranked artifacts (<code>_prioritize_artifacts</code>) so benign noise cannot evict Sigma/YARA alerts.</li>
+<li>Implemented a zero-dependency <strong>JSON-RPC 2.0 MCP server</strong> (<code>python -m src.mcp_server</code>) exposing 9 tools and 2 resources (<code>sentinel://cases</code>, <code>sentinel://rules/sigma</code>) (<code>e30f00d</code>).</li>
+</ul>
+<p>We are moving into quantitative benchmarking in Phase 6. What metrics should anchor our validation chapter and research paper?</p>
+<p>Regards,<br />
+Team SENTINEL</p>
+<hr />
+<p><strong>From:</strong> Narendra Sharma <code>&lt;narendra.sharma@ddn.upes.ac.in&gt;</code><br />
+<strong>To:</strong> Uday Grover <code>&lt;udaygrover2580@gmail.com&gt;</code><br />
+<strong>Cc:</strong> Bhumi Chhabra, Sanskriti Negi, Kuldhwaj Singh<br />
+<strong>Date:</strong> Fri, 13 Nov 2026, 15:15 IST<br />
+<strong>Subject:</strong> Re: [SENTINEL Update #5] 4-Layer Pre-Decoder, Bound Agent Tools &amp; JSON-RPC 2.0 MCP Server</p>
+<p>Dear Team,</p>
+<p>You need objective, repeatable numbers rather than screenshots alone. For <strong>Phase 6 (Evaluation)</strong>:</p>
+<ol>
+<li>Build an automated benchmark measuring <strong>IOC Precision, Recall, F1</strong>, <strong>chronological causality stage fidelity</strong>, <strong>latency</strong>, and an ablation comparing <strong>Sigma-only vs. Hybrid Sigma + ChromaDB RAG ATT&amp;CK recall</strong> across multi-domain attack scenarios.</li>
+<li>Add a <strong>safe closed-loop verification harness</strong>: synthesize attack telemetry, auto-generate Sigma containment rules from extracted IOCs, and replay the telemetry against your generated rules to verify defensive closure without mutating the live host.</li>
+</ol>
+<p>Regards,<br />
+Narendra Sharma</p>
+<hr />
+<h3>Exchange 07 — Quantitative Benchmark &amp; Closed-Loop Adversary Emulation Results (P6 Completion)</h3>
+<p><strong>From:</strong> Uday Grover <code>&lt;udaygrover2580@gmail.com&gt;</code><br />
+<strong>To:</strong> Narendra Sharma <code>&lt;narendra.sharma@ddn.upes.ac.in&gt;</code><br />
+<strong>Cc:</strong> Bhumi Chhabra, Sanskriti Negi, Kuldhwaj Singh<br />
+<strong>Date:</strong> Mon, 30 Nov 2026, 21:05 IST<br />
+<strong>Subject:</strong> [SENTINEL Update #6] Reproducible Benchmark &amp; Closed-Loop Adversary Emulation Verified</p>
+<p>Respected Sir,</p>
+<p>We have built and run both evaluation harnesses (<code>574e395</code>, <code>8bdb4ae</code>, <code>4d2ec77</code>):</p>
+<ul>
+<li><strong>4-Scenario Multi-Domain Benchmark (<code>python -m src.eval.benchmark</code>):</strong></li>
+<li><em>IOC Precision / Recall / F1:</em> <code>1.00</code> across all 4 scenarios (<code>BOTS Phish+DNS+PS</code>, <code>Linux SSH+Sudo</code>, <code>AWS CloudTrail</code>, <code>WMI+VSS</code>).</li>
+<li><em>Technique Recall Ablation:</em> Static Sigma alone recovered <code>0.50</code> on Scenario 1 (<code>0.88</code> aggregate mean) because no DNS-tunnel Sigma rule existed; enabling ChromaDB Hybrid RAG lifted recall to <strong><code>1.00</code></strong> across all scenarios.</li>
+<li><em>Chronological Causality Fidelity:</em> <code>1.00</code> across all 4 scenarios.</li>
+<li><em>Latency:</em> <code>6.3432 s</code> cold start (Sentence-BERT + Chroma index load) in Scenario 1, then <strong><code>26–65 ms</code></strong> cached (<code>1.6156 s</code> mean).</li>
+<li><strong>Closed-Loop Emulation (<code>python -m src.eval.adversary_emulation</code>):</strong> <strong><code>5/5 (100%)</code></strong> verified detections on rule replay across <code>T1059.001</code>, <code>T1047</code>, <code>T1490</code>, <code>T1071.004</code>, and <code>T1548.003</code> (<code>9</code> replay hits).</li>
+</ul>
+<p>We also updated the Streamlit UI and FastAPI routes to expose Benchmark/Emulation directly.</p>
+<p>Regards,<br />
+Team SENTINEL</p>
+<hr />
+<p><strong>From:</strong> Narendra Sharma <code>&lt;narendra.sharma@ddn.upes.ac.in&gt;</code><br />
+<strong>To:</strong> Uday Grover <code>&lt;udaygrover2580@gmail.com&gt;</code><br />
+<strong>Cc:</strong> Bhumi Chhabra, Sanskriti Negi, Kuldhwaj Singh<br />
+<strong>Date:</strong> Tue, 01 Dec 2026, 11:30 IST<br />
+<strong>Subject:</strong> Re: [SENTINEL Update #6] Reproducible Benchmark &amp; Closed-Loop Adversary Emulation Verified</p>
+<p>Dear Team,</p>
+<p>That <code>0.50 -&gt; 1.00</code> Sigma vs. Hybrid RAG comparison is a strong experimental finding. Two strict reporting rules for your final documentation:</p>
+<ol>
+<li>State <strong>transparently</strong> that the 4 scenarios are synthetic cyber-range constructions with known ground truth, that benchmark timings isolate deterministic/RAG execution excluding LLM decoding latency, and that any 45-minute Tier-2 baseline is an analytical reference benchmark rather than a timed human trial.</li>
+<li>Before End-Term defense, solve one practical workflow friction: manual file upload. Add <strong>live host collection / watch-folder / webhook ingestion</strong> plus hardened <strong>Docker Compose</strong> deployment so SENTINEL functions like a deployable platform.</li>
+</ol>
+<p>Regards,<br />
+Narendra Sharma</p>
+<hr />
+<h3>Exchange 08 — Live Collectors, Hardened Docker Compose &amp; v3.0.0 Release (P7: Productionisation)</h3>
+<p><strong>From:</strong> Uday Grover <code>&lt;udaygrover2580@gmail.com&gt;</code><br />
+<strong>To:</strong> Narendra Sharma <code>&lt;narendra.sharma@ddn.upes.ac.in&gt;</code><br />
+<strong>Cc:</strong> Bhumi Chhabra, Sanskriti Negi, Kuldhwaj Singh<br />
+<strong>Date:</strong> Fri, 04 Dec 2026, 22:15 IST<br />
+<strong>Subject:</strong> [SENTINEL Update #7] Automated Live Collectors, Hardened Docker Stack &amp; 29/29 CI Tests Verified</p>
+<p>Respected Sir,</p>
+<p>Phase 7 (Productionisation) is complete (<code>f94ff48</code>, <code>5fda3c0</code>, <code>2e1a801</code>):</p>
+<ul>
+<li><strong>Autonomous Ingestion (<code>src/collectors/</code>):</strong> Added a cross-platform live host telemetry scraper (macOS <code>Darwin</code> verification captured <code>180</code> process and socket artifacts flagging <code>27</code> external IPs in <code>0.5–2.0 s</code>), SHA-256 deduplicated watch-folder poller, and FastAPI webhook + RFC 3164/5424 Syslog UDP listener backed by a 500-event ring buffer.</li>
+<li><strong>Deployment &amp; Quality:</strong> Built the two-container <code>docker-compose.yml</code> stack (<code>:8000</code> API, <code>:8501</code> UI, persistent <code>./data</code>, read-only <code>./rules</code>), upgraded to <code>29/29</code> passing <code>pytest</code> tests across 10 modules, and updated the UI into 4 operational modes and 9 triage tabs.</li>
+<li>Fixed Python 3.9 annotation compatibility in <code>src/app.py</code>.</li>
+</ul>
+<p>We are now compiling the final End-Term Project Report and IEEE conference paper.</p>
+<p>Regards,<br />
+Team SENTINEL</p>
+<hr />
+<p><strong>From:</strong> Narendra Sharma <code>&lt;narendra.sharma@ddn.upes.ac.in&gt;</code><br />
+<strong>To:</strong> Uday Grover <code>&lt;udaygrover2580@gmail.com&gt;</code><br />
+<strong>Cc:</strong> Bhumi Chhabra, Sanskriti Negi, Kuldhwaj Singh<br />
+<strong>Date:</strong> Sat, 05 Dec 2026, 10:00 IST<br />
+<strong>Subject:</strong> Re: [SENTINEL Update #7] Automated Live Collectors, Hardened Docker Stack &amp; 29/29 CI Tests Verified</p>
+<p>Dear Team,</p>
+<p>Well done—automated live acquisition alongside Dockerized deployment cleanly resolves manual evidence staging.</p>
+<p>For final submission:</p>
+<ol>
+<li>Finalize the B.Tech End-Term Project Report matching the School of Computer Science (UPES, Dehradun) chapters and honest limitations section.</li>
+<li>Ensure your research manuscript adheres strictly to the <strong>Overleaf <code>IEEEtran</code> conference template</strong> (all four authors listed, no symbols/math inside Title or Abstract, letter table footnotes, ordered citations, and clean diagrams).</li>
+</ol>
+<p>Send the final manuscripts once ready for pre-viva clearance.</p>
+<p>Best,<br />
+Narendra Sharma</p>
+<hr />
+<h3>Exchange 09 — Final End-Term Report, Overleaf <code>IEEEtran</code> Paper &amp; Viva Clearance (Final Submission)</h3>
+<p><strong>From:</strong> Uday Grover <code>&lt;udaygrover2580@gmail.com&gt;</code><br />
+<strong>To:</strong> Narendra Sharma <code>&lt;narendra.sharma@ddn.upes.ac.in&gt;</code><br />
+<strong>Cc:</strong> Bhumi Chhabra, Sanskriti Negi, Kuldhwaj Singh<br />
+<strong>Date:</strong> Mon, 07 Dec 2026, 10:15 IST<br />
+<strong>Subject:</strong> [Final Submission] End-Term Report, IEEEtran Conference Paper (Overleaf Ready) &amp; Pre-Viva Confirmation</p>
+<p>Respected Sir,</p>
+<p>Please find enclosed our completed final deliverables ahead of tomorrow's End-Term presentation and viva:</p>
+<ol>
+<li><strong>End-Term Project Report:</strong> <code>SENTINEL_Project_End-Term_Report_Updated.docx</code> covering Chapters 1–8 (Literature Review, PERT Schedule, M1–M6 Modular Architecture, State Transitions, Algorithms, Detection Rule Inventory, 4-Scenario Evaluation, Case Study, and Limitations).</li>
+<li><strong>IEEE Conference Paper (<code>docs/sentinel_conference_paper.tex</code>):</strong> Extended Overleaf <code>IEEEtran</code> manuscript listing all four team members (<code>UPES, Dehradun</code>), crossing-free TikZ architecture &amp; state diagrams, <code>algorithmic</code> pseudocode, native TikZ recall comparison chart, and 19 sequentially ordered references (verified with zero structural/formatting errors).</li>
+<li><strong>Codebase &amp; Verification:</strong> Live FastAPI + Streamlit console, <code>29/29</code> passing <code>pytest</code> tests, <code>5/5</code> closed-loop adversary emulation verification, and updated <code>mkdocs --strict</code> documentation pushed to GitHub (<code>dbe2eb3</code>).</li>
+</ol>
+<p>Kindly grant clearance for tomorrow's final presentation.</p>
+<p>Respectfully,<br />
+Uday Grover (<code>500121185</code>), Bhumi Chhabra (<code>500125959</code>), Sanskriti Negi (<code>500119733</code>), Kuldhwaj Singh (<code>500123592</code>)<br />
+School of Computer Science, UPES, Dehradun</p>
+<hr />
+<p><strong>From:</strong> Narendra Sharma <code>&lt;narendra.sharma@ddn.upes.ac.in&gt;</code><br />
+<strong>To:</strong> Uday Grover <code>&lt;udaygrover2580@gmail.com&gt;</code><br />
+<strong>Cc:</strong> Bhumi Chhabra, Sanskriti Negi, Kuldhwaj Singh<br />
+<strong>Date:</strong> Mon, 07 Dec 2026, 11:30 IST<br />
+<strong>Subject:</strong> Re: [Final Submission] End-Term Report, IEEEtran Conference Paper (Overleaf Ready) &amp; Pre-Viva Confirmation</p>
+<p>Dear Team,</p>
+<p>All final deliverables—the End-Term Project Report, IEEEtran manuscript, repository evaluation suite, and presentation architecture—are verified and in order. Remember during tomorrow's defense to demonstrate both a headless/file triage trace and the live host telemetry workflow, and answer clearly when asked about deterministic vs. LLM separation and synthetic benchmark bounds.</p>
+<p>You are <strong>cleared for your final presentation and viva</strong>. Best wishes!</p>
+<p>Regards,<br />
+Narendra Sharma<br />
+School of Computer Science, UPES, Dehradun</p>
+<hr />
+<h2>Verification &amp; Academic Sign-Off</h2>
+<table class="signoff-table">
+<thead>
+<tr>
+<th style="text-align: left;">Role</th>
+<th style="text-align: left;">Name &amp; Identifier</th>
+<th style="text-align: left;">Signature &amp; Date</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Faculty Project Mentor</strong></td>
+<td style="text-align: left;"><strong>Narendra Sharma</strong> (<code>narendra.sharma@ddn.upes.ac.in</code>)</td>
+<td style="text-align: left;"></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Student 1 (Team Lead)</strong></td>
+<td style="text-align: left;"><strong>Uday Grover</strong> (<code>500121185</code>)</td>
+<td style="text-align: left;"></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Student 2</strong></td>
+<td style="text-align: left;"><strong>Bhumi Chhabra</strong> (<code>500125959</code>)</td>
+<td style="text-align: left;"></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Student 3</strong></td>
+<td style="text-align: left;"><strong>Sanskriti Negi</strong> (<code>500119733</code>)</td>
+<td style="text-align: left;"></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Student 4</strong></td>
+<td style="text-align: left;"><strong>Kuldhwaj Singh</strong> (<code>500123592</code>)</td>
+<td style="text-align: left;"></td>
+</tr>
+</tbody>
+</table>
+</body>
+</html>
