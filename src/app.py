@@ -1036,7 +1036,7 @@ if 'final_state' in st.session_state and app_mode != "🧪 Benchmark & Emulation
 
         st.markdown("---")
         st.markdown("#### 📝 AI-Generated Narrative")
-        st.markdown(final_state.get("timeline", "No timeline generated."))
+        st.markdown(final_state.get("timeline") or "No timeline generated.")
 
     # ── Tab 2: Attack Graph ──
     with tab_graph:
@@ -1074,20 +1074,20 @@ if 'final_state' in st.session_state and app_mode != "🧪 Benchmark & Emulation
 
         with col_a1:
             st.markdown('<div class="agent-card"><p class="agent-card-title">💻 Endpoint Analyst</p>', unsafe_allow_html=True)
-            st.info(final_state.get("endpoint_summary", "No summary."))
+            st.info(final_state.get("endpoint_summary") or "No summary.")
             st.markdown('</div>', unsafe_allow_html=True)
 
             st.markdown('<div class="agent-card"><p class="agent-card-title">🧠 Memory Analyst</p>', unsafe_allow_html=True)
-            st.info(final_state.get("memory_summary", "No summary."))
+            st.info(final_state.get("memory_summary") or "No summary.")
             st.markdown('</div>', unsafe_allow_html=True)
 
         with col_a2:
             st.markdown('<div class="agent-card"><p class="agent-card-title">🌐 Network Analyst</p>', unsafe_allow_html=True)
-            st.info(final_state.get("network_summary", "No summary."))
+            st.info(final_state.get("network_summary") or "No summary.")
             st.markdown('</div>', unsafe_allow_html=True)
 
             st.markdown('<div class="agent-card email"><p class="agent-card-title">📧 Email / Phishing Analyst</p>', unsafe_allow_html=True)
-            st.info(final_state.get("email_summary", "No summary."))
+            st.info(final_state.get("email_summary") or "No summary.")
             st.markdown('</div>', unsafe_allow_html=True)
 
     # ── Tab 4: IOCs & Evidence ──
@@ -1267,7 +1267,7 @@ if 'final_state' in st.session_state and app_mode != "🧪 Benchmark & Emulation
         </div>
         """, unsafe_allow_html=True)
 
-        report_text = final_state.get("report", "No report generated.")
+        report_text = final_state.get("report") or "No report generated."
         st.markdown(report_text)
 
         st.download_button(

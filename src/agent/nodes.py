@@ -83,6 +83,11 @@ def parser_node(state: AgentState):
 def get_llm(state: AgentState):
     model_name = state.get("llm_model", "llama3.1")
     base_url = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434")
+    # Bypass shell HTTP(S)_PROXY variables for local loopback Ollama inference.
+    no_proxy_hosts = {"localhost", "127.0.0.1", "0.0.0.0", "::1"}
+    for key in ("NO_PROXY", "no_proxy"):
+        existing = {h.strip() for h in os.environ.get(key, "").split(",") if h.strip()}
+        os.environ[key] = ",".join(sorted(existing | no_proxy_hosts))
     return ChatOllama(model=model_name, base_url=base_url)
 
 
