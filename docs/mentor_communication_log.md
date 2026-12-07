@@ -7,7 +7,7 @@
 
 **Project Team:**
 
-- **Uday Grover** (Roll No. `500121185`) — `udaygrover2580@gmail.com` *(Team Lead & Architecture)*
+- **Uday Grover** (Roll No. `500121185`) — `Uday.121185@stu.upes.ac.in` *(Team Lead & Architecture)*
 - **Bhumi Chhabra** (Roll No. `500125959`) — *B.Tech CSE (Cyber Security & Forensics)*
 - **Sanskriti Negi** (Roll No. `500119733`) — *B.Tech CSE (Cyber Security & Forensics)*
 - **Kuldhwaj Singh** (Roll No. `500123592`) — *B.Tech CSE (Cyber Security & Forensics)*
@@ -38,7 +38,7 @@
 
 ### Exchange 01 — Project Synopsis, Threat Model & Stack Sign-Off (P1: Foundation)
 
-**From:** Uday Grover `<udaygrover2580@gmail.com>`  
+**From:** Uday Grover `<Uday.121185@stu.upes.ac.in>`  
 **To:** Narendra Sharma `<narendra.sharma@ddn.upes.ac.in>`  
 **Cc:** Bhumi Chhabra, Sanskriti Negi, Kuldhwaj Singh  
 **Date:** Mon, 10 Aug 2026, 10:15 IST  
@@ -65,7 +65,7 @@ School of Computer Science, UPES, Dehradun
 ---
 
 **From:** Narendra Sharma `<narendra.sharma@ddn.upes.ac.in>`  
-**To:** Uday Grover `<udaygrover2580@gmail.com>`  
+**To:** Uday Grover `<Uday.121185@stu.upes.ac.in>`  
 **Cc:** Bhumi Chhabra, Sanskriti Negi, Kuldhwaj Singh  
 **Date:** Mon, 10 Aug 2026, 16:40 IST  
 **Subject:** Re: [Major Project] Synopsis Approval & Architecture Proposal – SENTINEL (Air-Gapped Multi-Agent DFIR)
@@ -86,7 +86,7 @@ School of Computer Science, UPES, Dehradun
 
 ### Exchange 02 — Parsers, ChromaDB RAG & Initial LangGraph Review (P1 Completion)
 
-**From:** Uday Grover `<udaygrover2580@gmail.com>`  
+**From:** Uday Grover `<Uday.121185@stu.upes.ac.in>`  
 **To:** Narendra Sharma `<narendra.sharma@ddn.upes.ac.in>`  
 **Cc:** Bhumi Chhabra, Sanskriti Negi, Kuldhwaj Singh  
 **Date:** Sat, 22 Aug 2026, 18:20 IST  
@@ -109,7 +109,7 @@ Uday Grover (on behalf of Team SENTINEL)
 ---
 
 **From:** Narendra Sharma `<narendra.sharma@ddn.upes.ac.in>`  
-**To:** Uday Grover `<udaygrover2580@gmail.com>`  
+**To:** Uday Grover `<Uday.121185@stu.upes.ac.in>`  
 **Cc:** Bhumi Chhabra, Sanskriti Negi, Kuldhwaj Singh  
 **Date:** Mon, 24 Aug 2026, 11:05 IST  
 **Subject:** Re: [SENTINEL Update #1] Normalized Parsers, ChromaDB ATT&CK Store & STIX 2.1 Exporter Complete
@@ -130,7 +130,7 @@ Narendra Sharma
 
 ### Exchange 03 — Multi-Agent Refactor, YARA/Sigma Guardrails, Dashboard & SOAR (P2: Core Platform)
 
-**From:** Uday Grover `<udaygrover2580@gmail.com>`  
+**From:** Uday Grover `<Uday.121185@stu.upes.ac.in>`  
 **To:** Narendra Sharma `<narendra.sharma@ddn.upes.ac.in>`  
 **Cc:** Bhumi Chhabra, Sanskriti Negi, Kuldhwaj Singh  
 **Date:** Fri, 28 Aug 2026, 20:10 IST  
@@ -152,7 +152,7 @@ Team SENTINEL
 ---
 
 **From:** Narendra Sharma `<narendra.sharma@ddn.upes.ac.in>`  
-**To:** Uday Grover `<udaygrover2580@gmail.com>`  
+**To:** Uday Grover `<Uday.121185@stu.upes.ac.in>`  
 **Cc:** Bhumi Chhabra, Sanskriti Negi, Kuldhwaj Singh  
 **Date:** Mon, 31 Aug 2026, 12:15 IST  
 **Subject:** Re: [SENTINEL Update #2] Multi-Agent Fan-Out Architecture, YARA/Sigma, Dashboard, SOAR & REST API
@@ -171,7 +171,7 @@ Narendra Sharma
 
 ### Exchange 04 — Mid-Term Hardening, Bug Fixes & Post-Midterm Action Items (P3: Midterm Review)
 
-**From:** Uday Grover `<udaygrover2580@gmail.com>`  
+**From:** Uday Grover `<Uday.121185@stu.upes.ac.in>`  
 **To:** Narendra Sharma `<narendra.sharma@ddn.upes.ac.in>`  
 **Cc:** Bhumi Chhabra, Sanskriti Negi, Kuldhwaj Singh  
 **Date:** Wed, 14 Oct 2026, 17:45 IST  
@@ -193,7 +193,7 @@ Team SENTINEL
 ---
 
 **From:** Narendra Sharma `<narendra.sharma@ddn.upes.ac.in>`  
-**To:** Uday Grover `<udaygrover2580@gmail.com>`  
+**To:** Uday Grover `<Uday.121185@stu.upes.ac.in>`  
 **Cc:** Bhumi Chhabra, Sanskriti Negi, Kuldhwaj Singh  
 **Date:** Fri, 16 Oct 2026, 14:20 IST  
 **Subject:** Re: [SENTINEL Mid-Term Submission] Dashboard Hardening, End-to-End Demo Suite & v2.0 Docs
@@ -213,7 +213,7 @@ Narendra Sharma
 
 ### Exchange 05 — UTC Standardization, Streaming PCAP & Linux/Cloud Telemetry (P3–P4 Completion)
 
-**From:** Uday Grover `<udaygrover2580@gmail.com>`  
+**From:** Uday Grover `<Uday.121185@stu.upes.ac.in>`  
 **To:** Narendra Sharma `<narendra.sharma@ddn.upes.ac.in>`  
 **Cc:** Bhumi Chhabra, Sanskriti Negi, Kuldhwaj Singh  
 **Date:** Wed, 28 Oct 2026, 19:30 IST  
@@ -235,7 +235,7 @@ Team SENTINEL
 ---
 
 **From:** Narendra Sharma `<narendra.sharma@ddn.upes.ac.in>`  
-**To:** Uday Grover `<udaygrover2580@gmail.com>`  
+**To:** Uday Grover `<Uday.121185@stu.upes.ac.in>`  
 **Cc:** Bhumi Chhabra, Sanskriti Negi, Kuldhwaj Singh  
 **Date:** Fri, 30 Oct 2026, 10:50 IST  
 **Subject:** Re: [SENTINEL Update #4] UTC Standardization, O(1) Streaming PCAP & Linux/Cloud Parsers Ready
@@ -257,7 +257,7 @@ Narendra Sharma
 
 ### Exchange 06 — Recursive Pre-Decoding, ReAct Tools & MCP Server (P5 Completion)
 
-**From:** Uday Grover `<udaygrover2580@gmail.com>`  
+**From:** Uday Grover `<Uday.121185@stu.upes.ac.in>`  
 **To:** Narendra Sharma `<narendra.sharma@ddn.upes.ac.in>`  
 **Cc:** Bhumi Chhabra, Sanskriti Negi, Kuldhwaj Singh  
 **Date:** Thu, 12 Nov 2026, 16:00 IST  
@@ -279,7 +279,7 @@ Team SENTINEL
 ---
 
 **From:** Narendra Sharma `<narendra.sharma@ddn.upes.ac.in>`  
-**To:** Uday Grover `<udaygrover2580@gmail.com>`  
+**To:** Uday Grover `<Uday.121185@stu.upes.ac.in>`  
 **Cc:** Bhumi Chhabra, Sanskriti Negi, Kuldhwaj Singh  
 **Date:** Fri, 13 Nov 2026, 15:15 IST  
 **Subject:** Re: [SENTINEL Update #5] 4-Layer Pre-Decoder, Bound Agent Tools & JSON-RPC 2.0 MCP Server
@@ -298,7 +298,7 @@ Narendra Sharma
 
 ### Exchange 07 — Quantitative Benchmark & Closed-Loop Adversary Emulation Results (P6 Completion)
 
-**From:** Uday Grover `<udaygrover2580@gmail.com>`  
+**From:** Uday Grover `<Uday.121185@stu.upes.ac.in>`  
 **To:** Narendra Sharma `<narendra.sharma@ddn.upes.ac.in>`  
 **Cc:** Bhumi Chhabra, Sanskriti Negi, Kuldhwaj Singh  
 **Date:** Mon, 30 Nov 2026, 21:05 IST  
@@ -323,7 +323,7 @@ Team SENTINEL
 ---
 
 **From:** Narendra Sharma `<narendra.sharma@ddn.upes.ac.in>`  
-**To:** Uday Grover `<udaygrover2580@gmail.com>`  
+**To:** Uday Grover `<Uday.121185@stu.upes.ac.in>`  
 **Cc:** Bhumi Chhabra, Sanskriti Negi, Kuldhwaj Singh  
 **Date:** Tue, 01 Dec 2026, 11:30 IST  
 **Subject:** Re: [SENTINEL Update #6] Reproducible Benchmark & Closed-Loop Adversary Emulation Verified
@@ -342,7 +342,7 @@ Narendra Sharma
 
 ### Exchange 08 — Live Collectors, Hardened Docker Compose & v3.0.0 Release (P7: Productionisation)
 
-**From:** Uday Grover `<udaygrover2580@gmail.com>`  
+**From:** Uday Grover `<Uday.121185@stu.upes.ac.in>`  
 **To:** Narendra Sharma `<narendra.sharma@ddn.upes.ac.in>`  
 **Cc:** Bhumi Chhabra, Sanskriti Negi, Kuldhwaj Singh  
 **Date:** Fri, 04 Dec 2026, 22:15 IST  
@@ -364,7 +364,7 @@ Team SENTINEL
 ---
 
 **From:** Narendra Sharma `<narendra.sharma@ddn.upes.ac.in>`  
-**To:** Uday Grover `<udaygrover2580@gmail.com>`  
+**To:** Uday Grover `<Uday.121185@stu.upes.ac.in>`  
 **Cc:** Bhumi Chhabra, Sanskriti Negi, Kuldhwaj Singh  
 **Date:** Sat, 05 Dec 2026, 10:00 IST  
 **Subject:** Re: [SENTINEL Update #7] Automated Live Collectors, Hardened Docker Stack & 29/29 CI Tests Verified
@@ -387,7 +387,7 @@ Narendra Sharma
 
 ### Exchange 09 — Final End-Term Report, Overleaf `IEEEtran` Paper & Viva Clearance (Final Submission)
 
-**From:** Uday Grover `<udaygrover2580@gmail.com>`  
+**From:** Uday Grover `<Uday.121185@stu.upes.ac.in>`  
 **To:** Narendra Sharma `<narendra.sharma@ddn.upes.ac.in>`  
 **Cc:** Bhumi Chhabra, Sanskriti Negi, Kuldhwaj Singh  
 **Date:** Mon, 07 Dec 2026, 10:15 IST  
@@ -410,7 +410,7 @@ School of Computer Science, UPES, Dehradun
 ---
 
 **From:** Narendra Sharma `<narendra.sharma@ddn.upes.ac.in>`  
-**To:** Uday Grover `<udaygrover2580@gmail.com>`  
+**To:** Uday Grover `<Uday.121185@stu.upes.ac.in>`  
 **Cc:** Bhumi Chhabra, Sanskriti Negi, Kuldhwaj Singh  
 **Date:** Mon, 07 Dec 2026, 11:30 IST  
 **Subject:** Re: [Final Submission] End-Term Report, IEEEtran Conference Paper (Overleaf Ready) & Pre-Viva Confirmation
