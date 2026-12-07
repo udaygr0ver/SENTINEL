@@ -1,0 +1,239 @@
+\documentclass[conference]{IEEEtran}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,backgrounds}
+
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\begin{document}
+
+\title{SENTINEL: A Self-Hosted, Air-Gapped Multi-Agent Architecture for Autonomous Digital Forensics and Incident Response}
+
+\author{\IEEEauthorblockN{Uday Grover}
+\IEEEauthorblockA{\textit{Department of Computer Science and Engineering} \\
+\textit{University / Institution Name (Update Before Submission)}\\
+New Delhi, India \\
+udaygrover2580@gmail.com}
+}
+
+\maketitle
+
+\begin{abstract}
+Modern Security Operations Centers (SOCs) suffer from two compounding operational bottlenecks: severe alert fatigue caused by fragmented telemetry across endpoints, networks, and cloud planes, and strict privacy and legal privilege constraints that prohibit transmitting raw forensic artifacts to cloud-hosted Large Language Models (LLMs). This paper presents \textbf{SENTINEL}, a self-hosted, air-gapped multi-agent Digital Forensics and Incident Response (DFIR) platform designed to automate cross-domain triage, causal attack reconstruction, and closed-loop defensive response strictly on local infrastructure. SENTINEL pairs constant-memory streaming packet parsing and cross-platform live telemetry collectors with deterministic Sigma and YARA guardrails, automated multi-layer payload deobfuscation, and a cached local ChromaDB vector index over MITRE ATT\&CK Enterprise STIX 2.1 knowledge. A 10-node LangGraph Directed Acyclic Graph (DAG) coordinates specialized tool-calling domain analysts (Endpoint/Cloud, Network, Memory, and Email) before synthesizing a chronological incident narrative, SOAR firewall/EDR containment rules, multi-dialect SIEM hunting queries (SPL, KQL, EQL), schema-validated Jira payloads, and OASIS STIX 2.1 bundles, while exposing capabilities over FastAPI and a JSON-RPC 2.0 Model Context Protocol (MCP) server. Quantitative evaluation across four multi-domain scenarios demonstrates 1.00 Indicator of Compromise (IOC) F1, 1.00 chronological causality fidelity, an increase in MITRE ATT\&CK Technique recall from 0.50 (Sigma-only) to 1.00 via hybrid RAG enrichment, 1.62\,s mean deterministic/RAG latency, and 100\% (5/5) verified replay containment across simulated adversarial techniques.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Digital Forensics, Incident Response, Multi-Agent Systems, LangGraph, Retrieval-Augmented Generation, MITRE ATT\&CK, Sigma, YARA, STIX 2.1, Air-Gapped AI
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+Enterprise cyber intrusions rarely remain confined to a single host or telemetry source. A representative multi-stage breach begins with a spoofed credential-harvesting email, progresses to obfuscated endpoint script execution, establishes covert Command-and-Control (C2) channels over DNS or HTTP, pivots laterally across workstations or Linux servers, and concludes with cloud privilege abuse or data exfiltration. While traditional Security Information and Event Management (SIEM) and Security Orchestration, Automation, and Response (SOAR) platforms centralize alert collection, Tier-1 and Tier-2 analysts continue to spend substantial manual effort correlating disconnected events across heterogeneous log formats.
+
+Recent commercial cloud security copilots demonstrate the value of Large Language Models (LLMs) for natural-language summarization and query translation. However, deploying cloud-hosted LLMs in active DFIR workflows introduces critical obstacles:
+\begin{enumerate}
+    \item \textbf{Confidentiality and Regulatory Egress Risk:} Raw forensic evidence---packet captures (\texttt{.pcap}), memory dumps (\texttt{.mem}), authentication logs, and email bodies---frequently contains cleartext credentials, session cookies, Personally Identifiable Information (PII), and proprietary source code. Transmitting raw evidence to external APIs violates GDPR, HIPAA, PCI-DSS, and SOC~2 data residency requirements and risks waiving legal attorney-client privilege during breach litigation.
+    \item \textbf{Hallucination in Monolithic Prompts:} Naive single-prompt LLM pipelines fed large raw log dumps suffer context window saturation, silently drop late-stage indicators, and fabricate IP addresses or causal relationships.
+    \item \textbf{Lack of Closed-Loop Operationalization:} Standalone forensic extractors (e.g., Volatility, Wireshark) output low-level process and socket tables without generating actionable containment rules or SIEM hunting queries.
+\end{enumerate}
+
+To overcome these limitations, we design and implement \textbf{SENTINEL}, a 100\% local, air-gapped DFIR platform. Our primary contributions are:
+\begin{itemize}
+    \item \textbf{Hybrid Deterministic-to-Agentic Architecture:} A 10-node LangGraph state machine combining deterministic YARA/Sigma rules, automated recursive command deobfuscation, and local ChromaDB MITRE ATT\&CK retrieval prior to domain-isolated LLM reasoning.
+    \item \textbf{Unified Streaming and Live Telemetry Ingestion:} Native normalization across Windows EVTX, $O(1)$-memory streaming PCAP/PCAPNG, Linux \texttt{auditd}/\texttt{syslog}, AWS CloudTrail, Azure Activity Logs, Volatility 3 RAM images, and EML phishing artifacts, complemented by live host scraping, SHA-256 deduplicated watch-folder polling, and webhook/Syslog UDP ingestion.
+    \item \textbf{Closed-Loop Response and Interoperability:} Automated synthesis of firewall containment commands, EDR isolation payloads, Splunk SPL / Sentinel KQL / Elastic EQL threat hunts, repaired Jira JSON payloads, STIX 2.1 bundles, and a dependency-free JSON-RPC 2.0 MCP server.
+    \item \textbf{Reproducible Empirical Validation:} A quantitative benchmark harness evaluating IOC F1, ATT\&CK TTP recall, causality fidelity, latency, and closed-loop Sigma containment verification.
+\end{itemize}
+
+\section{Related Work}
+
+\subsection{Rule-Based SIEM and SOAR Platforms}
+Enterprise SIEM engines (such as Splunk Enterprise Security and Microsoft Sentinel) and SOAR platforms (such as Cortex XSOAR) aggregate large log volumes and execute deterministic playbooks. While highly effective for known indicator thresholds, rule-based correlation struggles against novel attack chains and requires manual analyst pivoting across endpoint, network, and identity silos. Playbooks also tend to be brittle when adversaries modify command-line obfuscation flags.
+
+\subsection{Cloud AI Security Copilots}
+Commercial generative AI assistants (including Microsoft Security Copilot and CrowdStrike Charlotte AI) translate security telemetry into incident summaries and vendor-specific queries (e.g., KQL). Despite improving analyst ergonomics, they remain coupled to proprietary cloud ecosystems and require WAN egress of sensitive telemetry, precluding deployment in classified, air-gapped, or strictly regulated environments.
+
+\subsection{Standalone Forensic Toolkits}
+Classical DFIR suites such as Volatility~3 \cite{b6}, Scapy, Wireshark, and Autopsy provide deep inspection of volatile memory, wire captures, and filesystem structures. However, they function primarily as passive evidence extractors rather than autonomous causal correlation or automated remediation engines. SENTINEL bridges these gaps by layering deterministic Sigma \cite{b4}/YARA \cite{b5} verification, local vector RAG \cite{b8}, and multi-agent LangGraph reasoning \cite{b1} directly atop vendor-agnostic forensic parsers.
+
+\section{System Architecture}
+
+SENTINEL organizes forensic triage as a five-layer pipeline centered on a typed state machine (\texttt{AgentState}), illustrated in Fig.~\ref{fig:arch}.
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[
+    node distance=0.55cm and 0.65cm,
+    box/.style={rectangle, draw=black!75, rounded corners=3pt, align=center, font=\footnotesize, fill=blue!5, minimum height=0.72cm, inner sep=4pt},
+    agent/.style={rectangle, draw=teal!80!black, rounded corners=3pt, align=center, font=\footnotesize, fill=teal!8, minimum height=0.72cm, inner sep=4pt},
+    store/.style={cylinder, shape border rotate=90, draw=orange!80!black, aspect=0.25, align=center, font=\footnotesize, fill=orange!8, inner sep=3pt},
+    arrow/.style={-{Stealth[length=2.2mm]}, thick, black!70}
+]
+
+% Row 1: Sources & Parser
+\node[box, fill=gray!10] (inputs) {Evidence Inputs\\{\scriptsize EVTX, PCAP/NG, Linux,}\\{\scriptsize Cloud, RAM, EML, Live Host}};
+\node[box, right=0.8cm of inputs] (parser) {Parser Node\\{\scriptsize Normalize + Base64}\\{\scriptsize Pre-Decode + YARA/Sigma}};
+\node[store, right=0.8cm of parser] (chroma) {ChromaDB\\{\scriptsize MITRE ATT\&CK}\\{\scriptsize STIX 2.1}};
+
+% Row 2: Domain Specialists
+\node[agent, below=0.9cm of parser, xshift=-3.6cm] (ep) {Endpoint/Cloud\\Analyst {\scriptsize (+Tools)}};
+\node[agent, right=0.35cm of ep] (net) {Network\\Analyst {\scriptsize (+Tools)}};
+\node[agent, right=0.35cm of net] (mem) {Memory\\Analyst};
+\node[agent, right=0.35cm of mem] (eml) {Email\\Analyst};
+
+% Row 3: Correlation & Closed-Loop Response
+\node[agent, below=0.85cm of net, xshift=1.1cm] (corr) {Lead SOC Correlation Agent\\{\scriptsize Chronological Multi-Domain Narrative}};
+\node[box, left=0.8cm of corr] (rep) {Reporter Node\\{\scriptsize Markdown + STIX 2.1}};
+\node[agent, right=0.8cm of corr] (soar) {SOAR Agent\\{\scriptsize Netsh/Iptables/EDR}};
+
+% Row 4: Downstream Outputs & Storage
+\node[agent, below=0.7cm of soar] (hunt) {SIEM Threat Hunter\\{\scriptsize SPL / KQL / EQL}};
+\node[box, left=0.8cm of hunt] (ticket) {Ticketing Engine\\{\scriptsize Validated Jira JSON}};
+\node[store, left=0.8cm of ticket] (db) {SQLite Archive\\{\scriptsize \texttt{sentinel.db}}};
+\node[box, fill=purple!8, left=0.75cm of db] (ui) {Interfaces\\{\scriptsize Streamlit UI / FastAPI / MCP}};
+
+% Connections
+\draw[arrow] (inputs) -- (parser);
+\draw[arrow, dashed] (parser) -- (chroma);
+\draw[arrow] (parser.south) -- ++(0,-0.25) -| (ep.north);
+\draw[arrow] (parser.south) -- ++(0,-0.25) -| (net.north);
+\draw[arrow] (parser.south) -- ++(0,-0.25) -| (mem.north);
+\draw[arrow] (parser.south) -- ++(0,-0.25) -| (eml.north);
+
+\draw[arrow] (ep.south) |- ([yshift=0.15cm]corr.north) -- (corr.north);
+\draw[arrow] (net.south) -- (corr.north);
+\draw[arrow] (mem.south) -- (corr.north);
+\draw[arrow] (eml.south) |- ([yshift=0.15cm]corr.north) -- (corr.north);
+
+\draw[arrow] (corr) -- (rep);
+\draw[arrow] (rep.south) -- ++(0,-0.25) -| ([xshift=0.9cm]soar.north) -- (soar.north);
+\draw[arrow] (soar) -- (hunt);
+\draw[arrow] (hunt) -- (ticket);
+\draw[arrow] (ticket) -- (db);
+\draw[arrow] (db) -- (ui);
+
+\end{tikzpicture}
+\caption{SENTINEL multi-agent LangGraph architecture: heterogeneous ingestion, deterministic Sigma/YARA guardrails, local ChromaDB ATT\&CK RAG, fan-out domain specialists with bound tools, fan-in causal correlation, and closed-loop SOAR/SIEM/STIX response.}
+\label{fig:arch}
+\end{figure*}
+
+\subsection{Canonical Data Plane and UTC Normalization}
+Every ingested log entry, packet observation, memory finding, or email indicator is normalized into a validated Pydantic schema (\texttt{ForensicArtifact}) comprising \texttt{timestamp}, \texttt{source\_type}, \texttt{host}, \texttt{user}, \texttt{details}, and optional \texttt{ioc\_detected}. Shared helpers enforce canonical ISO-8601 UTC timestamps (\texttt{YYYY-MM-DDTHH:MM:SSZ}) across all parsers, preventing timezone skew during chronological sorting.
+
+\subsection{Streaming Network and Multi-Domain Parsers}
+SENTINEL implements dedicated parsers across six evidence classes:
+\begin{itemize}
+    \item \textbf{Streaming Network Captures (\texttt{.pcap}, \texttt{.pcapng}, \texttt{.cap}):} Instead of buffering full packet captures into memory via \texttt{rdpcap}, SENTINEL streams frames in $O(1)$ memory via Scapy \texttt{PcapReader} and \texttt{PcapNgReader}. DNS query names are evaluated using Shannon entropy~\cite{b9}:
+    \begin{equation}
+        H(X) = -\sum_{i=1}^{n} p(x_i)\log_2 p(x_i)
+    \end{equation}
+    Queries satisfying $H(X) > 4.5$ bits/symbol or domain length $> 60$ characters are flagged as \texttt{PCAP\_DNS\_TUNNEL}. HTTP payloads are extracted alongside flow-frequency C2 beacon detection ($\ge 5$ connections to identical \texttt{(src, dst, port)} tuples).
+    \item \textbf{Windows EVTX (\texttt{.evtx}):} Parses binary Event Log XML for high-signal security events: process creation (4688), successful/failed logons (4624, 4625), service installations (7045), and PowerShell ScriptBlock logs (4104).
+    \item \textbf{Linux Auditd and Syslog (\texttt{.log}, \texttt{.audit}):} Decodes hex-encoded \texttt{auditd} \texttt{PROCTITLE}/\texttt{EXECVE} strings, flags suspicious \texttt{sudo} command escalations, and aggregates $\ge 5$ SSH authentication failures per source IP into brute-force alerts.
+    \item \textbf{Cloud Audit Trails (\texttt{.json}, \texttt{.jsonl}):} Parses AWS CloudTrail (\texttt{CreateAccessKey}, \texttt{StopLogging}, \texttt{AssumeRole}, \texttt{AuthorizeSecurityGroupIngress}) and Azure Activity Logs (\texttt{roleAssignments/write}, \texttt{storageAccounts/listKeys}).
+    \item \textbf{Memory (\texttt{.raw}, \texttt{.mem}, \texttt{.vmem}) and Email (\texttt{.eml}):} Wraps Volatility~3 (\texttt{pslist}, \texttt{netscan}, \texttt{malfind}) with automatic module fallback, and audits RFC~5322 email authentication results (SPF/DKIM), embedded URLs, and MD5 attachment hashes.
+\end{itemize}
+
+\subsection{Automated Live Telemetry Collectors}
+To eliminate manual log export bottlenecks, SENTINEL incorporates three live acquisition subsystems:
+\begin{enumerate}
+    \item \textbf{Cross-Platform Live Host Scraper:} Inspects running process command lines (\texttt{ps}/PowerShell) for encoded cradles or reverse-shell patterns, enumerates active network sockets (\texttt{lsof}/\texttt{netstat}) to flag external or high-risk ports, and collects recent OS authentication logs (macOS Unified Log, Linux \texttt{auth.log}/\texttt{journald}, Windows Security channel).
+    \item \textbf{Watch-Folder Poller:} Computes SHA-256 fingerprints over configured drop directories to trigger automatic single-pass ingestion without duplicate processing.
+    \item \textbf{Webhook and Syslog UDP Ingestion:} Exposes \texttt{POST /api/v1/ingest/webhook} and an RFC~3164/5424 UDP listener feeding real-time events into Sigma evaluation and an in-memory telemetry ring buffer.
+\end{enumerate}
+
+\subsection{Hybrid Guardrails, Deobfuscation, and Local RAG}
+Before LLM invocation, \texttt{parser\_node} deterministically applies:
+\begin{itemize}
+    \item \textbf{Pre-LLM Payload Deobfuscation:} Detects PowerShell \texttt{-enc} / \texttt{-EncodedCommand} arguments and recursively decodes multi-layer Base64, UTF-16LE, Gzip, Hex, and URL encodings so sub-agents inspect cleartext intent directly.
+    \item \textbf{Sigma and YARA Engines:} Evaluates compiled \texttt{.yar} signatures and YAML Sigma rules supporting field modifiers (\texttt{|contains}, \texttt{|startswith}, \texttt{|endswith}, \texttt{|re}), list disjunctions, and boolean selection conditions across Windows, Linux, Cloud, and live host telemetry.
+    \item \textbf{Cached Vector RAG:} Queries a local ChromaDB HNSW index of MITRE ATT\&CK Enterprise~\cite{b2} patterns embedded via \texttt{all-MiniLM-L6-v2}~\cite{b7}, cached with \texttt{@lru\_cache} to avoid repeated model initialization latency.
+\end{itemize}
+
+\subsection{LangGraph Orchestration, Tool Calling, and MCP}
+A compiled 10-node LangGraph DAG routes normalized artifacts to four parallel specialists. To respect local model context limits without dropping critical evidence, \texttt{\_prioritize\_artifacts} ranks Sigma/YARA matches, DNS tunnels, C2 beacons, brute-force alerts, and IOC-carrying records ahead of routine events. Endpoint/Cloud and Network agents bind LangChain tools (\texttt{lookup\_mitre}, \texttt{decode\_base64\_payload}, \texttt{calculate\_entropy}, \texttt{whois\_dns\_lookup}) via an iterative execution loop (\texttt{invoke\_with\_tools}), strictly enforcing air-gapped IP classification when \texttt{SENTINEL\_AIRGAPPED=1}.
+
+Downstream, the Lead SOC Correlation Agent fuses domain summaries into an incident narrative; the Reporter outputs Markdown and deduplicated OASIS STIX~2.1 bundles \cite{b3} with valid \texttt{ipv4-addr}, \texttt{ipv6-addr}, \texttt{url}, \texttt{file:hashes}, and \texttt{domain-name} patterns; the SOAR Agent generates host containment rules; the Threat Hunter outputs SPL, KQL, and EQL queries; and the Ticketing Engine enforces valid JSON output via regex extraction and structural fallback repair. All parsers, MITRE lookups, decoders, live host scraping, and SQLite cases are additionally exposed via a zero-dependency JSON-RPC~2.0 Model Context Protocol (MCP) stdio server \cite{b10}.
+
+\section{Implementation and Deployment}
+
+SENTINEL targets Python 3.9+ with local inference served by Ollama (\texttt{llama3.1}, \texttt{mistral})~\cite{b11}. Case state is persisted in SQLite (\texttt{sentinel.db}) with automatic \texttt{PRAGMA table\_info} schema migration, while raw uploaded staging files are deleted post-analysis to prevent storage bloat. The platform deploys either natively on Apple Silicon/GPU hosts or as a containerized two-service stack (\texttt{Dockerfile}, \texttt{docker-compose.yml}) pairing the FastAPI backend (\texttt{:8000}) and Streamlit 9-tab console (\texttt{:8501}) over an internal bridge network connected to host Ollama via \texttt{host.docker.internal:11434}.
+
+\section{Evaluation}
+
+\subsection{Experimental Scope}
+All benchmarks were executed locally under Python~3.9 without external cloud API calls using SENTINEL's reproducible evaluation modules (\texttt{src/eval/benchmark.py} and \texttt{src/eval/adversary\_emulation.py}). The quantitative benchmark measures deterministic extraction, payload decoding, Sigma evaluation, causality stage coverage, and ChromaDB ATT\&CK retrieval across four multi-domain scenarios modeled after public cyber-range exercises (BOTS-style phishing/C2/PowerShell, Linux brute-force/escalation, AWS CloudTrail abuse, and DARPA-style WMI/shadow-copy deletion). End-to-end generative LLM synthesis was separately verified across 18 multi-source artifacts (\texttt{run\_demo.py}) against local quantized \texttt{llama3.1:latest}.
+
+\subsection{Multi-Domain Detection and Latency Results}
+Let $P$ denote predicted items and $G$ denote ground-truth sets. Precision is $|P \cap G| / |P|$, Recall is $|P \cap G| / |G|$, and F1 is their harmonic mean. Chronological causality fidelity measures the fraction of expected ordered attack stages observed in monotonically sorted timestamps. Table~\ref{tab:benchmark} summarizes observed results.
+
+\begin{table*}[t]
+\centering
+\caption{Quantitative Multi-Domain Detection, TTP Recall, Causality, and Latency Benchmark}
+\label{tab:benchmark}
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+\textbf{Scenario} & \textbf{Artifacts} & \textbf{IOC Prec.} & \textbf{IOC Rec.} & \textbf{IOC F1} & \textbf{Sigma TTP Rec.} & \textbf{Hybrid RAG TTP Rec.} & \textbf{Causality} & \textbf{Latency (s)} \\
+\midrule
+BOTS Phish + DNS Tunnel + PS & 12 & 1.00 & 1.00 & 1.00 & 0.50 & \textbf{1.00} & 1.00 & 6.3432$^\ast$ \\
+Linux SSH Brute-Force + Sudo & 11 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 0.0646 \\
+AWS CloudTrail IAM + Evasion & 4  & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 0.0282 \\
+WMI Lateral Mov. + VSS Impact & 4 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 1.00 & 0.0263 \\
+\midrule
+\textbf{Aggregate Mean} & \textbf{7.75} & \textbf{1.00} & \textbf{1.00} & \textbf{1.00} & \textbf{0.88} & \textbf{1.00} & \textbf{1.00} & \textbf{1.6156} \\
+\bottomrule
+\end{tabular}
+\\[4pt]
+{\footnotesize $^\ast$Scenario~1 latency includes one-time cold-start loading of \texttt{all-MiniLM-L6-v2} and the ChromaDB index; cached follow-up scenarios execute in 26--65\,ms.}
+\end{table*}
+
+Two findings stand out:
+\begin{enumerate}
+    \item \textbf{Hybrid Sigma + RAG Synergy:} In Scenario~1, deterministic Sigma rules covered Windows encoded PowerShell (\texttt{T1059.001}) but lacked an explicit DNS tunneling rule (\texttt{T1071.004}), yielding 0.50 TTP recall. Augmenting deterministic matches with semantic ChromaDB retrieval increased ATT\&CK recall to \textbf{1.00}.
+    \item \textbf{Triage Speedup:} Automated multi-source parsing, rule evaluation, and vector enrichment execute in 1.62\,s on average (and 26--65\,ms warm), substantially accelerating initial triage relative to a typical 45-minute (2700\,s) manual Tier-2 log-stitching workflow.
+\end{enumerate}
+
+\subsection{Closed-Loop Adversary Emulation}
+To verify that synthesized rules detect recurring attacks, \texttt{adversary\_emulation.py} generates safe synthetic telemetry across five MITRE ATT\&CK techniques (\texttt{T1059.001}, \texttt{T1047}, \texttt{T1490}, \texttt{T1071.004}, and \texttt{T1548.003}), synthesizes containment Sigma YAML rules and IOC blocklists, and replays simulated telemetry against the generated rules. All \textbf{5/5 (100.0\%)} emulated techniques achieved verified containment hits upon replay. Additionally, SENTINEL's full 29-test automated suite passes cleanly (\texttt{pytest}), and live macOS host scraping collected 180 process and socket artifacts in 0.5--2.0\,s.
+
+\section{Limitations and Future Work}
+
+Three engineering constraints define future development priorities:
+\begin{itemize}
+    \item \textbf{Local Inference Hardware Dependency:} While deterministic and RAG layers execute in sub-second time after warm-up, end-to-end multi-agent LLM generation scales with host memory bandwidth and GPU availability. Adding speculative decoding or task-distilled 3B--8B LoRA adapters can further reduce narrative latency.
+    \item \textbf{Static Telemetry Scope:} SENTINEL analyzes logs, network streams, emails, and memory dumps rather than detonating live executables inside a dynamic sandbox hypervisor. Integrating CAPE/Cuckoo sandbox telemetry is targeted for future releases.
+    \item \textbf{Horizontal Queue Scaling:} Moving from single-node FastAPI background tasks to distributed Celery/Redis worker queues and Kubernetes Helm charts will allow parallel processing of multi-gigabyte enterprise PCAP archives.
+\end{itemize}
+
+\section{Conclusion}
+
+SENTINEL demonstrates that privacy-preserving, air-gapped digital forensics does not require sacrificing autonomous correlation or response speed. By unifying constant-memory streaming parsers, live OS and webhook collectors, deterministic Sigma/YARA guardrails, local ChromaDB ATT\&CK retrieval, and a tool-augmented 10-node LangGraph workflow, SENTINEL delivers accurate multi-domain IOC extraction (1.00 F1), full causal stage reconstruction (1.00), and 100\% closed-loop Sigma rule verification strictly on self-hosted hardware.
+
+\begin{thebibliography}{00}
+\bibitem{b1} LangChain AI, ``LangGraph: Stateful, multi-actor LLM applications,'' 2024. [Online]. Available: \url{https://langchain-ai.github.io/langgraph/}
+\bibitem{b2} MITRE Corporation, ``MITRE ATT\&CK Enterprise Framework,'' 2024. [Online]. Available: \url{https://attack.mitre.org/}
+\bibitem{b3} OASIS Open, ``STIX Version 2.1 Cyber Threat Intelligence Specification,'' 2021. [Online]. Available: \url{https://docs.oasis-open.org/cti/stix/v2.1/stix-v2.1.html}
+\bibitem{b4} F. Roth and T. Patzke, ``Sigma: Generic Signature Format for SIEM Systems,'' SigmaHQ, 2024. [Online]. Available: \url{https://sigmahq.io/}
+\bibitem{b5} V. M. Alvarez, ``YARA: The pattern matching swiss knife for malware researchers,'' VirusTotal, 2024. [Online]. Available: \url{https://virustotal.github.io/yara/}
+\bibitem{b6} Volatility Foundation, ``Volatility 3: Volatile memory extraction framework,'' 2024. [Online]. Available: \url{https://www.volatilityfoundation.org/}
+\bibitem{b7} N. Reimers and I. Gurevych, ``Sentence-BERT: Sentence Embeddings using Siamese BERT-Networks,'' in \textit{Proc. EMNLP-IJCNLP}, 2019, pp. 3982--3992.
+\bibitem{b8} P. Lewis et al., ``Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks,'' in \textit{Advances in Neural Information Processing Systems (NeurIPS)}, vol. 33, 2020, pp. 9459--9474.
+\bibitem{b9} C. E. Shannon, ``A Mathematical Theory of Communication,'' \textit{Bell System Technical Journal}, vol. 27, no. 3, pp. 379--423, 1948.
+\bibitem{b10} Anthropic, ``Model Context Protocol (MCP) Specification,'' 2024. [Online]. Available: \url{https://modelcontextprotocol.io/}
+\bibitem{b11} Ollama, ``Local Large Language Model Runner,'' 2024. [Online]. Available: \url{https://ollama.com/}
+\end{thebibliography}
+
+\end{document}
