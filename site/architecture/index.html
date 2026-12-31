@@ -596,10 +596,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#5-ephemeral-credential-hygiene-persistence-case_managerpy" class="md-nav__link">
+  <a href="#5-ephemeral-credential-hygiene-persistence-case_managerpy-audit_authpy" class="md-nav__link">
     <span class="md-ellipsis">
       
-        5. Ephemeral Credential Hygiene &amp; Persistence (case_manager.py)
+        5. Ephemeral Credential Hygiene &amp; Persistence (case_manager.py, audit_auth.py)
       
     </span>
   </a>
@@ -794,10 +794,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#5-ephemeral-credential-hygiene-persistence-case_managerpy" class="md-nav__link">
+  <a href="#5-ephemeral-credential-hygiene-persistence-case_managerpy-audit_authpy" class="md-nav__link">
     <span class="md-ellipsis">
       
-        5. Ephemeral Credential Hygiene &amp; Persistence (case_manager.py)
+        5. Ephemeral Credential Hygiene &amp; Persistence (case_manager.py, audit_auth.py)
       
     </span>
   </a>
@@ -885,7 +885,9 @@
 </code></pre></div>
 <h3 id="2-acquisition-collectors-srccollectors">2. Acquisition Collectors (<code>src/collectors/</code>)</h3>
 <ul>
-<li><strong>Remote SSH Collector (<code>ssh_collector.py</code>):</strong> Uses Paramiko read-only SSH sessions (<code>ps</code>, <code>lsof</code>/<code>ss</code>/<code>netstat</code>, Linux auth/<code>journald</code> logs, or macOS Unified Logs) accepting uploaded <code>0600</code> temp keys (scrubbed with null bytes and unlinked in <code>finally</code>), passwords, PEMs, or <code>ssh-agent</code>. Shares POSIX normalizers (<code>parse_posix_ps_output</code>, <code>parse_posix_lsof_output</code>, <code>parse_linux_log_text</code>) with the local scraper.</li>
+<li><strong>Remote Acquisition (<code>ssh_collector.py</code>, <code>winrm_collector.py</code>):</strong> Paramiko SSH acquisition with optional host-key fingerprint pinning/<code>RejectPolicy</code> and temporary <code>0600</code> key auto-purging, plus WinRM WS-Management SOAP collection for Windows targets reusing shared <code>parse_windows_*</code> extractors.</li>
+<li><strong>Enterprise Parsers (<code>enterprise_parser.py</code>):</strong> Normalizes Kubernetes Audit (<code>K8S_AUDIT</code>), Zeek JSON (<code>ZEEK_CONN</code>, <code>ZEEK_DNS</code>, <code>ZEEK_HTTP</code>), and Okta / Microsoft 365 / GitHub IdP audit logs (<code>IDP_OKTA</code>, <code>IDP_M365</code>, <code>IDP_GITHUB</code>).</li>
+<li><strong>Scheduler, Auth, Audit &amp; Worker Queue (<code>scheduler.py</code>, <code>audit_auth.py</code>, <code>worker.py</code>, <code>soar_dispatcher.py</code>, <code>copilot.py</code>):</strong> Recurring scheduled polls, optional RBAC token authentication, immutable SQLite <code>audit_logs</code>, SSRF-safe HitL SOAR dispatch, per-case interactive RAG/artifact Copilot Q&amp;A, and SQLite-backed distributed job queue (<code>--profile worker</code>).</li>
 <li><strong>Multi-Cloud Collector &amp; SSO Engine (<code>cloud_collector.py</code>, <code>cloud_sso.py</code>):</strong> Connects to AWS CloudTrail (<code>SigV4</code>), Azure Activity Logs (Entra OAuth2 / Bearer), GCP Cloud Logging v2 (<code>RS256</code> Service Account JWT or Bearer/ADC), and Oracle Cloud Audit (<code>OCI Signature v1</code> via API key or <code>ST$</code> session token), paired with OAuth2/OIDC Device-Code SSO flows and local CLI session auto-discovery.</li>
 <li><strong>Live Host Scraper (<code>host_scraper.py</code>), Watch-Folder Poller (<code>watch_folder.py</code>), &amp; Live Ingest (<code>live_ingest.py</code>):</strong> Captures local host process/socket/auth state, SHA-256 deduplicates dropped artifacts in <code>watch_drop/</code>, and buffers incoming SIEM webhooks and UDP Syslog packets (<code>5140</code>).</li>
 </ul>
@@ -895,12 +897,13 @@
 <li><strong>Streaming Network PCAP (<code>pcap_parser.py</code>):</strong> Constant-memory <code>PcapReader</code> / <code>PcapNgReader</code> disassembly, Shannon entropy DNS tunneling ($H &gt; 4.5$ or length $&gt; 60$), HTTP payloads, and C2 beacon detection.</li>
 <li><strong>Linux Auditd &amp; Syslog (<code>linux_parser.py</code>):</strong> Decodes hex-encoded <code>PROCTITLE</code>/<code>EXECVE</code> records, tracks <code>sudo</code> escalations, and detects SSH brute-force bursts ($\ge 5$ failures).</li>
 <li><strong>Multi-Cloud Audit Logs (<code>cloud_parser.py</code>):</strong> Normalizes AWS CloudTrail (<code>CLOUD_AWS_CLOUDTRAIL</code>), Azure Activity Logs (<code>CLOUD_AZURE_ACTIVITY</code>), GCP Cloud Audit Logs (<code>CLOUD_GCP_AUDIT</code>), and OCI Audit Events (<code>CLOUD_OCI_AUDIT</code>) across JSON arrays, wrapped envelopes (<code>Records</code>, <code>value</code>, <code>entries</code>, <code>data</code>), and JSONL.</li>
+<li><strong>Kubernetes, Zeek &amp; IdP Logs (<code>enterprise_parser.py</code>):</strong> Parses Kubernetes API Audit (<code>K8S_AUDIT</code>), Zeek JSON logs (<code>ZEEK_DNS</code>, <code>ZEEK_HTTP</code>, <code>ZEEK_CONN</code>), and Identity Provider audit streams (<code>IDP_OKTA</code>, <code>IDP_M365</code>, <code>IDP_GITHUB</code>).</li>
 <li><strong>Email (<code>eml_parser.py</code>) &amp; Memory (<code>mem_parser.py</code>):</strong> RFC 5322 headers (<code>Authentication-Results</code>), lure URLs, attachment MD5s, and Volatility 3 plugins (<code>pslist</code>, <code>netscan</code>, <code>malfind</code>).</li>
 </ul>
 <h3 id="4-deterministic-guardrails-local-rag-sigma_scannerpy-yara_scannerpy-retrieverpy">4. Deterministic Guardrails &amp; Local RAG (<code>sigma_scanner.py</code>, <code>yara_scanner.py</code>, <code>retriever.py</code>)</h3>
-<p>Pre-LLM deterministic command decoding (<code>-enc</code> Base64/UTF-16LE), 6 Sigma YAML rules, 3 YARA rule files, and <code>_prioritize_artifacts</code> run before sub-agent analysis, backed by <code>@lru_cache</code>-cached ChromaDB HNSW search over Enterprise MITRE ATT&amp;CK STIX 2.1 embeddings (<code>all-MiniLM-L6-v2</code>).</p>
-<h3 id="5-ephemeral-credential-hygiene-persistence-case_managerpy">5. Ephemeral Credential Hygiene &amp; Persistence (<code>case_manager.py</code>)</h3>
-<p>Uploaded forensic captures (<code>temp_uploads/</code>, <code>temp_api_uploads/</code>) and uploaded SSH keys (<code>temp_ssh_keys/</code>) are purged immediately after ingestion. Cloud SSO sessions remain strictly in server RAM with 30-minute TTL eviction. SQLite (<code>data/sentinel.db</code>) stores compact normalized artifacts, summaries, timelines, playbooks, hunting queries, and STIX inputs.</p>
+<p>Pre-LLM deterministic command decoding (<code>-enc</code> Base64/UTF-16LE), 8 Sigma YAML rules, 3 YARA rule files, and <code>_prioritize_artifacts</code> run before sub-agent analysis, backed by <code>@lru_cache</code>-cached ChromaDB HNSW search over Enterprise MITRE ATT&amp;CK STIX 2.1 embeddings (<code>all-MiniLM-L6-v2</code>).</p>
+<h3 id="5-ephemeral-credential-hygiene-persistence-case_managerpy-audit_authpy">5. Ephemeral Credential Hygiene &amp; Persistence (<code>case_manager.py</code>, <code>audit_auth.py</code>)</h3>
+<p>Uploaded forensic captures (<code>temp_uploads/</code>, <code>temp_api_uploads/</code>) and uploaded SSH keys (<code>temp_ssh_keys/</code>) are purged immediately after ingestion. Cloud SSO sessions remain strictly in server RAM with 30-minute TTL eviction. SQLite (<code>data/sentinel.db</code>) persists cases, artifacts, recurring schedules (<code>schedules</code>), worker queue jobs (<code>jobs</code>), and immutable SOAR/RBAC audit logs (<code>audit_logs</code>).</p>
 
 
 

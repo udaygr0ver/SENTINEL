@@ -19,6 +19,7 @@ from src.collectors.host_scraper import collect_live_host_telemetry
 from src.db.case_manager import get_all_cases, get_case
 from src.parsers.cloud_parser import parse_cloud_logs
 from src.parsers.eml_parser import parse_eml
+from src.parsers.enterprise_parser import parse_enterprise_logs
 from src.parsers.evtx_parser import parse_evtx
 from src.parsers.linux_parser import parse_linux_logs
 from src.parsers.mem_parser import parse_memory
@@ -50,8 +51,10 @@ def _parse_any_file(file_path: str) -> list[dict[str, Any]]:
         artifacts.extend(parse_eml(file_path))
     elif lower.endswith((".log", ".audit")):
         artifacts.extend(parse_linux_logs(file_path))
+        artifacts.extend(parse_enterprise_logs(file_path))
     elif lower.endswith((".json", ".jsonl")):
         artifacts.extend(parse_cloud_logs(file_path))
+        artifacts.extend(parse_enterprise_logs(file_path))
     else:
         raise ValueError(f"Unsupported artifact extension: {file_path}")
 

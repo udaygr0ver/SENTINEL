@@ -1,0 +1,23 @@
+title: Live or Remote Host Encoded PowerShell & Ransomware Activity
+id: 4a7c9e21-8d3b-4c6f-a1b2-5e9f0c3d8a7e
+status: experimental
+author: SENTINEL Threat Intel
+description: Detects encoded PowerShell, shadow copy deletion, WMI lateral movement, or Mimikatz on live/remote HOST_PROCESS telemetry.
+logsource:
+    product: windows
+    service: host
+detection:
+    selection_host:
+        Details|startswith: 'HOST_PROCESS'
+    selection_pattern:
+        Details|contains:
+            - 'powershell -enc'
+            - 'powershell -encodedcommand'
+            - 'vssadmin delete shadows'
+            - 'wmic /node:'
+            - 'mimikatz'
+    condition: all of selection*
+level: critical
+tags:
+    - attack.t1059.001
+    - attack.t1490

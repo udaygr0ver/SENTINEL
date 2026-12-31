@@ -42,6 +42,8 @@ export const RemoteAcquisitionPanel: React.FC<RemoteAcquisitionPanelProps> = ({
   onCaseStarted,
   onInstantSnapshot,
 }) => {
+  // Remote OS transport mode (SSH vs WinRM)
+  const [remoteTransport, setRemoteTransport] = useState<'ssh' | 'winrm'>('ssh');
   // SSH form state
   const [sshHost, setSshHost] = useState('');
   const [sshPort, setSshPort] = useState(22);
@@ -52,7 +54,15 @@ export const RemoteAcquisitionPanel: React.FC<RemoteAcquisitionPanelProps> = ({
   const [sshKeyPassphrase, setSshKeyPassphrase] = useState('');
   const [sshPassword, setSshPassword] = useState('');
   const [sshPrivateKey, setSshPrivateKey] = useState('');
+  const [sshFingerprint, setSshFingerprint] = useState('');
+  const [sshStrictHostKey, setSshStrictHostKey] = useState(false);
   const keyFileInputRef = useRef<HTMLInputElement | null>(null);
+  // WinRM state
+  const [winrmHost, setWinrmHost] = useState('');
+  const [winrmPort, setWinrmPort] = useState(5986);
+  const [winrmSsl, setWinrmSsl] = useState(true);
+  const [winrmUser, setWinrmUser] = useState('Administrator');
+  const [winrmPass, setWinrmPass] = useState('');
   const [sshProcs, setSshProcs] = useState(true);
   const [sshSockets, setSshSockets] = useState(true);
   const [sshLogs, setSshLogs] = useState(true);
@@ -230,6 +240,52 @@ export const RemoteAcquisitionPanel: React.FC<RemoteAcquisitionPanelProps> = ({
     e.preventDefault();
     setErrMsg('');
     setStatusMsg('');
+    if (remoteTransport === 'winrm') {
+      setBusy(true);
+      try {
+        const res = await api.collectRemoteWinrm({
+          host: winrmHost,
+          username: winrmUser,
+          password: winrmPass,
+          port: winrmPort,
+          use_ssl: winrmSsl,
+          verify_ssl: false,
+          include_processes: sshProcs,
+          include_sockets: sshSockets,
+          include_logs: sshLogs,
+          auto_investigate: sshAi,
+          llm_model: llmModel,
+        });
+        setStatusMsg(
+          `Collected ${res.artifacts_count} artifacts from ${res.hostname} (${res.remote_os}) — Processes: ${res.sources.processes}, Sockets: ${res.sources.network_sockets}, Security Events: ${res.sources.auth_security_logs}, Sigma Hits: ${res.sources.sigma_matches}`,
+        );
+        if (res.case_id) {
+          onCaseStarted(res.case_id);
+        } else {
+          onInstantSnapshot({
+            id: `live-winrm-${Date.now()}`,
+            timestamp: res.collected_at,
+            llm_model: llmModel,
+            status: 'SNAPSHOT',
+            artifacts: res.artifacts,
+            threat_intel: {},
+            endpoint_summary: `Remote WinRM scrape on ${res.hostname}.`,
+            network_summary: `Enumerated ${res.sources.network_sockets} Windows sockets over WinRM.`,
+            memory_summary: 'N/A',
+            email_summary: 'N/A',
+            timeline: `Remote Windows WinRM acquisition from \`${res.hostname}\` (${res.target_host}) at \`${res.collected_at}\`.`,
+            report: `# Remote WinRM Snapshot (${res.hostname})\n\nCollected **${res.artifacts_count}** normalized Windows artifacts.`,
+            elapsed_label: 'Remote WinRM',
+          });
+        }
+      } catch (err) {
+        setErrMsg(err instanceof Error ? err.message : String(err));
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
     if (sshAuthType === 'upload_key' && !sshKeyFile) {
       setErrMsg('Please upload an SSH private key file (or switch Auth Method).');
       return;
@@ -249,6 +305,8 @@ export const RemoteAcquisitionPanel: React.FC<RemoteAcquisitionPanelProps> = ({
               includeLogs: sshLogs,
               logMinutes: sshLogMinutes,
               customLogPath: sshCustomLog.trim() || undefined,
+              expectedHostFingerprint: sshFingerprint.trim() || undefined,
+              strictHostKey: sshStrictHostKey,
               autoInvestigate: sshAi,
               llmModel,
             })
@@ -264,6 +322,8 @@ export const RemoteAcquisitionPanel: React.FC<RemoteAcquisitionPanelProps> = ({
               include_logs: sshLogs,
               log_minutes: sshLogMinutes,
               custom_log_path: sshCustomLog.trim() || undefined,
+              expected_host_fingerprint: sshFingerprint.trim() || undefined,
+              strict_host_key: sshStrictHostKey,
               auto_investigate: sshAi,
               llm_model: llmModel,
             });
@@ -402,14 +462,66 @@ export const RemoteAcquisitionPanel: React.FC<RemoteAcquisitionPanelProps> = ({
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, fontSize: '0.94rem' }}>
             <Terminal size={16} color="#38bdf8" />
-            Remote Host SSH Acquisition (Read-Only)
+            Remote Host Acquisition (Read-Only SSH / Windows WinRM)
           </div>
           <span className="status-pill online">
             <Lock size={11} /> Temporary Keys Scrubbed &amp; Deleted Immediately After Collection
           </span>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '2fr 90px 1.2fr 1.2fr', gap: '10px' }}>
+        <div style={{ display: 'flex', gap: '8px' }}>
+          <button
+            type="button"
+            className={`btn btn-sm ${remoteTransport === 'ssh' ? 'btn-primary' : ''}`}
+            onClick={() => setRemoteTransport('ssh')}
+          >
+            SSH (Linux / macOS)
+          </button>
+          <button
+            type="button"
+            className={`btn btn-sm ${remoteTransport === 'winrm' ? 'btn-primary' : ''}`}
+            onClick={() => setRemoteTransport('winrm')}
+          >
+            WinRM (Remote Windows)
+          </button>
+        </div>
+
+        {remoteTransport === 'winrm' ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '2fr 90px 1.2fr 1.2fr', gap: '10px' }}>
+              <div>
+                <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Windows Host / IP</label>
+                <input className="input mono" required placeholder="e.g. 192.168.1.80 or win-dc01.corp" value={winrmHost} onChange={(e) => setWinrmHost(e.target.value)} />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Port</label>
+                <input className="input mono" type="number" min={1} max={65535} value={winrmPort} onChange={(e) => setWinrmPort(Number(e.target.value))} />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Username</label>
+                <input className="input mono" required placeholder="Administrator" value={winrmUser} onChange={(e) => setWinrmUser(e.target.value)} />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Password</label>
+                <input className="input" type="password" required placeholder="Windows password" value={winrmPass} onChange={(e) => setWinrmPass(e.target.value)} />
+              </div>
+            </div>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '7px', fontSize: '0.82rem', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={winrmSsl}
+                onChange={(e) => {
+                  const next = e.target.checked;
+                  setWinrmSsl(next);
+                  setWinrmPort(next ? 5986 : 5985);
+                }}
+              />
+              Use HTTPS (WinRM over TLS :5986)
+            </label>
+          </div>
+        ) : (
+          <>
+            <div style={{ display: 'grid', gridTemplateColumns: '2fr 90px 1.2fr 1.2fr', gap: '10px' }}>
           <div>
             <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Target Host / IP</label>
             <input className="input mono" required placeholder="e.g. 192.168.1.45 or web-01.local" value={sshHost} onChange={(e) => setSshHost(e.target.value)} />
@@ -531,26 +643,36 @@ export const RemoteAcquisitionPanel: React.FC<RemoteAcquisitionPanelProps> = ({
           </div>
         )}
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 180px', gap: '10px', alignItems: 'end' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 180px', gap: '10px', alignItems: 'end' }}>
           <div>
             <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Optional Remote Log File Path</label>
             <input className="input mono" placeholder="Leave blank for /var/log/auth.log, secure, audit.log, journald, or macOS Unified Log" value={sshCustomLog} onChange={(e) => setSshCustomLog(e.target.value)} />
+          </div>
+          <div>
+            <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Expected Host Key Fingerprint (Optional Pinning)</label>
+            <input className="input mono" placeholder="SHA256:..." value={sshFingerprint} onChange={(e) => setSshFingerprint(e.target.value)} />
           </div>
           <div>
             <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>macOS Lookback (min)</label>
             <input className="input mono" type="number" min={5} max={180} value={sshLogMinutes} onChange={(e) => setSshLogMinutes(Number(e.target.value))} />
           </div>
         </div>
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: '7px', fontSize: '0.8rem', color: 'var(--text-secondary)', cursor: 'pointer' }}>
+          <input type="checkbox" checked={sshStrictHostKey} onChange={(e) => setSshStrictHostKey(e.target.checked)} />
+          Enforce strict <code>known_hosts</code> validation (<code>RejectPolicy</code> for untrusted hosts)
+        </label>
+          </>
+        )}
 
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', fontSize: '0.83rem' }}>
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
-            <input type="checkbox" checked={sshProcs} onChange={(e) => setSshProcs(e.target.checked)} /> Running Processes (<code>ps</code>)
+            <input type="checkbox" checked={sshProcs} onChange={(e) => setSshProcs(e.target.checked)} /> Running Processes
           </label>
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
-            <input type="checkbox" checked={sshSockets} onChange={(e) => setSshSockets(e.target.checked)} /> Open Sockets (<code>lsof / ss</code>)
+            <input type="checkbox" checked={sshSockets} onChange={(e) => setSshSockets(e.target.checked)} /> Open Sockets
           </label>
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
-            <input type="checkbox" checked={sshLogs} onChange={(e) => setSshLogs(e.target.checked)} /> OS Auth &amp; Audit Logs
+            <input type="checkbox" checked={sshLogs} onChange={(e) => setSshLogs(e.target.checked)} /> OS Auth &amp; Security Logs
           </label>
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
             <input type="checkbox" checked={sshAi} onChange={(e) => setSshAi(e.target.checked)} /> Run AI Correlation + SOAR
@@ -559,7 +681,7 @@ export const RemoteAcquisitionPanel: React.FC<RemoteAcquisitionPanelProps> = ({
 
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
           <button type="submit" className="btn btn-primary" disabled={busy}>
-            <Terminal size={14} /> {busy ? 'Connecting via SSH...' : 'Connect SSH & Collect Telemetry'}
+            <Terminal size={14} /> {busy ? 'Connecting...' : remoteTransport === 'winrm' ? 'Connect WinRM & Collect Windows Telemetry' : 'Connect SSH & Collect Telemetry'}
           </button>
         </div>
 

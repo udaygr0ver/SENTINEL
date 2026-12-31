@@ -19,12 +19,12 @@ import {
   Trash2,
   UploadCloud,
 } from 'lucide-react';
-import { api } from './api';
+import { api, getAuthToken, setAuthToken } from './api';
 import { BenchmarkEmulationView } from './components/BenchmarkEmulationView';
 import { InvestigationResults } from './components/InvestigationResults';
 import { LiveCollectorView } from './components/LiveCollectorView';
 import { RemoteAcquisitionPanel } from './components/RemoteAcquisitionPanel';
-import type { CaseDetail, CaseProgress, CaseSummary, SystemStatus } from './types';
+import type { AuditLogEntry, CaseDetail, CaseProgress, CaseSummary, SystemStatus, WorkerJobEntry } from './types';
 
 type NavMode = 'investigate' | 'collector' | 'cases' | 'benchmark' | 'rules';
 
@@ -48,6 +48,9 @@ export default function App() {
   const [showApiKeys, setShowApiKeys] = useState(false);
   const [vtKey, setVtKey] = useState('');
   const [abuseKey, setAbuseKey] = useState('');
+  const [apiAuthToken, setApiAuthToken] = useState(() => getAuthToken());
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
+  const [workerJobs, setWorkerJobs] = useState<WorkerJobEntry[]>([]);
 
   // Investigation upload & per-mode active results
   const [ingestSource, setIngestSource] = useState<'upload' | 'ssh' | 'cloud'>('upload');
@@ -68,8 +71,14 @@ export default function App() {
 
   const loadSystemStatus = async () => {
     try {
-      const st = await api.getSystemStatus();
+      const [st, auditRes, jobRes] = await Promise.all([
+        api.getSystemStatus(),
+        api.listAuditLogs(25).catch(() => ({ events: [] })),
+        api.listWorkerJobs(15).catch(() => ({ jobs: [], worker_mode: 'embedded' })),
+      ]);
       setSysStatus(st);
+      setAuditLogs(auditRes.events);
+      setWorkerJobs(jobRes.jobs);
       if (st.ollama_models.length > 0 && !st.ollama_models.some((m) => m.startsWith(llmModel))) {
         setLlmModel(st.ollama_models[0]);
       }
@@ -174,6 +183,13 @@ export default function App() {
     setArchivedCase({ ...detail, elapsed_label: 'Archived' });
   };
 
+  const handleDeleteCase = async (caseId: string) => {
+    await api.deleteCase(caseId);
+    if (archivedCase?.id === caseId) setArchivedCase(null);
+    if (activeCase?.id === caseId) setActiveCase(null);
+    await refreshCases();
+  };
+
   const modelChoices = Array.from(
     new Set([...(sysStatus?.ollama_models || []), 'llama3.1', 'mistral', 'llama3.1:70b']),
   );
@@ -248,12 +264,22 @@ export default function App() {
             onClick={() => setShowApiKeys((v) => !v)}
           >
             <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <KeyRound size={13} /> External Intel (Opt-In)
+              <KeyRound size={13} /> External Intel &amp; Auth
             </span>
             <span>{showApiKeys ? '−' : '+'}</span>
           </button>
           {showApiKeys && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '9px' }}>
+              <input
+                type="password"
+                className="input"
+                placeholder="SENTINEL API Token (if RBAC enabled)"
+                value={apiAuthToken}
+                onChange={(e) => {
+                  setApiAuthToken(e.target.value);
+                  setAuthToken(e.target.value);
+                }}
+              />
               <input
                 type="password"
                 className="input"
@@ -309,7 +335,7 @@ export default function App() {
                   className={`tab-btn ${ingestSource === 'ssh' ? 'active' : ''}`}
                   onClick={() => setIngestSource('ssh')}
                 >
-                  <Terminal size={14} /> Remote Device (SSH)
+                  <Terminal size={14} /> Remote Device (SSH / WinRM)
                 </button>
                 <button
                   type="button"
@@ -505,9 +531,19 @@ export default function App() {
                           </span>
                         </td>
                         <td style={{ textAlign: 'right' }}>
-                          <button type="button" className="btn btn-sm btn-primary" onClick={() => handleOpenCase(c.id)}>
-                            Open Case
-                          </button>
+                          <div style={{ display: 'inline-flex', gap: '6px' }}>
+                            <button type="button" className="btn btn-sm btn-primary" onClick={() => handleOpenCase(c.id)}>
+                              Open Case
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-danger"
+                              title="Delete Case"
+                              onClick={() => handleDeleteCase(c.id)}
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -618,6 +654,51 @@ export default function App() {
                   ))}
                 </tbody>
               </table>
+            </div>
+
+            <div className="panel-card">
+              <div className="panel-card-header" style={{ flexWrap: 'wrap' }}>
+                <h3 className="panel-title">Immutable Analyst Audit Trail &amp; Worker Queue</h3>
+                <div style={{ display: 'flex', gap: '6px' }}>
+                  <span className={`status-pill ${sysStatus?.auth_enabled ? 'online' : 'warn'}`}>
+                    RBAC Auth: {sysStatus?.auth_enabled ? 'ENFORCED' : 'LOCAL OPEN'}
+                  </span>
+                  <span className="status-pill online">
+                    Worker Mode: {sysStatus?.worker_mode || 'embedded'} ({workerJobs.length} jobs)
+                  </span>
+                </div>
+              </div>
+              <div style={{ overflowX: 'auto', maxHeight: '260px' }}>
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>UTC Timestamp</th>
+                      <th>Actor</th>
+                      <th>Action</th>
+                      <th>Target</th>
+                      <th>Status</th>
+                      <th>Details</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {auditLogs.map((ev) => (
+                      <tr key={ev.id}>
+                        <td className="mono">{ev.timestamp}</td>
+                        <td className="mono">{ev.actor}</td>
+                        <td><span className="chip">{ev.action}</span></td>
+                        <td className="mono">{ev.target}</td>
+                        <td>{ev.status}</td>
+                        <td>{ev.details || '—'}</td>
+                      </tr>
+                    ))}
+                    {auditLogs.length === 0 && (
+                      <tr>
+                        <td colSpan={6} style={{ color: 'var(--text-muted)' }}>No audit events recorded yet.</td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         )}

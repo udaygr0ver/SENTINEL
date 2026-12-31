@@ -480,10 +480,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#multi-agent-triage-closed-loop-response" class="md-nav__link">
+  <a href="#multi-agent-triage-interactive-copilot-closed-loop-response" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Multi-Agent Triage &amp; Closed-Loop Response
+        Multi-Agent Triage, Interactive Copilot &amp; Closed-Loop Response
       
     </span>
   </a>
@@ -737,10 +737,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#multi-agent-triage-closed-loop-response" class="md-nav__link">
+  <a href="#multi-agent-triage-interactive-copilot-closed-loop-response" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Multi-Agent Triage &amp; Closed-Loop Response
+        Multi-Agent Triage, Interactive Copilot &amp; Closed-Loop Response
       
     </span>
   </a>
@@ -818,12 +818,22 @@
 <tr>
 <td style="text-align: left;"><strong>Linux &amp; macOS Hosts</strong></td>
 <td style="text-align: left;"><code>.log</code>, <code>.audit</code> + <strong>Remote SSH Collector</strong></td>
-<td style="text-align: left;"><code>auditd</code> (<code>EXECVE</code>, <code>SYSLOG</code>, hex <code>PROCTITLE</code>), <code>sshd</code> brute-force burst detection, <code>sudo</code> privilege escalation, macOS Unified Log JSON parsing</td>
+<td style="text-align: left;"><code>auditd</code> (<code>EXECVE</code>, <code>SYSLOG</code>, hex <code>PROCTITLE</code>), <code>sshd</code> brute-force burst detection, <code>sudo</code> privilege escalation, macOS Unified Log JSON parsing; SHA-256 host-key pinning &amp; <code>RejectPolicy</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Remote Windows Hosts</strong></td>
+<td style="text-align: left;"><strong>Agentless WinRM Collector</strong> (<code>5985</code>/<code>5986</code>)</td>
+<td style="text-align: left;">WS-Management SOAP collection of processes, TCP sockets (<code>netstat</code>), and Security event logs sharing unified Windows JSON/text normalizers</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Multi-Cloud Audit &amp; SSO</strong></td>
 <td style="text-align: left;">AWS CloudTrail, Azure Activity, GCP Audit, OCI Audit (<code>.json</code>/<code>.jsonl</code> or <strong>Live SSO Pull</strong>)</td>
 <td style="text-align: left;">Cross-cloud IAM persistence (<code>CreateAccessKey</code>, <code>roleAssignments/write</code>, <code>SetIamPolicy</code>, <code>CreateServiceAccountKey</code>, <code>CreateApiKey</code>), audit tampering (<code>StopLogging</code>, <code>DeleteSink</code>, <code>DeleteAuditConfiguration</code>), via browser Device-Code SSO or local CLI sessions</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Kubernetes, Zeek &amp; IdP</strong></td>
+<td style="text-align: left;"><code>.json</code> / <code>.jsonl</code> (<code>K8S_AUDIT</code>, <code>ZEEK_*</code>, <code>IDP_*</code>)</td>
+<td style="text-align: left;">Kubernetes privileged pods/exec/RBAC audit logs, Zeek DNS/HTTP/Conn metadata, and Okta / Microsoft 365 / GitHub identity security events</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Volatility Memory</strong></td>
@@ -837,18 +847,18 @@
 </tr>
 </tbody>
 </table>
-<h3 id="multi-agent-triage-closed-loop-response">Multi-Agent Triage &amp; Closed-Loop Response</h3>
+<h3 id="multi-agent-triage-interactive-copilot-closed-loop-response">Multi-Agent Triage, Interactive Copilot &amp; Closed-Loop Response</h3>
 <ul>
-<li><strong>Deterministic Pre-Screening:</strong> Compiled YARA signatures (<code>rules/yara/</code>), 6 multi-domain Sigma YAML rules (<code>rules/sigma/</code>), and automatic Base64/UTF-16LE/Gzip/Hex command deobfuscation execute prior to LLM inference.</li>
-<li><strong>Local MITRE ATT&amp;CK Knowledge Base:</strong> Semantic vector retrieval against Enterprise ATT&amp;CK STIX 2.1 embeddings stored in local <strong>ChromaDB</strong> (<code>all-MiniLM-L6-v2</code>).</li>
-<li><strong>10-Node LangGraph Pipeline:</strong> Isolated specialists analyze Endpoint/Cloud, Network, Memory, and Email artifacts with live tool bindings before converging on a Lead Correlation Analyst to reconstruct chronological causality.</li>
-<li><strong>Actionable Outputs:</strong> Firewall blocking commands (<code>netsh</code>, <code>iptables</code>), EDR isolation payloads, custom Sigma/YARA signatures, Splunk SPL / Microsoft Sentinel KQL / Elastic EQL threat hunts, Jira JSON tickets, and OASIS STIX 2.1 bundles.</li>
+<li><strong>Deterministic Pre-Screening:</strong> Compiled YARA signatures (<code>rules/yara/</code>), 8 multi-domain Sigma YAML rules (<code>rules/sigma/</code>), and automatic Base64/UTF-16LE/Gzip/Hex command deobfuscation execute prior to LLM inference.</li>
+<li><strong>Local MITRE ATT&amp;CK Knowledge Base &amp; Matrix:</strong> Semantic vector retrieval against Enterprise ATT&amp;CK STIX 2.1 embeddings stored in local <strong>ChromaDB</strong> (<code>all-MiniLM-L6-v2</code>) plus an interactive <strong>ATT&amp;CK Matrix</strong> coverage heatmap in the UI.</li>
+<li><strong>10-Node LangGraph Pipeline &amp; Case Copilot:</strong> Isolated specialists analyze Endpoint/Cloud, Network, Memory, and Email artifacts with live tool bindings before converging on a Lead Correlation Analyst; <strong>Ask SENTINEL</strong> answers grounded follow-up questions per case.</li>
+<li><strong>Actionable Response &amp; RBAC Auditability:</strong> Firewall blocking commands (<code>netsh</code>, <code>iptables</code>), EDR isolation payloads, custom Sigma/YARA signatures, Splunk SPL / Microsoft Sentinel KQL / Elastic EQL threat hunts, Jira JSON tickets, OASIS STIX 2.1 bundles, printable HTML reports, and <strong>Human-in-the-Loop SOAR dispatch</strong> backed by optional token RBAC and immutable SQLite audit logs.</li>
 </ul>
 <hr />
 <h2 id="documentation-sections">Documentation Sections</h2>
 <ul>
-<li><strong><a href="deployment/">Installation &amp; Docker Deployment</a>:</strong> Cross-device installer (<code>install.sh</code> / <code>install.ps1</code>), Docker Compose shared image stack, Ollama bridge, custom <code>sentinel</code> / <code>sentinel.localhost</code> hostnames, and environment variables.</li>
-<li><strong><a href="usage/">User Guide, REST API &amp; MCP</a>:</strong> Using the React SOC Command Center (<code>Investigation Desk</code>, Remote SSH &amp; Cloud SSO connectors, Live Collector, 9-tab case analysis), REST API endpoints, and MCP JSON-RPC setup.</li>
+<li><strong><a href="deployment/">Installation &amp; Docker Deployment</a>:</strong> Cross-device installer (<code>install.sh</code> / <code>install.ps1</code>), Docker Compose shared image stack, Cloud SSO volume override (<code>docker-compose.cloud-sso.yml</code>), Ollama bridge, custom <code>sentinel</code> / <code>sentinel.localhost</code> hostnames, external worker profile, and environment variables.</li>
+<li><strong><a href="usage/">User Guide, REST API &amp; MCP</a>:</strong> Using the React SOC Command Center (<code>Investigation Desk</code>, Remote SSH &amp; WinRM, Cloud SSO connectors, Live Collector &amp; Scheduled Polls, 11-tab case analysis + Ask SENTINEL Copilot, RBAC/Audit), REST API endpoints, and MCP JSON-RPC setup.</li>
 <li><strong><a href="architecture/">System Architecture</a>:</strong> Deep dive into the 10-node LangGraph DAG, streaming parsers, SSH/Cloud SSO collectors, deterministic guardrails, and data security lifecycle.</li>
 <li><strong><a href="benchmarks/">Benchmarks &amp; Validation</a>:</strong> Multi-domain precision/recall/latency benchmarks and closed-loop containment verification.</li>
 <li><strong><a href="roadmap/">Platform Comparison &amp; Roadmap</a>:</strong> Architectural comparison against traditional SIEM/SOAR, Cloud AI Copilots, and standalone DFIR suites.</li>

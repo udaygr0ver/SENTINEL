@@ -537,10 +537,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#b-remote-device-ssh" class="md-nav__link">
+  <a href="#b-remote-device-ssh-winrm" class="md-nav__link">
     <span class="md-ellipsis">
       
-        B. Remote Device (SSH)
+        B. Remote Device (SSH / WinRM)
       
     </span>
   </a>
@@ -564,10 +564,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#2-inspecting-the-9-tab-investigation-dashboard" class="md-nav__link">
+  <a href="#2-inspecting-the-11-tab-investigation-dashboard" class="md-nav__link">
     <span class="md-ellipsis">
       
-        2. Inspecting the 9-Tab Investigation Dashboard
+        2. Inspecting the 11-Tab Investigation Dashboard
       
     </span>
   </a>
@@ -801,10 +801,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#b-remote-device-ssh" class="md-nav__link">
+  <a href="#b-remote-device-ssh-winrm" class="md-nav__link">
     <span class="md-ellipsis">
       
-        B. Remote Device (SSH)
+        B. Remote Device (SSH / WinRM)
       
     </span>
   </a>
@@ -828,10 +828,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#2-inspecting-the-9-tab-investigation-dashboard" class="md-nav__link">
+  <a href="#2-inspecting-the-11-tab-investigation-dashboard" class="md-nav__link">
     <span class="md-ellipsis">
       
-        2. Inspecting the 9-Tab Investigation Dashboard
+        2. Inspecting the 11-Tab Investigation Dashboard
       
     </span>
   </a>
@@ -910,18 +910,19 @@
 <h1 id="user-guide-rest-api-mcp-integration">User Guide, REST API &amp; MCP Integration</h1>
 <p>This guide covers SOC operations in the SENTINEL React Web Console, Remote SSH and Cloud SSO acquisition workflows, automated live telemetry collection, REST API usage, and Model Context Protocol (MCP) integration.</p>
 <hr />
-<h2 id="web-console-workflow-httpsentinellocalhost8501">Web Console Workflow (<code>http://sentinel.localhost:8501</code>)</h2>
+<h2 id="web-console-workflow-httpsentinellocalhost8501">Web Console Workflow (http://sentinel.localhost:8501)</h2>
 <h3 id="1-investigation-desk-three-acquisition-modes">1. Investigation Desk (Three Acquisition Modes)</h3>
-<p>Navigate to <strong>Investigation Desk</strong> in the left sidebar, pick your Ollama model (<code>llama3.1</code>, etc.), and choose one of three ingestion tabs (or click <strong>Run Bundled Demo Attack</strong> to replay the bundled intrusion suite):</p>
+<p>Navigate to <strong>Investigation Desk</strong> in the left sidebar, pick your Ollama model (<code>llama3.1</code>, etc.), optionally supply an API Auth Token if RBAC (<code>SENTINEL_API_KEY</code> / <code>SENTINEL_AUTH_TOKENS</code>) is enabled, and choose one of three ingestion tabs (or click <strong>Run Bundled Demo Attack</strong> to replay the bundled intrusion suite):</p>
 <h4 id="a-upload-artifacts">A. Upload Artifacts</h4>
-<p>Drag and drop <code>.evtx</code>, <code>.pcap</code>, <code>.pcapng</code>, <code>.cap</code>, <code>.raw</code>, <code>.mem</code>, <code>.vmem</code>, <code>.eml</code>, <code>.log</code>, <code>.audit</code>, <code>.json</code>, or <code>.jsonl</code> files, then click <strong>Run Investigation</strong> to watch real-time node progress across the 10-stage LangGraph pipeline.</p>
-<h4 id="b-remote-device-ssh">B. Remote Device (SSH)</h4>
-<p>Establish a read-only Paramiko SSH session to another Linux or macOS host directly from the UI:
-* <strong>Auth Methods:</strong>
-  * <strong>Upload SSH Key (Default):</strong> Drag-and-drop a private key file (<code>.pem</code>, <code>.key</code>, <code>id_ed25519</code>, <code>id_rsa</code>, <code>id_ecdsa</code>) with optional passphrase. Backend endpoint <code>POST /api/v1/collect/ssh/upload</code> writes the key strictly into a <code>0600</code> temp file for the SSH handshake, overwrites it with zero bytes, and deletes it immediately in <code>finally</code> on disconnect or failure.
-  * <strong>Password</strong> or <strong>Paste PEM Key</strong> (kept strictly in memory).
-  * <strong>Local SSH Agent:</strong> Authenticates via active <code>ssh-agent</code> (<code>SSH_AUTH_SOCK</code>) and discoverable user keys on the SENTINEL host.
-* <strong>Collected Telemetry:</strong> Running processes (<code>ps -eo pid,user,command</code>), network sockets (<code>lsof -i -n -P</code> with <code>ss -tupna</code> / <code>netstat -tunap</code> fallback), and OS authentication/audit logs (Linux <code>/var/log/auth.log</code>, <code>secure</code>, <code>syslog</code>, <code>audit.log</code>, <code>journalctl</code>; or macOS <code>/usr/bin/log show --last &lt;5-180&gt;m</code> via <strong>macOS Lookback (min)</strong>, or a custom remote log path).</p>
+<p>Drag and drop <code>.evtx</code>, <code>.pcap</code>, <code>.pcapng</code>, <code>.cap</code>, <code>.raw</code>, <code>.mem</code>, <code>.vmem</code>, <code>.eml</code>, <code>.log</code>, <code>.audit</code>, <code>.json</code>, or <code>.jsonl</code> files (including Kubernetes API Audit, Zeek JSON, Okta/M365/GitHub IdP, and Multi-Cloud logs), then click <strong>Run Investigation</strong> to watch real-time node progress across the 10-stage LangGraph pipeline.</p>
+<h4 id="b-remote-device-ssh-winrm">B. Remote Device (SSH / WinRM)</h4>
+<p>Acquire live process, network socket, and OS authentication telemetry from remote Linux, macOS, or Windows endpoints:
+* <strong>Linux / macOS via SSH:</strong>
+  * <strong>Auth Methods:</strong> <strong>Upload SSH Key (Default)</strong> writes <code>.pem</code>/<code>.key</code>/<code>id_ed25519</code> into <code>0600</code> temp storage, zero-overwrites, and deletes immediately in <code>finally</code> (<code>POST /api/v1/collect/ssh/upload</code>); also supports <strong>Password</strong>, <strong>Paste PEM Key</strong>, or <strong>Local SSH Agent</strong>.
+  * <strong>Host-Key Verification:</strong> Supply an optional <strong>Expected Host SHA-256 Fingerprint</strong> (<code>SHA256:...</code>) and/or enable <strong>Enforce strict <code>known_hosts</code> validation (<code>RejectPolicy</code>)</strong> to block MITM connections.
+  * <strong>Collected Telemetry:</strong> Processes (<code>ps -eo pid,user,command</code>), sockets (<code>lsof -i -n -P</code> / <code>ss -tupna</code> / <code>netstat -tunap</code>), and OS logs (Linux <code>auth.log</code>, <code>secure</code>, <code>syslog</code>, <code>audit.log</code>, <code>journalctl</code>; or macOS Unified Log via <strong>macOS Lookback (min)</strong>).
+* <strong>Windows via WinRM (<code>WS-Management SOAP</code>):</strong>
+  * Connects agentlessly over HTTP <code>5985</code> or HTTPS <code>5986</code> (Basic/NTML-compatible credential prompt or custom endpoint) to collect running processes, TCP socket connections, and Security event logs (<code>POST /api/v1/collect/winrm</code>), normalized identically to local Windows scans.</p>
 <h4 id="c-cloud-providers-aws-azure-gcp-oci-sso-login">C. Cloud Providers (<code>AWS / Azure / GCP / OCI</code>) &amp; SSO Login</h4>
 <p>Connect to cloud audit APIs cleanly without hardcoding long-lived secrets:
 * <strong>SSO / Session Login Mode (Default):</strong>
@@ -931,7 +932,7 @@
   * <strong>Oracle Cloud (OCI):</strong> Uses <code>~/.oci/config</code> profiles—including browser SSO <code>security_token_file</code> (<code>ST$...</code> session tokens generated by <code>oci session authenticate</code>)—with OCI Signature Version 1 (<code>rsa-sha256</code>), defaulting compartment scope to the Tenancy OCID.
 * <strong>Manual Keys / Upload File Mode (Optional):</strong> Supports AWS IAM keys + STS tokens, Azure Service Principal or Bearer tokens, in-memory GCP Service Account <code>.json</code> key uploads, and OCI <code>.pem</code> private key uploads.</p>
 <hr />
-<h3 id="2-inspecting-the-9-tab-investigation-dashboard">2. Inspecting the 9-Tab Investigation Dashboard</h3>
+<h3 id="2-inspecting-the-11-tab-investigation-dashboard">2. Inspecting the 11-Tab Investigation Dashboard</h3>
 <table>
 <thead>
 <tr>
@@ -946,7 +947,11 @@
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Attack Graph</strong></td>
-<td style="text-align: left;">Interactive pan/zoom canvas graph linking compromised hosts, users, IOCs, and Sigma/YARA alerts.</td>
+<td style="text-align: left;">Interactive pan/zoom canvas graph linking compromised hosts, users, processes, IOCs, and Sigma/YARA alerts with edge filters.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>ATT&amp;CK Matrix</strong></td>
+<td style="text-align: left;">Responsive interactive MITRE ATT&amp;CK Enterprise grid across 9 tactics with technique evidence drawer and unmapped TTP chips.</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Agent Summaries</strong></td>
@@ -970,11 +975,15 @@
 </tr>
 <tr>
 <td style="text-align: left;"><strong>SOC Ticket</strong></td>
-<td style="text-align: left;">Schema-validated Jira REST JSON ticket payload ready for copy/export.</td>
+<td style="text-align: left;">Schema-validated Jira REST JSON ticket payload plus <strong>Human-in-the-Loop SOAR Action Dispatch</strong> (Dry-Run preview, SSRF-validated webhook push, and explicit confirmation).</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Report &amp; STIX 2.1</strong></td>
-<td style="text-align: left;">Complete incident report and downloadable OASIS <strong>STIX 2.1 JSON bundle</strong> (<code>indicator</code> + <code>report</code> objects).</td>
+<td style="text-align: left;">Complete incident report, <strong>Printable <code>.html</code> Report</strong> export (print-ready CSS for PDF archival), and downloadable OASIS <strong>STIX 2.1 JSON bundle</strong>.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Ask SENTINEL</strong></td>
+<td style="text-align: left;">Interactive per-case DFIR Copilot (<code>POST /api/v1/cases/{id}/ask</code>) grounded strictly in that investigation's ranked evidence and summaries.</td>
 </tr>
 </tbody>
 </table>
@@ -985,18 +994,19 @@
 <li><strong>Watch-Folder Poller (<code>watch_drop/</code>, <code>POST /api/v1/live/watch-scan</code>):</strong> Tracks SHA-256 hashes in <code>.sentinel_watch_state.json</code> to ingest dropped evidence files once:
   <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>python3<span class="w"> </span>-m<span class="w"> </span>src.collectors.watch_folder<span class="w"> </span>--dir<span class="w"> </span>watch_drop<span class="w"> </span>--interval<span class="w"> </span><span class="m">10</span><span class="w"> </span>--auto-investigate
 </code></pre></div></li>
-<li><strong>Webhook &amp; Syslog Ring Buffer (<code>POST /api/v1/ingest/webhook</code>):</strong> Bounded 500-event ring buffer combining SIEM/EDR HTTP webhooks and UDP Syslog (<code>SyslogUDPReceiver</code> on port <code>5140</code>).</li>
+<li><strong>Webhook &amp; Syslog Ring Buffer (<code>POST /api/v1/ingest/webhook</code>):</strong> Bounded 500-event ring buffer combining SIEM/EDR HTTP webhooks and the auto-started <code>SyslogUDPReceiver</code> listening on UDP port <code>5140</code>.</li>
+<li><strong>Scheduled Polls (<code>GET</code> / <code>POST /api/v1/schedules</code>):</strong> Persistent SQLite recurring watch-folder or host-scrape schedules with manual <strong>Run Now</strong> triggers and automatic background execution via <code>ScheduleMonitor</code>.</li>
 </ul>
 <hr />
 <h3 id="4-case-history-benchmarks-rules-views">4. Case History, Benchmarks &amp; Rules Views</h3>
 <ul>
-<li><strong>Case History:</strong> Instant replay of persisted investigations from SQLite (<code>data/sentinel.db</code>) without re-running Ollama.</li>
+<li><strong>Case History:</strong> Instant replay and safe deletion (<code>DELETE /api/v1/cases/{id}</code>) of persisted SQLite investigations (<code>data/sentinel.db</code>), with automatic startup recovery of interrupted <code>IN_PROGRESS</code> runs.</li>
 <li><strong>Benchmark &amp; Emulation:</strong> Executes deterministic multi-domain precision/recall/latency benchmarks (<code>GET /api/v1/benchmark</code>) and 5-technique Sigma closed-loop containment tests (<code>GET /api/v1/emulation</code>).</li>
-<li><strong>Rules &amp; Stack:</strong> Displays live loaded Sigma YAML rules (<code>rules/sigma/</code>), YARA signature rules (<code>rules/yara/</code>), Ollama model status, and air-gap enforcement state.</li>
+<li><strong>Rules &amp; Stack:</strong> Displays loaded Sigma YAML rules (<code>rules/sigma/</code>, 8 rules), YARA rules (<code>rules/yara/</code>), Ollama model status, air-gap state, <strong>SOAR &amp; RBAC Audit Log</strong>, and <strong>Worker Job Queue</strong> (<code>GET /api/v1/audit</code>, <code>GET /api/v1/jobs</code>).</li>
 </ul>
 <hr />
-<h2 id="rest-api-reference-httpsentinellocalhost8000">REST API Reference (<code>http://sentinel.localhost:8000</code>)</h2>
-<p>Interactive Swagger UI is available at <code>http://sentinel.localhost:8000/docs</code>.</p>
+<h2 id="rest-api-reference-httpsentinellocalhost8000">REST API Reference (http://sentinel.localhost:8000)</h2>
+<p>Interactive Swagger UI is available at http://sentinel.localhost:8000/docs.</p>
 <table>
 <thead>
 <tr>
@@ -1019,12 +1029,17 @@
 <tr>
 <td style="text-align: left;"><code>POST</code></td>
 <td style="text-align: left;"><code>/api/v1/collect/ssh</code></td>
-<td style="text-align: left;">Remote SSH collection via Password, PEM key, key path, or SSH agent</td>
+<td style="text-align: left;">Remote SSH collection via Password, PEM key, key path, or SSH agent (+ fingerprint pinning)</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>POST</code></td>
 <td style="text-align: left;"><code>/api/v1/collect/ssh/upload</code></td>
 <td style="text-align: left;">Remote SSH collection using a temporary <code>0600</code> uploaded key file (auto-purged)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>POST</code></td>
+<td style="text-align: left;"><code>/api/v1/collect/winrm</code></td>
+<td style="text-align: left;">Remote agentless Windows telemetry pull via WinRM WS-Management SOAP</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>GET</code></td>
@@ -1067,9 +1082,24 @@
 <td style="text-align: left;">Read or clear the live webhook &amp; syslog ring buffer</td>
 </tr>
 <tr>
-<td style="text-align: left;"><code>GET</code></td>
+<td style="text-align: left;"><code>GET</code> / <code>POST</code> / <code>DELETE</code></td>
+<td style="text-align: left;"><code>/api/v1/schedules</code></td>
+<td style="text-align: left;">Create, list, or remove recurring scheduled telemetry polls</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>POST</code></td>
+<td style="text-align: left;"><code>/api/v1/schedules/{id}/run</code></td>
+<td style="text-align: left;">Immediately trigger a scheduled poll on demand</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>GET</code> / <code>DELETE</code></td>
 <td style="text-align: left;"><code>/api/v1/cases</code></td>
-<td style="text-align: left;">List archived investigations</td>
+<td style="text-align: left;">List archived investigations or delete a specific case (<code>DELETE /api/v1/cases/{case_id}</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>POST</code></td>
+<td style="text-align: left;"><code>/api/v1/cases/cleanup</code></td>
+<td style="text-align: left;">Mark stale <code>IN_PROGRESS</code> investigations as <code>INTERRUPTED</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>GET</code></td>
@@ -1080,6 +1110,16 @@
 <td style="text-align: left;"><code>GET</code></td>
 <td style="text-align: left;"><code>/api/v1/cases/{case_id}/status</code></td>
 <td style="text-align: left;">Poll real-time LangGraph node progress</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>POST</code></td>
+<td style="text-align: left;"><code>/api/v1/cases/{case_id}/ask</code></td>
+<td style="text-align: left;">Query grounded <strong>Ask SENTINEL</strong> Copilot against case evidence</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>POST</code></td>
+<td style="text-align: left;"><code>/api/v1/cases/{case_id}/dispatch</code></td>
+<td style="text-align: left;">Execute Human-in-the-Loop SOAR webhook dispatch or containment preview</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>GET</code></td>
@@ -1094,7 +1134,17 @@
 <tr>
 <td style="text-align: left;"><code>GET</code></td>
 <td style="text-align: left;"><code>/api/v1/system/status</code></td>
-<td style="text-align: left;">Report Ollama connectivity, loaded Sigma/YARA rules, and air-gap status</td>
+<td style="text-align: left;">Report Ollama, Syslog UDP receiver, Sigma/YARA counts, RBAC &amp; air-gap status</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>GET</code></td>
+<td style="text-align: left;"><code>/api/v1/audit</code></td>
+<td style="text-align: left;">Query immutable SOAR &amp; RBAC SQLite audit trail</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>GET</code></td>
+<td style="text-align: left;"><code>/api/v1/jobs</code></td>
+<td style="text-align: left;">Inspect background &amp; external worker job queue status</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>GET</code></td>

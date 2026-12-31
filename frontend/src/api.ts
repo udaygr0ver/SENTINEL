@@ -1,5 +1,7 @@
 import type {
+  AuditLogEntry,
   BenchmarkReport,
+  CaseAskResponse,
   CaseDetail,
   CaseProgress,
   CaseSummary,
@@ -13,12 +15,44 @@ import type {
   LiveScrapeResponse,
   SSHCollectPayload,
   SSHCollectResponse,
+  ScheduleJob,
+  SoarDispatchResponse,
   SystemStatus,
   WatchScanResponse,
+  WinRMCollectPayload,
+  WorkerJobEntry,
 } from './types';
 
+const AUTH_STORAGE_KEY = 'sentinel_api_token';
+
+export function getAuthToken(): string {
+  try {
+    return window.sessionStorage.getItem(AUTH_STORAGE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setAuthToken(token: string): void {
+  try {
+    if (token.trim()) window.sessionStorage.setItem(AUTH_STORAGE_KEY, token.trim());
+    else window.sessionStorage.removeItem(AUTH_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function authHeaders(extra?: HeadersInit): Headers {
+  const h = new Headers(extra);
+  const tok = getAuthToken();
+  if (tok && !h.has('X-API-Key')) {
+    h.set('X-API-Key', tok);
+  }
+  return h;
+}
+
 async function jsonFetch<T>(url: string, init?: RequestInit): Promise<T> {
-  const resp = await fetch(url, init);
+  const resp = await fetch(url, { ...init, headers: authHeaders(init?.headers) });
   if (!resp.ok) {
     const text = await resp.text().catch(() => '');
     throw new Error(`${resp.status} ${resp.statusText}${text ? `: ${text}` : ''}`);
@@ -31,6 +65,12 @@ export const api = {
   listCases: () => jsonFetch<CaseSummary[]>('/api/v1/cases'),
   getCase: (caseId: string) => jsonFetch<CaseDetail>(`/api/v1/cases/${encodeURIComponent(caseId)}`),
   getCaseStatus: (caseId: string) => jsonFetch<CaseProgress>(`/api/v1/cases/${encodeURIComponent(caseId)}/status`),
+  deleteCase: (caseId: string) =>
+    jsonFetch<{ status: string; case_id: string }>(`/api/v1/cases/${encodeURIComponent(caseId)}`, {
+      method: 'DELETE',
+    }),
+  cleanupStaleCases: () =>
+    jsonFetch<{ status: string; updated: number }>('/api/v1/cases/cleanup', { method: 'POST' }),
 
   analyzeFiles: async (files: File[], llmModel: string, vtKey: string, abuseKey: string) => {
     const form = new FormData();
@@ -84,6 +124,31 @@ export const api = {
   clearTelemetryFeed: () =>
     jsonFetch<{ status: string; count: number }>('/api/v1/live/telemetry', { method: 'DELETE' }),
 
+  listSchedules: () => jsonFetch<{ schedules: ScheduleJob[] }>('/api/v1/schedules'),
+
+  createSchedule: (payload: {
+    name: string;
+    target_type: 'watch_folder' | 'host_scrape';
+    interval_minutes: number;
+    watch_dir?: string;
+    auto_investigate: boolean;
+    llm_model: string;
+  }) =>
+    jsonFetch<ScheduleJob>('/api/v1/schedules', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  deleteSchedule: (scheduleId: string) =>
+    jsonFetch<{ status: string }>(`/api/v1/schedules/${encodeURIComponent(scheduleId)}`, { method: 'DELETE' }),
+
+  runScheduleNow: (scheduleId: string) =>
+    jsonFetch<{ schedule_id: string; last_status: string; sigma_hits: number; case_id?: string | null }>(
+      `/api/v1/schedules/${encodeURIComponent(scheduleId)}/run`,
+      { method: 'POST' },
+    ),
+
   sendWebhookEvent: (payload: unknown, autoInvestigate = false, llmModel = 'llama3.1') =>
     jsonFetch<{ ingested_events: number; sigma_alerts: number; case_id: string | null }>(
       `/api/v1/ingest/webhook?auto_investigate=${autoInvestigate}&llm_model=${encodeURIComponent(llmModel)}`,
@@ -117,6 +182,8 @@ export const api = {
     includeLogs: boolean;
     logMinutes: number;
     customLogPath?: string;
+    expectedHostFingerprint?: string;
+    strictHostKey?: boolean;
     autoInvestigate: boolean;
     llmModel: string;
   }) => {
@@ -131,6 +198,8 @@ export const api = {
     form.append('include_logs', String(payload.includeLogs));
     form.append('log_minutes', String(payload.logMinutes));
     if (payload.customLogPath) form.append('custom_log_path', payload.customLogPath);
+    if (payload.expectedHostFingerprint) form.append('expected_host_fingerprint', payload.expectedHostFingerprint);
+    form.append('strict_host_key', String(Boolean(payload.strictHostKey)));
     form.append('auto_investigate', String(payload.autoInvestigate));
     form.append('llm_model', payload.llmModel);
     return jsonFetch<SSHCollectResponse>('/api/v1/collect/ssh/upload', {
@@ -138,6 +207,13 @@ export const api = {
       body: form,
     });
   },
+
+  collectRemoteWinrm: (payload: WinRMCollectPayload) =>
+    jsonFetch<SSHCollectResponse>('/api/v1/collect/winrm', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
 
   getCloudSsoStatus: () => jsonFetch<CloudSSOStatus>('/api/v1/collect/cloud/sso/status'),
 
@@ -167,8 +243,50 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  askCaseCopilot: (
+    caseId: string,
+    question: string,
+    llmModel?: string,
+    snapshotContext?: CaseDetail,
+  ) =>
+    jsonFetch<CaseAskResponse>(`/api/v1/cases/${encodeURIComponent(caseId)}/ask`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        question,
+        llm_model: llmModel,
+        snapshot_context: caseId.startsWith('live-') ? snapshotContext : undefined,
+      }),
+    }),
+
+  dispatchSoarAction: (
+    caseId: string,
+    payload: {
+      action_type: 'ticket_webhook' | 'containment_preview';
+      target_url?: string;
+      command?: string;
+      allow_internal?: boolean;
+      dry_run: boolean;
+      confirmed: boolean;
+      snapshot_context?: CaseDetail;
+    },
+  ) =>
+    jsonFetch<SoarDispatchResponse>(`/api/v1/cases/${encodeURIComponent(caseId)}/dispatch`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...payload,
+        snapshot_context: caseId.startsWith('live-') ? payload.snapshot_context : undefined,
+      }),
+    }),
+
+  listAuditLogs: (limit = 50) => jsonFetch<{ events: AuditLogEntry[] }>(`/api/v1/audit?limit=${limit}`),
+
+  listWorkerJobs: (limit = 30) =>
+    jsonFetch<{ jobs: WorkerJobEntry[]; worker_mode: string }>(`/api/v1/jobs?limit=${limit}`),
+
   fetchCaseStix: async (caseId: string): Promise<string> => {
-    const resp = await fetch(`/api/v1/cases/${encodeURIComponent(caseId)}/stix`);
+    const resp = await fetch(`/api/v1/cases/${encodeURIComponent(caseId)}/stix`, { headers: authHeaders() });
     if (!resp.ok) throw new Error(`Failed STIX export (${resp.status})`);
     return resp.text();
   },
@@ -176,7 +294,7 @@ export const api = {
   fetchAdHocStix: async (artifacts: ForensicArtifact[], report: string): Promise<string> => {
     const resp = await fetch('/api/v1/stix', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ artifacts, report }),
     });
     if (!resp.ok) throw new Error(`Failed STIX export (${resp.status})`);

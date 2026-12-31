@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { FolderSearch, Radio, RefreshCw, Send, Server, Trash2 } from 'lucide-react';
+import { Clock, FolderSearch, Play, Radio, RefreshCw, Send, Server, Trash2 } from 'lucide-react';
 import { api } from '../api';
-import type { CaseDetail, ForensicArtifact } from '../types';
+import type { CaseDetail, ForensicArtifact, ScheduleJob } from '../types';
 import { CodeBlock } from './MarkdownView';
 
 interface LiveCollectorViewProps {
@@ -15,7 +15,7 @@ export const LiveCollectorView: React.FC<LiveCollectorViewProps> = ({
   onCaseStarted,
   onLoadSnapshot,
 }) => {
-  const [subTab, setSubTab] = useState<'scraper' | 'watch' | 'webhook'>('scraper');
+  const [subTab, setSubTab] = useState<'scraper' | 'watch' | 'webhook' | 'schedules'>('scraper');
 
   // Host Scraper state
   const [incProc, setIncProc] = useState(true);
@@ -38,6 +38,15 @@ export const LiveCollectorView: React.FC<LiveCollectorViewProps> = ({
   const [loadingFeed, setLoadingFeed] = useState(false);
   const [webhookStatus, setWebhookStatus] = useState('');
 
+  // Scheduled polling state
+  const [schedules, setSchedules] = useState<ScheduleJob[]>([]);
+  const [schedName, setSchedName] = useState('Watch-Drop Every 15m');
+  const [schedType, setSchedType] = useState<'watch_folder' | 'host_scrape'>('watch_folder');
+  const [schedInterval, setSchedInterval] = useState(15);
+  const [schedDir, setSchedDir] = useState('watch_drop');
+  const [schedAi, setSchedAi] = useState(true);
+  const [schedMsg, setSchedMsg] = useState('');
+
   const refreshFeed = async () => {
     setLoadingFeed(true);
     try {
@@ -48,9 +57,16 @@ export const LiveCollectorView: React.FC<LiveCollectorViewProps> = ({
     }
   };
 
+  const refreshSchedules = async () => {
+    const res = await api.listSchedules();
+    setSchedules(res.schedules);
+  };
+
   useEffect(() => {
     if (subTab === 'webhook') {
       refreshFeed().catch(() => {});
+    } else if (subTab === 'schedules') {
+      refreshSchedules().catch(() => {});
     }
   }, [subTab]);
 
@@ -162,6 +178,9 @@ export const LiveCollectorView: React.FC<LiveCollectorViewProps> = ({
         </button>
         <button type="button" className={`tab-btn ${subTab === 'webhook' ? 'active' : ''}`} onClick={() => setSubTab('webhook')}>
           <Radio size={14} /> Webhook &amp; Syslog Buffer
+        </button>
+        <button type="button" className={`tab-btn ${subTab === 'schedules' ? 'active' : ''}`} onClick={() => setSubTab('schedules')}>
+          <Clock size={14} /> Scheduled Polls
         </button>
       </div>
 
@@ -323,6 +342,126 @@ export const LiveCollectorView: React.FC<LiveCollectorViewProps> = ({
             <p style={{ color: 'var(--text-muted)', fontSize: '0.84rem' }}>
               Buffer empty. Click "Test Sample SSH Webhook" or POST JSON telemetry to <code>/api/v1/ingest/webhook</code>.
             </p>
+          )}
+        </div>
+      )}
+
+      {subTab === 'schedules' && (
+        <div className="panel-card" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <div className="panel-card-header">
+            <h3 className="panel-title">
+              <Clock size={16} color="#38bdf8" />
+              Automated Scheduled Polls ({schedules.length})
+            </h3>
+            <button type="button" className="btn btn-sm" onClick={() => refreshSchedules().catch(() => {})}>
+              <RefreshCw size={12} /> Refresh
+            </button>
+          </div>
+
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setSchedMsg('');
+              await api.createSchedule({
+                name: schedName,
+                target_type: schedType,
+                interval_minutes: schedInterval,
+                watch_dir: schedDir,
+                auto_investigate: schedAi,
+                llm_model: llmModel,
+              });
+              setSchedMsg(`Created schedule "${schedName}" (every ${schedInterval}m).`);
+              await refreshSchedules();
+            }}
+            style={{ display: 'grid', gridTemplateColumns: '1.3fr 1fr 110px 1fr auto', gap: '10px', alignItems: 'end' }}
+          >
+            <div>
+              <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Schedule Name</label>
+              <input className="input" required value={schedName} onChange={(e) => setSchedName(e.target.value)} />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Collector Target</label>
+              <select className="select" value={schedType} onChange={(e) => setSchedType(e.target.value as 'watch_folder' | 'host_scrape')}>
+                <option value="watch_folder">Watch Folder</option>
+                <option value="host_scrape">Live Host Scrape</option>
+              </select>
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Interval (m)</label>
+              <input className="input mono" type="number" min={1} max={1440} value={schedInterval} onChange={(e) => setSchedInterval(Number(e.target.value))} />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Watch Directory / Options</label>
+              <input className="input mono" disabled={schedType !== 'watch_folder'} value={schedDir} onChange={(e) => setSchedDir(e.target.value)} />
+            </div>
+            <button type="submit" className="btn btn-primary">
+              Add Schedule
+            </button>
+          </form>
+
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: '7px', fontSize: '0.82rem', cursor: 'pointer' }}>
+            <input type="checkbox" checked={schedAi} onChange={(e) => setSchedAi(e.target.checked)} />
+            Auto-create LangGraph AI investigation when Sigma alerts are detected
+          </label>
+
+          {schedMsg && (
+            <div style={{ padding: '8px 10px', borderRadius: '6px', background: 'rgba(16, 185, 129, 0.1)', color: '#6ee7b7', fontSize: '0.82rem' }}>
+              {schedMsg}
+            </div>
+          )}
+
+          {schedules.length > 0 && (
+            <div style={{ overflowX: 'auto' }}>
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Target</th>
+                    <th>Interval</th>
+                    <th>Last Run</th>
+                    <th>Last Status</th>
+                    <th style={{ textAlign: 'right' }}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {schedules.map((s) => (
+                    <tr key={s.id}>
+                      <td style={{ fontWeight: 600 }}>{s.name}</td>
+                      <td className="mono">{s.target_type}</td>
+                      <td className="mono">{s.interval_minutes}m</td>
+                      <td className="mono">{s.last_run_at || 'Never'}</td>
+                      <td>{s.last_status || 'PENDING'}</td>
+                      <td style={{ textAlign: 'right' }}>
+                        <div style={{ display: 'inline-flex', gap: '6px' }}>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-primary"
+                            onClick={async () => {
+                              const r = await api.runScheduleNow(s.id);
+                              setSchedMsg(`Executed: ${r.last_status}`);
+                              await refreshSchedules();
+                              if (r.case_id) onCaseStarted(r.case_id);
+                            }}
+                          >
+                            <Play size={11} /> Run
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-danger"
+                            onClick={async () => {
+                              await api.deleteSchedule(s.id);
+                              await refreshSchedules();
+                            }}
+                          >
+                            <Trash2 size={11} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
       )}

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import base64
+import hashlib
 import io
 import os
 import re
@@ -93,6 +95,8 @@ def collect_remote_ssh_telemetry(
     include_logs: bool = True,
     log_minutes: int = 15,
     custom_log_path: str | None = None,
+    expected_host_fingerprint: str | None = None,
+    strict_host_key: bool = False,
     timeout: int = 12,
 ) -> dict[str, Any]:
     """Connect to a remote device over SSH (read-only) and normalize process, socket, and auth telemetry."""
@@ -106,7 +110,14 @@ def collect_remote_ssh_telemetry(
         raise ValueError("SSH port must be between 1 and 65535.")
 
     client = paramiko.SSHClient()
-    client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+    if strict_host_key:
+        client.load_system_host_keys()
+        known_user = os.path.expanduser("~/.ssh/known_hosts")
+        if os.path.isfile(known_user):
+            client.load_host_keys(known_user)
+        client.set_missing_host_key_policy(paramiko.RejectPolicy())
+    else:
+        client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
 
     connect_kwargs: dict[str, Any] = {
         "hostname": clean_host,
@@ -138,6 +149,20 @@ def collect_remote_ssh_telemetry(
 
     try:
         client.connect(**connect_kwargs)
+        if expected_host_fingerprint and expected_host_fingerprint.strip():
+            transport = client.get_transport()
+            remote_key = transport.get_remote_server_key() if transport else None
+            if remote_key is None:
+                raise PermissionError("Unable to verify remote SSH host key fingerprint.")
+            raw_digest = hashlib.sha256(remote_key.asbytes()).digest()
+            actual_b64 = "SHA256:" + base64.b64encode(raw_digest).decode("ascii").rstrip("=")
+            actual_hex = hashlib.sha256(remote_key.asbytes()).hexdigest().lower()
+            expected = expected_host_fingerprint.strip()
+            expected_hex = expected.lower().replace(":", "")
+            if expected != actual_b64 and expected_hex != actual_hex:
+                raise PermissionError(
+                    f"SSH host key fingerprint mismatch! Expected {expected}, got {actual_b64}."
+                )
         _, ident_out, _ = _exec_ssh(client, "uname -s && hostname")
         ident_lines = [ln.strip() for ln in ident_out.splitlines() if ln.strip()]
         remote_os = ident_lines[0] if len(ident_lines) >= 1 else "Linux"

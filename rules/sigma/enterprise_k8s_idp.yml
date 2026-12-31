@@ -1,0 +1,26 @@
+title: Kubernetes Exec, Zeek Exfil, or SaaS IdP Tampering
+id: 3c5d7e9f-1a2b-4c3d-8e9f-0a1b2c3d4e5f
+status: experimental
+author: SENTINEL Threat Intel
+description: Detects Kubernetes pod exec/secrets access, Okta MFA tampering, M365 inbox rule forwarding, or GitHub org manipulation.
+logsource:
+    product: cloud
+    service: enterprise
+detection:
+    selection_k8s:
+        Details|contains:
+            - 'K8s EXEC'
+            - 'secrets/-'
+            - 'clusterrolebindings'
+    selection_idp:
+        Details|contains:
+            - 'factor.deactivate'
+            - 'New-InboxRule'
+            - 'repo.destroy'
+            - 'org.add_member'
+    condition: 1 of selection*
+level: high
+tags:
+    - attack.t1609
+    - attack.t1098
+    - attack.t1114.003

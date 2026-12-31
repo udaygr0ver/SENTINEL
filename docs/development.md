@@ -8,19 +8,21 @@ SENTINEL is built around clean module boundaries so engineers can add detection 
 
 ```
 frontend/src/
-├── App.tsx                       # Main 5-view SOC Command Center shell & Investigation Desk tabs
-├── api.ts                        # Relative /api/v1 REST client (multipart SSH upload, Cloud SSO, cases)
+├── App.tsx                       # Main 5-view SOC Command Center, RBAC auth input & Case History management
+├── api.ts                        # Relative /api/v1 REST client (SSH/WinRM, Cloud SSO, Copilot, SOAR, schedules, audit, jobs)
 ├── types.ts                      # TypeScript schemas matching FastAPI responses
 └── components/
-    ├── AttackGraphView.tsx       # Interactive HTML5 canvas relationship graph
+    ├── AttackGraphView.tsx       # Interactive HTML5 canvas relationship graph with semantic edge filters
+    ├── AttckMatrixView.tsx       # Responsive MITRE ATT&CK Enterprise coverage matrix + evidence drawer
     ├── BenchmarkEmulationView.tsx# Benchmark & closed-loop emulation UI
-    ├── InvestigationResults.tsx  # 9-tab investigation dashboard + STIX export
-    ├── LiveCollectorView.tsx     # Live host scraper, watch-folder & webhook UI
-    ├── RemoteAcquisitionPanel.tsx# Remote SSH Collector & 4-Cloud SSO Connector forms
+    ├── InvestigationResults.tsx  # 11-tab investigation dashboard, Copilot, HitL SOAR dispatch & Printable HTML/STIX export
+    ├── LiveCollectorView.tsx     # Live host scraper, watch-folder, webhook/syslog & Scheduled Polls UI
+    ├── RemoteAcquisitionPanel.tsx# Remote SSH/WinRM Collector & 4-Cloud SSO Connector forms
     └── TimelineChartView.tsx     # Chronological artifact swimlane
 
 src/
 ├── agent/
+│   ├── copilot.py                # Grounded per-case Ask SENTINEL Copilot Q&A over ranked evidence
 │   ├── graph.py                  # LangGraph DAG compiler and routing edges
 │   ├── nodes.py                  # Parser, domain specialists, correlation, SOAR, hunting, ticketing
 │   ├── state.py                  # AgentState TypedDict schema
@@ -28,12 +30,15 @@ src/
 ├── collectors/
 │   ├── cloud_collector.py        # AWS SigV4, Azure Monitor, GCP Logging v2, and OCI Sig v1 collectors
 │   ├── cloud_sso.py              # Local SSO session discovery & AWS/Azure/GCP Device-Code SSO flows
-│   ├── host_scraper.py           # Cross-platform process, socket (lsof/netstat), and auth log scraper
-│   ├── live_ingest.py            # Webhook normalizer, ring buffer, and Syslog UDP receiver
-│   ├── ssh_collector.py          # Read-only Paramiko SSH telemetry acquisition & ss/netstat parsing
-│   └── watch_folder.py           # SHA-256 deduplicated drop-folder poller & CLI daemon
+│   ├── host_scraper.py           # Cross-platform process, socket, auth log scraper & shared Windows parsers
+│   ├── live_ingest.py            # Webhook normalizer, ring buffer, and Syslog UDP receiver (`:5140`)
+│   ├── scheduler.py              # Persistent SQLite ScheduleMonitor & on-demand runner
+│   ├── ssh_collector.py          # Read-only Paramiko SSH telemetry acquisition, SHA-256 fingerprint pinning & RejectPolicy
+│   ├── watch_folder.py           # SHA-256 deduplicated drop-folder poller & CLI daemon
+│   └── winrm_collector.py        # Agentless Windows WinRM WS-Management SOAP telemetry collector
 ├── db/
-│   └── case_manager.py           # SQLite persistence layer with automatic schema migration
+│   ├── audit_auth.py             # Immutable SQLite audit_logs & optional SENTINEL_API_KEY/AUTH_TOKENS RBAC
+│   └── case_manager.py           # SQLite persistence layer with migration, case deletion & stale cleanup
 ├── enrichment/
 │   └── threat_intel.py           # Optional VirusTotal & AbuseIPDB API clients
 ├── eval/
@@ -46,18 +51,21 @@ src/
 ├── parsers/
 │   ├── cloud_parser.py           # AWS CloudTrail, Azure Activity, GCP Audit & OCI Audit normalizer
 │   ├── eml_parser.py             # RFC 5322 email & phishing parser
+│   ├── enterprise_parser.py      # Kubernetes API Audit, Zeek JSON & Okta/M365/GitHub IdP normalizers
 │   ├── evtx_parser.py            # Windows EVTX XML parser
 │   ├── linux_parser.py           # Linux auditd & syslog/auth.log parser (`parse_linux_log_text`)
 │   ├── mem_parser.py             # Volatility 3 RAM plugin wrapper
 │   ├── pcap_parser.py            # Streaming Scapy PCAP/PCAPNG & DNS entropy parser
-│   ├── sigma_scanner.py          # YAML Sigma rule evaluator (6 rules under rules/sigma/)
+│   ├── sigma_scanner.py          # YAML Sigma rule evaluator (8 rules under rules/sigma/)
 │   └── yara_scanner.py           # Compiled YARA signature scanner (3 files under rules/yara/)
 ├── reporting/
 │   ├── graph_viz.py              # Relationship graph builder
+│   ├── soar_dispatcher.py        # Human-in-the-Loop SOAR webhook/command dispatcher with SSRF checks
 │   ├── stix_exporter.py          # OASIS STIX 2.1 bundle exporter
 │   └── timeline_viz.py           # Timeline helpers
-├── api.py                        # FastAPI REST backend service
-├── ui_server.py                  # React dist static server & /api reverse proxy (:8501)
+├── api.py                        # FastAPI REST backend service (lifespan Syslog/scheduler, RBAC, job routing)
+├── ui_server.py                  # Production SPA static server & /api reverse proxy (:8501)
+├── worker.py                     # Persistent SQLite job queue consumer (`--profile worker`)
 ├── app.py                        # Legacy Streamlit fallback UI
 ├── mcp_server.py                 # JSON-RPC 2.0 MCP stdio server
 └── schema.py                     # ForensicArtifact model & UTC ISO timestamp helpers

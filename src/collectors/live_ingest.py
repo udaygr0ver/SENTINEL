@@ -116,6 +116,9 @@ class SyslogUDPReceiver:
             return self.port
         return self._sock.getsockname()[1]
 
+    def is_alive(self) -> bool:
+        return bool(self._thread and self._thread.is_alive())
+
     def start(self) -> int:
         self._stop_event.clear()
         self._sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)

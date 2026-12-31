@@ -606,10 +606,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#current-release-v300" class="md-nav__link">
+  <a href="#current-release-v300-complete-platform-stack" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Current Release (v3.0.0)
+        Current Release (v3.0.0 — Complete Platform Stack)
       
     </span>
   </a>
@@ -717,10 +717,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#current-release-v300" class="md-nav__link">
+  <a href="#current-release-v300-complete-platform-stack" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Current Release (v3.0.0)
+        Current Release (v3.0.0 — Complete Platform Stack)
       
     </span>
   </a>
@@ -852,12 +852,12 @@
 </table>
 <hr />
 <h2 id="engineering-roadmap">Engineering Roadmap</h2>
-<h3 id="current-release-v300">Current Release (<code>v3.0.0</code>)</h3>
+<h3 id="current-release-v300-complete-platform-stack">Current Release (<code>v3.0.0</code> — Complete Platform Stack)</h3>
 <ul>
-<li><strong>Containerized React + FastAPI Architecture:</strong> Multi-stage Docker Compose deployment (<code>sentinel_api</code>, <code>sentinel_ui</code>) with CPU PyTorch, host Ollama bridge, <code>sentinel.localhost</code> zero-config DNS, and <code>scripts/install.sh</code> / <code>install.ps1</code> cross-device installers.</li>
-<li><strong>Investigation Desk Acquisition Suite:</strong> Drag-and-drop capture uploads, Remote SSH Device Collector (ephemeral <code>0600</code> key upload, PEM paste, password, SSH agent), and Multi-Cloud SSO Collector across AWS CloudTrail, Microsoft Azure, Google Cloud (GCP), and Oracle Cloud (OCI).</li>
-<li><strong>Live Collection &amp; Streaming Parsers:</strong> Live OS scraper (<code>ps</code>, <code>lsof</code>/<code>ss</code>/<code>netstat</code>, Unified Log/Linux/Windows auth), SHA-256 watch-folder daemon, webhook/Syslog buffer, $O(1)$ PCAP/PCAPNG, Linux <code>auditd</code>, and Volatility 3.</li>
-<li><strong>MCP &amp; Evaluation Suite:</strong> 9-tool JSON-RPC 2.0 stdio MCP server, deterministic multi-domain benchmark harness (<code>src/eval/benchmark.py</code>), and 5-technique Sigma containment verifier (<code>src/eval/adversary_emulation.py</code>).</li>
+<li><strong>Containerized React + FastAPI Architecture:</strong> Multi-stage Docker Compose deployment (<code>sentinel_api</code>, <code>sentinel_ui</code>, optional <code>sentinel_worker</code> &amp; <code>docker-compose.cloud-sso.yml</code>) with CPU PyTorch, host Ollama bridge, <code>sentinel.localhost</code> zero-config DNS, and <code>install.sh</code> / <code>install.ps1</code>.</li>
+<li><strong>Cross-Platform Remote &amp; Cloud SSO Suite:</strong> Upload captures, Remote SSH (<code>0600</code> temp keys, host-key fingerprint pinning, <code>RejectPolicy</code>), Remote Windows WinRM (<code>WS-Man</code>), and Multi-Cloud SSO Collector across AWS, Azure, GCP, and Oracle Cloud.</li>
+<li><strong>Autonomous Live Collectors &amp; Enterprise Parsers:</strong> Always-on Syslog UDP <code>:5140</code>, Live OS Scraper, Watch-Folder Poller, Webhook buffer, recurring <code>ScheduleMonitor</code>, $O(1)$ PCAP/PCAPNG, EVTX, Volatility 3, and native <strong>Kubernetes Audit, Zeek JSON, Okta, Microsoft 365 &amp; GitHub Audit</strong> parsers (8 Sigma YAML rules + 3 YARA files).</li>
+<li><strong>Analyst Experience &amp; Security Controls:</strong> 11-tab Investigation Dashboard featuring Interactive <strong>MITRE ATT&amp;CK Matrix</strong>, <strong>Ask SENTINEL Copilot</strong>, Printable HTML Reports, Human-in-the-Loop SOAR Ticket Webhook Dispatch, optional RBAC tokens &amp; immutable Audit Trail, 9-tool MCP stdio server, and 38 automated tests.</li>
 </ul>
 <h3 id="planned-enhancements">Planned Enhancements</h3>
 <ul>

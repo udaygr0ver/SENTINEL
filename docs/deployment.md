@@ -19,7 +19,15 @@ SENTINEL is engineered primarily for **containerized deployment via Docker Compo
 
 Docker Compose builds one shared multi-stage `sentinel:latest` image (Node 20 React UI builder + Python 3.11 runtime with `libpcap-dev`, `tshark`, `procps`, `lsof`, `iproute2`, `yara-python`, `paramiko`, and CPU-only PyTorch) and orchestrates two isolated microservices:
 
-* **`sentinel-api`** (`sentinel_api`) — FastAPI ingestion, collector, and LangGraph backend on port `8000` (with `/health` readiness check)
+* **Multi-Cloud & Enterprise Override (`docker-compose.cloud-sso.yml`) & Scaling Worker Profile:**
+  ```bash
+  # Mount host AWS/Azure/GCP/OCI CLI sessions into sentinel_api
+  docker compose -f docker-compose.yml -f docker-compose.cloud-sso.yml up -d
+
+  # Start external dedicated worker container for heavy PCAP/Volatility jobs
+  docker compose --profile worker up -d
+  ```
+* **`sentinel-api`** (`sentinel_api`) — FastAPI ingestion, collectors, Syslog UDP `:5140/udp`, scheduler daemon, and LangGraph backend on port `8000`
 * **`sentinel-ui`** (`sentinel_ui`) — Production React SPA static server and `/api/*` reverse proxy on port `8501`
 
 ### Step 1: Prepare Ollama on the Host
@@ -117,13 +125,17 @@ uvicorn src.ui_server:ui_app --host 0.0.0.0 --port 8501
 | `SENTINEL_AIRGAPPED` | `1` | Strict air-gap toggle (`1` disables live forward/reverse DNS lookups in `whois_dns_lookup`). |
 | `SENTINEL_CHROMA_DIR` | `<repo>/data/chroma_db` | Persistent ChromaDB directory for MITRE ATT&CK embeddings. |
 | `SENTINEL_GCP_OAUTH_CLIENT_ID` | unset | Optional Google Desktop OAuth Client ID for interactive GCP Device-Code SSO. |
+| `SENTINEL_API_KEY` | unset | Single admin API key protecting `/api/v1/*` via `X-API-Key` / `Bearer`. |
+| `SENTINEL_AUTH_TOKENS` | unset | JSON map `{token: {user, role}}` enabling `admin`, `analyst`, and `viewer` RBAC roles. |
+| `SENTINEL_WORKER_MODE` | `embedded` | `embedded` runs a 4-thread worker pool; `external` queues jobs in SQLite for `sentinel_worker`. |
+| `SENTINEL_SYSLOG_PORT` | `5140` | UDP Syslog ingestion listener port bound at API startup. |
 
 ---
 
 ## Running Tests & Utilities Inside Docker
 
 ```bash
-# Execute full automated test suite (34 tests)
+# Execute full automated test suite (38 tests)
 docker exec sentinel_api pytest -v
 
 # Run quantitative detection benchmark & adversary emulation

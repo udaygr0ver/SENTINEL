@@ -6,27 +6,92 @@ import {
   Download,
   FileText,
   Globe,
+  Grid,
+  MessageSquare,
   Network,
   Search,
+  Send,
   ShieldAlert,
   Ticket,
 } from 'lucide-react';
 import { api, downloadTextFile, extractTtps } from '../api';
-import type { CaseDetail } from '../types';
+import type { CaseAskResponse, CaseDetail } from '../types';
 import { AttackGraphView } from './AttackGraphView';
+import { AttckMatrixView } from './AttckMatrixView';
 import { CodeBlock, MarkdownView } from './MarkdownView';
 import { TimelineChartView } from './TimelineChartView';
 
 type TabKey =
   | 'timeline'
   | 'graph'
+  | 'attck'
   | 'agents'
   | 'iocs'
   | 'intel'
   | 'remediation'
   | 'hunting'
   | 'ticket'
-  | 'report';
+  | 'report'
+  | 'copilot';
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function buildPrintableHtmlReport(
+  activeCase: CaseDetail,
+  uniqueIocs: string[],
+  ttps: string[],
+  reportText: string,
+): string {
+  const esc = escapeHtml;
+  const rows = (activeCase.artifacts || [])
+    .slice(0, 200)
+    .map(
+      (a) =>
+        `<tr><td>${esc(a.timestamp)}</td><td>${esc(a.source_type)}</td><td>${esc(a.host || '—')}</td><td>${esc(a.user || '—')}</td><td>${esc(a.ioc_detected || '—')}</td><td>${esc(a.details)}</td></tr>`,
+    )
+    .join('\n');
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>SENTINEL DFIR Report — ${esc(activeCase.id.slice(0, 8))}</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 32px; color: #0f172a; line-height: 1.5; }
+  h1, h2 { border-bottom: 2px solid #cbd5e1; padding-bottom: 4px; }
+  .meta { display: flex; gap: 24px; flex-wrap: wrap; background: #f8fafc; border: 1px solid #cbd5e1; padding: 12px 16px; border-radius: 6px; margin-bottom: 18px; }
+  pre { white-space: pre-wrap; background: #f8fafc; border: 1px solid #e2e8f0; padding: 12px; border-radius: 6px; font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 10px; }
+  th, td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; vertical-align: top; }
+  th { background: #e2e8f0; }
+  @media print { body { margin: 16px; } }
+</style>
+</head>
+<body>
+  <h1>SENTINEL Incident Response Report</h1>
+  <div class="meta">
+    <div><strong>Case ID:</strong> ${esc(activeCase.id)}</div>
+    <div><strong>Timestamp:</strong> ${esc(activeCase.timestamp)}</div>
+    <div><strong>Model:</strong> ${esc(activeCase.llm_model)}</div>
+    <div><strong>Artifacts:</strong> ${(activeCase.artifacts || []).length}</div>
+    <div><strong>Unique IOCs:</strong> ${uniqueIocs.length}</div>
+    <div><strong>MITRE ATT&amp;CK TTPs:</strong> ${esc(ttps.join(', ') || 'None')}</div>
+  </div>
+  <h2>Executive Report</h2>
+  <pre>${esc(reportText)}</pre>
+  <h2>Chronological Attack Narrative</h2>
+  <pre>${esc(activeCase.timeline || 'N/A')}</pre>
+  <h2>SOC Remediation Playbook</h2>
+  <pre>${esc(activeCase.remediation_plan || 'N/A')}</pre>
+  <h2>Normalized Forensic Evidence (Top 200)</h2>
+  <table><thead><tr><th>UTC Timestamp</th><th>Source</th><th>Host</th><th>User</th><th>IOC</th><th>Details</th></tr></thead><tbody>${rows}</tbody></table>
+</body>
+</html>`;
+}
 
 export const InvestigationResults: React.FC<{ activeCase: CaseDetail }> = ({ activeCase }) => {
   const [tab, setTab] = useState<TabKey>('timeline');
@@ -34,6 +99,21 @@ export const InvestigationResults: React.FC<{ activeCase: CaseDetail }> = ({ act
   const [onlyIocRows, setOnlyIocRows] = useState(false);
   const [stixJson, setStixJson] = useState<string>('');
   const [stixError, setStixError] = useState<string>('');
+  const [copilotQ, setCopilotQ] = useState('');
+  const [copilotBusy, setCopilotBusy] = useState(false);
+  const [copilotErr, setCopilotErr] = useState('');
+  const [copilotHistory, setCopilotHistory] = useState<CaseAskResponse[]>([]);
+  const [soarUrl, setSoarUrl] = useState('');
+  const [soarAllowInternal, setSoarAllowInternal] = useState(false);
+  const [soarConfirmed, setSoarConfirmed] = useState(false);
+  const [soarBusy, setSoarBusy] = useState(false);
+  const [soarMsg, setSoarMsg] = useState('');
+  const [soarErr, setSoarErr] = useState('');
+
+  useEffect(() => {
+    setCopilotHistory([]);
+    setCopilotErr('');
+  }, [activeCase.id]);
 
   const artifacts = activeCase.artifacts || [];
   const uniqueIocs = useMemo(
@@ -93,6 +173,7 @@ export const InvestigationResults: React.FC<{ activeCase: CaseDetail }> = ({ act
   const tabs: { key: TabKey; label: string; icon: React.ReactNode }[] = [
     { key: 'timeline', label: 'Timeline', icon: <Activity size={14} /> },
     { key: 'graph', label: 'Attack Graph', icon: <Network size={14} /> },
+    { key: 'attck', label: 'ATT&CK Matrix', icon: <Grid size={14} /> },
     { key: 'agents', label: 'Agent Summaries', icon: <Bot size={14} /> },
     { key: 'iocs', label: `IOCs & Evidence (${artifacts.length})`, icon: <Crosshair size={14} /> },
     { key: 'intel', label: 'Threat Intel', icon: <Globe size={14} /> },
@@ -100,7 +181,24 @@ export const InvestigationResults: React.FC<{ activeCase: CaseDetail }> = ({ act
     { key: 'hunting', label: 'Threat Hunting', icon: <Search size={14} /> },
     { key: 'ticket', label: 'SOC Ticket', icon: <Ticket size={14} /> },
     { key: 'report', label: 'Report & STIX 2.1', icon: <FileText size={14} /> },
+    { key: 'copilot', label: 'Ask SENTINEL', icon: <MessageSquare size={14} /> },
   ];
+
+  const handleAskCopilot = async (questionText: string) => {
+    const q = questionText.trim();
+    if (!q || copilotBusy) return;
+    setCopilotBusy(true);
+    setCopilotErr('');
+    try {
+      const resp = await api.askCaseCopilot(activeCase.id, q, activeCase.llm_model, activeCase);
+      setCopilotHistory((prev) => [...prev, resp]);
+      setCopilotQ('');
+    } catch (err) {
+      setCopilotErr(err instanceof Error ? err.message : String(err));
+    } finally {
+      setCopilotBusy(false);
+    }
+  };
 
   const reportText = activeCase.report || 'No report generated.';
   const remediationText = activeCase.remediation_plan || '';
@@ -343,43 +441,154 @@ export const InvestigationResults: React.FC<{ activeCase: CaseDetail }> = ({ act
       )}
 
       {tab === 'ticket' && (
-        <div className="panel-card">
-          <div className="panel-card-header">
-            <h3 className="panel-title">Schema-Validated SOC Ticket (Jira / ServiceNow JSON)</h3>
-            {formattedTicket && (
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => downloadTextFile(`sentinel_ticket_${activeCase.id.slice(0, 8)}.json`, formattedTicket.text, 'application/json')}
-              >
-                <Download size={13} /> Download JSON
-              </button>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          <div className="panel-card">
+            <div className="panel-card-header">
+              <h3 className="panel-title">Schema-Validated SOC Ticket (Jira / ServiceNow JSON)</h3>
+              {formattedTicket && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => downloadTextFile(`sentinel_ticket_${activeCase.id.slice(0, 8)}.json`, formattedTicket.text, 'application/json')}
+                >
+                  <Download size={13} /> Download JSON
+                </button>
+              )}
+            </div>
+            {formattedTicket ? (
+              formattedTicket.isJson ? (
+                <CodeBlock lang="json" code={formattedTicket.text} />
+              ) : (
+                <MarkdownView content={formattedTicket.text} />
+              )
+            ) : (
+              <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>No SOC ticket payload generated.</p>
             )}
           </div>
-          {formattedTicket ? (
-            formattedTicket.isJson ? (
-              <CodeBlock lang="json" code={formattedTicket.text} />
-            ) : (
-              <MarkdownView content={formattedTicket.text} />
-            )
-          ) : (
-            <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>No SOC ticket payload generated.</p>
-          )}
+
+          <div className="panel-card" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <div className="panel-card-header">
+              <h3 className="panel-title">Human-in-the-Loop SOAR Ticket Webhook Dispatch</h3>
+              <span className="status-pill warn">Explicit Approval Required</span>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr auto auto', gap: '10px', alignItems: 'end' }}>
+              <div>
+                <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>
+                  Jira / ServiceNow / Slack Webhook URL
+                </label>
+                <input
+                  className="input mono"
+                  placeholder="https://hooks.slack.com/services/... or https://jira.corp/rest/api/2/issue"
+                  value={soarUrl}
+                  onChange={(e) => setSoarUrl(e.target.value)}
+                />
+              </div>
+              <button
+                type="button"
+                className="btn"
+                disabled={soarBusy || !soarUrl.trim()}
+                onClick={async () => {
+                  setSoarBusy(true);
+                  setSoarErr('');
+                  setSoarMsg('');
+                  try {
+                    const r = await api.dispatchSoarAction(activeCase.id, {
+                      action_type: 'ticket_webhook',
+                      target_url: soarUrl,
+                      allow_internal: soarAllowInternal,
+                      dry_run: true,
+                      confirmed: false,
+                      snapshot_context: activeCase,
+                    });
+                    setSoarMsg(`Dry-run validated -> Target: ${r.target} (audit-logged).`);
+                  } catch (e) {
+                    setSoarErr(e instanceof Error ? e.message : String(e));
+                  } finally {
+                    setSoarBusy(false);
+                  }
+                }}
+              >
+                Dry-Run Preview
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={soarBusy || !soarUrl.trim() || !soarConfirmed}
+                onClick={async () => {
+                  setSoarBusy(true);
+                  setSoarErr('');
+                  setSoarMsg('');
+                  try {
+                    const r = await api.dispatchSoarAction(activeCase.id, {
+                      action_type: 'ticket_webhook',
+                      target_url: soarUrl,
+                      allow_internal: soarAllowInternal,
+                      dry_run: false,
+                      confirmed: soarConfirmed,
+                      snapshot_context: activeCase,
+                    });
+                    setSoarMsg(`Dispatched -> HTTP ${r.http_status} (${r.target})`);
+                  } catch (e) {
+                    setSoarErr(e instanceof Error ? e.message : String(e));
+                  } finally {
+                    setSoarBusy(false);
+                  }
+                }}
+              >
+                <Send size={13} /> Dispatch Webhook
+              </button>
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', fontSize: '0.8rem' }}>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
+                <input type="checkbox" checked={soarConfirmed} onChange={(e) => setSoarConfirmed(e.target.checked)} />
+                I confirm transmitting this SOC ticket to the target URL
+              </label>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
+                <input type="checkbox" checked={soarAllowInternal} onChange={(e) => setSoarAllowInternal(e.target.checked)} />
+                Allow internal/loopback webhook host
+              </label>
+            </div>
+            {soarMsg && (
+              <div style={{ padding: '8px 10px', borderRadius: '6px', background: 'rgba(16, 185, 129, 0.1)', color: '#6ee7b7', fontSize: '0.82rem' }}>
+                {soarMsg}
+              </div>
+            )}
+            {soarErr && (
+              <div style={{ padding: '8px 10px', borderRadius: '6px', background: 'rgba(244, 63, 94, 0.12)', color: '#fda4af', fontSize: '0.82rem' }}>
+                {soarErr}
+              </div>
+            )}
+          </div>
         </div>
       )}
 
       {tab === 'report' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <div className="panel-card">
-            <div className="panel-card-header">
+            <div className="panel-card-header" style={{ flexWrap: 'wrap' }}>
               <h3 className="panel-title">Executive Forensic Incident Report</h3>
-              <button
-                type="button"
-                className="btn btn-sm btn-primary"
-                onClick={() => downloadTextFile(`sentinel_report_${activeCase.id.slice(0, 8)}.md`, reportText, 'text/markdown')}
-              >
-                <Download size={13} /> Download Report (.md)
-              </button>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() =>
+                    downloadTextFile(
+                      `sentinel_report_${activeCase.id.slice(0, 8)}.html`,
+                      buildPrintableHtmlReport(activeCase, uniqueIocs, ttps, reportText),
+                      'text/html',
+                    )
+                  }
+                >
+                  <Download size={13} /> Printable Report (.html)
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  onClick={() => downloadTextFile(`sentinel_report_${activeCase.id.slice(0, 8)}.md`, reportText, 'text/markdown')}
+                >
+                  <Download size={13} /> Download Report (.md)
+                </button>
+              </div>
             </div>
             <MarkdownView content={reportText} />
           </div>
@@ -403,6 +612,80 @@ export const InvestigationResults: React.FC<{ activeCase: CaseDetail }> = ({ act
               <CodeBlock lang="json" code={stixJson || '// Generating STIX 2.1 bundle...'} />
             )}
           </div>
+        </div>
+      )}
+
+      {tab === 'attck' && <AttckMatrixView artifacts={artifacts} reportText={reportText} />}
+
+      {tab === 'copilot' && (
+        <div className="panel-card" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          <div className="panel-card-header">
+            <h3 className="panel-title">
+              <MessageSquare size={16} color="#34d399" />
+              Ask SENTINEL Copilot ({activeCase.llm_model})
+            </h3>
+            <span className="status-pill online">Grounded in {artifacts.length} Case Artifacts</span>
+          </div>
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+            {[
+              'What was the initial access vector and first compromised host?',
+              'List all unique IOCs, attacker IPs, and persistence actions.',
+              'Summarize the highest-priority containment commands to run first.',
+            ].map((prompt) => (
+              <button
+                key={prompt}
+                type="button"
+                className="btn btn-sm"
+                disabled={copilotBusy}
+                onClick={() => handleAskCopilot(prompt)}
+              >
+                {prompt}
+              </button>
+            ))}
+          </div>
+
+          {copilotHistory.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', maxHeight: '380px', overflowY: 'auto' }}>
+              {copilotHistory.map((item, idx) => (
+                <div key={idx} style={{ display: 'flex', flexDirection: 'column', gap: '6px', padding: '10px 12px', borderRadius: '8px', background: '#080d19', border: '1px solid var(--border-subtle)' }}>
+                  <div style={{ fontSize: '0.83rem', fontWeight: 700, color: '#38bdf8' }}>
+                    Q: {item.question}
+                  </div>
+                  <div style={{ fontSize: '0.82rem' }}>
+                    <MarkdownView content={item.answer} />
+                  </div>
+                  <div className="mono" style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
+                    Model: {item.llm_model} • Evidence context: {item.referenced_artifacts} ranked artifacts
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleAskCopilot(copilotQ);
+            }}
+            style={{ display: 'flex', gap: '8px' }}
+          >
+            <input
+              className="input"
+              placeholder="Ask a follow-up question about hosts, users, IPs, decoded commands, or attack timeline..."
+              value={copilotQ}
+              onChange={(e) => setCopilotQ(e.target.value)}
+            />
+            <button type="submit" className="btn btn-primary" disabled={copilotBusy || !copilotQ.trim()}>
+              <Send size={14} /> {copilotBusy ? 'Thinking...' : 'Ask'}
+            </button>
+          </form>
+
+          {copilotErr && (
+            <div style={{ padding: '9px 12px', borderRadius: '8px', background: 'rgba(244, 63, 94, 0.12)', border: '1px solid rgba(244, 63, 94, 0.35)', color: '#fda4af', fontSize: '0.82rem' }}>
+              {copilotErr}
+            </div>
+          )}
         </div>
       )}
     </div>

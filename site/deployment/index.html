@@ -1056,12 +1056,19 @@
 <h2 id="option-1-docker-compose-deployment-recommended">Option 1: Docker Compose Deployment (Recommended)</h2>
 <p>Docker Compose builds one shared multi-stage <code>sentinel:latest</code> image (Node 20 React UI builder + Python 3.11 runtime with <code>libpcap-dev</code>, <code>tshark</code>, <code>procps</code>, <code>lsof</code>, <code>iproute2</code>, <code>yara-python</code>, <code>paramiko</code>, and CPU-only PyTorch) and orchestrates two isolated microservices:</p>
 <ul>
-<li><strong><code>sentinel-api</code></strong> (<code>sentinel_api</code>) — FastAPI ingestion, collector, and LangGraph backend on port <code>8000</code> (with <code>/health</code> readiness check)</li>
+<li><strong>Multi-Cloud &amp; Enterprise Override (<code>docker-compose.cloud-sso.yml</code>) &amp; Scaling Worker Profile:</strong>
+  <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="c1"># Mount host AWS/Azure/GCP/OCI CLI sessions into sentinel_api</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>docker<span class="w"> </span>compose<span class="w"> </span>-f<span class="w"> </span>docker-compose.yml<span class="w"> </span>-f<span class="w"> </span>docker-compose.cloud-sso.yml<span class="w"> </span>up<span class="w"> </span>-d
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="c1"># Start external dedicated worker container for heavy PCAP/Volatility jobs</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>docker<span class="w"> </span>compose<span class="w"> </span>--profile<span class="w"> </span>worker<span class="w"> </span>up<span class="w"> </span>-d
+</code></pre></div></li>
+<li><strong><code>sentinel-api</code></strong> (<code>sentinel_api</code>) — FastAPI ingestion, collectors, Syslog UDP <code>:5140/udp</code>, scheduler daemon, and LangGraph backend on port <code>8000</code></li>
 <li><strong><code>sentinel-ui</code></strong> (<code>sentinel_ui</code>) — Production React SPA static server and <code>/api/*</code> reverse proxy on port <code>8501</code></li>
 </ul>
 <h3 id="step-1-prepare-ollama-on-the-host">Step 1: Prepare Ollama on the Host</h3>
 <p>Containers reach Ollama via <code>http://host.docker.internal:11434</code> so inference runs natively on your host GPU / Apple Silicon Metal engine.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>ollama<span class="w"> </span>pull<span class="w"> </span>llama3.1
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>ollama<span class="w"> </span>pull<span class="w"> </span>llama3.1
 </code></pre></div>
 <blockquote>
 <p><strong>Linux Docker Engine Note:</strong> Ensure Ollama binds to <code>0.0.0.0</code> rather than <code>127.0.0.1</code> (e.g., <code>OLLAMA_HOST=0.0.0.0:11434 ollama serve</code>), or export <code>OLLAMA_BASE_URL</code> pointing to your inference host IP.</p>
@@ -1069,21 +1076,21 @@
 <h3 id="step-2-automated-cross-device-installer">Step 2: Automated Cross-Device Installer</h3>
 <p>The included installers configure the <code>sentinel</code> hostname (<code>127.0.0.1</code> / <code>::1</code>) in the host OS, flush DNS caches, ensure Docker Desktop is running (on macOS), and run <code>docker compose up -d --build</code>:</p>
 <p><strong>macOS / Linux:</strong>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/udaygr0ver/SENTINEL.git
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="nb">cd</span><span class="w"> </span>SENTINEL
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>./scripts/install.sh
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/udaygr0ver/SENTINEL.git
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="nb">cd</span><span class="w"> </span>SENTINEL
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>./scripts/install.sh
 </code></pre></div></p>
 <p><strong>Windows (Administrator PowerShell):</strong>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="n">git</span> <span class="n">clone</span> <span class="n">https</span><span class="p">://</span><span class="n">github</span><span class="p">.</span><span class="n">com</span><span class="p">/</span><span class="n">udaygr0ver</span><span class="p">/</span><span class="n">SENTINEL</span><span class="p">.</span><span class="n">git</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="nb">cd </span><span class="n">SENTINEL</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="p">.\</span><span class="n">scripts</span><span class="p">\</span><span class="n">install</span><span class="p">.</span><span class="n">ps1</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">git</span> <span class="n">clone</span> <span class="n">https</span><span class="p">://</span><span class="n">github</span><span class="p">.</span><span class="n">com</span><span class="p">/</span><span class="n">udaygr0ver</span><span class="p">/</span><span class="n">SENTINEL</span><span class="p">.</span><span class="n">git</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="nb">cd </span><span class="n">SENTINEL</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="p">.\</span><span class="n">scripts</span><span class="p">\</span><span class="n">install</span><span class="p">.</span><span class="n">ps1</span>
 </code></pre></div></p>
 <p>Installer flags:
 * <code>--hosts-only</code> (<code>-HostsOnly</code>): Only configure the <code>sentinel</code> host mapping without running Docker Compose.
 * <code>--skip-hosts</code> (<code>-SkipHosts</code>): Skip editing <code>/etc/hosts</code> and access SENTINEL via the zero-config RFC 6761 hostname <code>http://sentinel.localhost:8501</code>.</p>
 <h3 id="step-3-manual-docker-compose-launch">Step 3: Manual Docker Compose Launch</h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>-d<span class="w"> </span>--build
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>docker<span class="w"> </span>compose<span class="w"> </span>ps
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>-d<span class="w"> </span>--build
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>docker<span class="w"> </span>compose<span class="w"> </span>ps
 </code></pre></div>
 <h3 id="step-4-access-the-platform">Step 4: Access the Platform</h3>
 <ul>
@@ -1094,32 +1101,32 @@
 <p><code>docker-compose.yml</code> mounts two host paths into both containers:
 * <code>./data:/app/data</code> — Persists <code>sentinel.db</code> (SQLite case archive) and <code>chroma_db/</code> (MITRE ATT&amp;CK embeddings) across container rebuilds.
 * <code>./rules:/app/rules:ro</code> — Mounts Sigma YAML and YARA rules read-only. Restart after editing rules:
-  <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>docker<span class="w"> </span>compose<span class="w"> </span>restart<span class="w"> </span>sentinel-api<span class="w"> </span>sentinel-ui
+  <div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>docker<span class="w"> </span>compose<span class="w"> </span>restart<span class="w"> </span>sentinel-api<span class="w"> </span>sentinel-ui
 </code></pre></div></p>
 <h3 id="customizing-runtime-environment">Customizing Runtime Environment</h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nv">OLLAMA_BASE_URL</span><span class="o">=</span>http://10.10.20.15:11434<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="nv">SENTINEL_AIRGAPPED</span><span class="o">=</span><span class="m">0</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>-d
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="nv">OLLAMA_BASE_URL</span><span class="o">=</span>http://10.10.20.15:11434<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="nv">SENTINEL_AIRGAPPED</span><span class="o">=</span><span class="m">0</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>-d
 </code></pre></div>
 <h3 id="stopping-upgrading">Stopping &amp; Upgrading</h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>docker<span class="w"> </span>compose<span class="w"> </span>down
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>git<span class="w"> </span>pull<span class="w"> </span>origin<span class="w"> </span>main
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>-d<span class="w"> </span>--build
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>docker<span class="w"> </span>compose<span class="w"> </span>down
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>git<span class="w"> </span>pull<span class="w"> </span>origin<span class="w"> </span>main
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>-d<span class="w"> </span>--build
 </code></pre></div>
 <hr />
 <h2 id="option-2-bare-metal-local-setup-development">Option 2: Bare-Metal Local Setup (Development)</h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/udaygr0ver/SENTINEL.git
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="nb">cd</span><span class="w"> </span>SENTINEL
-<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>
-<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>python3<span class="w"> </span>-m<span class="w"> </span>venv<span class="w"> </span>venv
-<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="nb">source</span><span class="w"> </span>venv/bin/activate
-<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a>pip<span class="w"> </span>install<span class="w"> </span>--upgrade<span class="w"> </span>pip
-<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a>pip<span class="w"> </span>install<span class="w"> </span>-r<span class="w"> </span>requirements.txt
-<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a>
-<a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a><span class="nb">cd</span><span class="w"> </span>frontend<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>npm<span class="w"> </span>ci<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>npm<span class="w"> </span>run<span class="w"> </span>build<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">cd</span><span class="w"> </span>..
-<a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a>
-<a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a>uvicorn<span class="w"> </span>src.api:app<span class="w"> </span>--host<span class="w"> </span><span class="m">0</span>.0.0.0<span class="w"> </span>--port<span class="w"> </span><span class="m">8000</span>
-<a id="__codelineno-7-12" name="__codelineno-7-12" href="#__codelineno-7-12"></a>uvicorn<span class="w"> </span>src.ui_server:ui_app<span class="w"> </span>--host<span class="w"> </span><span class="m">0</span>.0.0.0<span class="w"> </span>--port<span class="w"> </span><span class="m">8501</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/udaygr0ver/SENTINEL.git
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="nb">cd</span><span class="w"> </span>SENTINEL
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>python3<span class="w"> </span>-m<span class="w"> </span>venv<span class="w"> </span>venv
+<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="nb">source</span><span class="w"> </span>venv/bin/activate
+<a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a>pip<span class="w"> </span>install<span class="w"> </span>--upgrade<span class="w"> </span>pip
+<a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a>pip<span class="w"> </span>install<span class="w"> </span>-r<span class="w"> </span>requirements.txt
+<a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a>
+<a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a><span class="nb">cd</span><span class="w"> </span>frontend<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>npm<span class="w"> </span>ci<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>npm<span class="w"> </span>run<span class="w"> </span>build<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">cd</span><span class="w"> </span>..
+<a id="__codelineno-8-10" name="__codelineno-8-10" href="#__codelineno-8-10"></a>
+<a id="__codelineno-8-11" name="__codelineno-8-11" href="#__codelineno-8-11"></a>uvicorn<span class="w"> </span>src.api:app<span class="w"> </span>--host<span class="w"> </span><span class="m">0</span>.0.0.0<span class="w"> </span>--port<span class="w"> </span><span class="m">8000</span>
+<a id="__codelineno-8-12" name="__codelineno-8-12" href="#__codelineno-8-12"></a>uvicorn<span class="w"> </span>src.ui_server:ui_app<span class="w"> </span>--host<span class="w"> </span><span class="m">0</span>.0.0.0<span class="w"> </span>--port<span class="w"> </span><span class="m">8501</span>
 </code></pre></div>
 <p><em>Legacy fallback UI (optional): <code>streamlit run src/app.py</code></em></p>
 <hr />
@@ -1158,19 +1165,39 @@
 <td style="text-align: left;">unset</td>
 <td style="text-align: left;">Optional Google Desktop OAuth Client ID for interactive GCP Device-Code SSO.</td>
 </tr>
+<tr>
+<td style="text-align: left;"><code>SENTINEL_API_KEY</code></td>
+<td style="text-align: left;">unset</td>
+<td style="text-align: left;">Single admin API key protecting <code>/api/v1/*</code> via <code>X-API-Key</code> / <code>Bearer</code>.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>SENTINEL_AUTH_TOKENS</code></td>
+<td style="text-align: left;">unset</td>
+<td style="text-align: left;">JSON map <code>{token: {user, role}}</code> enabling <code>admin</code>, <code>analyst</code>, and <code>viewer</code> RBAC roles.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>SENTINEL_WORKER_MODE</code></td>
+<td style="text-align: left;"><code>embedded</code></td>
+<td style="text-align: left;"><code>embedded</code> runs a 4-thread worker pool; <code>external</code> queues jobs in SQLite for <code>sentinel_worker</code>.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>SENTINEL_SYSLOG_PORT</code></td>
+<td style="text-align: left;"><code>5140</code></td>
+<td style="text-align: left;">UDP Syslog ingestion listener port bound at API startup.</td>
+</tr>
 </tbody>
 </table>
 <hr />
 <h2 id="running-tests-utilities-inside-docker">Running Tests &amp; Utilities Inside Docker</h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="c1"># Execute full automated test suite (34 tests)</span>
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>docker<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>sentinel_api<span class="w"> </span>pytest<span class="w"> </span>-v
-<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>
-<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="c1"># Run quantitative detection benchmark &amp; adversary emulation</span>
-<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a>docker<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>sentinel_api<span class="w"> </span>python3<span class="w"> </span>-m<span class="w"> </span>src.eval.benchmark
-<a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a>docker<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>sentinel_api<span class="w"> </span>python3<span class="w"> </span>-m<span class="w"> </span>src.eval.adversary_emulation
-<a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a>
-<a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a><span class="c1"># Refresh MITRE ATT&amp;CK STIX 2.1 embeddings (requires one-time internet access)</span>
-<a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a>docker<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>sentinel_api<span class="w"> </span>python3<span class="w"> </span>-m<span class="w"> </span>src.kb.ingest_mitre
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="c1"># Execute full automated test suite (38 tests)</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>docker<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>sentinel_api<span class="w"> </span>pytest<span class="w"> </span>-v
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>
+<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="c1"># Run quantitative detection benchmark &amp; adversary emulation</span>
+<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a>docker<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>sentinel_api<span class="w"> </span>python3<span class="w"> </span>-m<span class="w"> </span>src.eval.benchmark
+<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a>docker<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>sentinel_api<span class="w"> </span>python3<span class="w"> </span>-m<span class="w"> </span>src.eval.adversary_emulation
+<a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a>
+<a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a><span class="c1"># Refresh MITRE ATT&amp;CK STIX 2.1 embeddings (requires one-time internet access)</span>
+<a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a>docker<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>sentinel_api<span class="w"> </span>python3<span class="w"> </span>-m<span class="w"> </span>src.kb.ingest_mitre
 </code></pre></div>
 <hr />
 <h2 id="troubleshooting">Troubleshooting</h2>

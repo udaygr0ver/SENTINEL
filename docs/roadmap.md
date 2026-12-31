@@ -23,11 +23,11 @@ SENTINEL bridges the gap between passive log forwarders, cloud-bound AI copilots
 
 ## Engineering Roadmap
 
-### Current Release (`v3.0.0`)
-* **Containerized React + FastAPI Architecture:** Multi-stage Docker Compose deployment (`sentinel_api`, `sentinel_ui`) with CPU PyTorch, host Ollama bridge, `sentinel.localhost` zero-config DNS, and `scripts/install.sh` / `install.ps1` cross-device installers.
-* **Investigation Desk Acquisition Suite:** Drag-and-drop capture uploads, Remote SSH Device Collector (ephemeral `0600` key upload, PEM paste, password, SSH agent), and Multi-Cloud SSO Collector across AWS CloudTrail, Microsoft Azure, Google Cloud (GCP), and Oracle Cloud (OCI).
-* **Live Collection & Streaming Parsers:** Live OS scraper (`ps`, `lsof`/`ss`/`netstat`, Unified Log/Linux/Windows auth), SHA-256 watch-folder daemon, webhook/Syslog buffer, $O(1)$ PCAP/PCAPNG, Linux `auditd`, and Volatility 3.
-* **MCP & Evaluation Suite:** 9-tool JSON-RPC 2.0 stdio MCP server, deterministic multi-domain benchmark harness (`src/eval/benchmark.py`), and 5-technique Sigma containment verifier (`src/eval/adversary_emulation.py`).
+### Current Release (`v3.0.0` — Complete Platform Stack)
+* **Containerized React + FastAPI Architecture:** Multi-stage Docker Compose deployment (`sentinel_api`, `sentinel_ui`, optional `sentinel_worker` & `docker-compose.cloud-sso.yml`) with CPU PyTorch, host Ollama bridge, `sentinel.localhost` zero-config DNS, and `install.sh` / `install.ps1`.
+* **Cross-Platform Remote & Cloud SSO Suite:** Upload captures, Remote SSH (`0600` temp keys, host-key fingerprint pinning, `RejectPolicy`), Remote Windows WinRM (`WS-Man`), and Multi-Cloud SSO Collector across AWS, Azure, GCP, and Oracle Cloud.
+* **Autonomous Live Collectors & Enterprise Parsers:** Always-on Syslog UDP `:5140`, Live OS Scraper, Watch-Folder Poller, Webhook buffer, recurring `ScheduleMonitor`, $O(1)$ PCAP/PCAPNG, EVTX, Volatility 3, and native **Kubernetes Audit, Zeek JSON, Okta, Microsoft 365 & GitHub Audit** parsers (8 Sigma YAML rules + 3 YARA files).
+* **Analyst Experience & Security Controls:** 11-tab Investigation Dashboard featuring Interactive **MITRE ATT&CK Matrix**, **Ask SENTINEL Copilot**, Printable HTML Reports, Human-in-the-Loop SOAR Ticket Webhook Dispatch, optional RBAC tokens & immutable Audit Trail, 9-tool MCP stdio server, and 38 automated tests.
 
 ### Planned Enhancements
 * **v3.1 — Distributed Worker Queue & Kubernetes Helm Chart:** Offload multi-GB memory images and packet captures into background Celery/Redis workers with Prometheus metrics and Helm charts.

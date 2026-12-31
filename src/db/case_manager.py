@@ -152,5 +152,30 @@ def get_case(case_id: str):
         return case
     return None
 
+def delete_case(case_id: str) -> bool:
+    """Deletes a forensic case record from SQLite by ID."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM cases WHERE id = ?", (case_id,))
+    deleted = cursor.rowcount > 0
+    conn.commit()
+    conn.close()
+    return deleted
+
+
+def cleanup_stale_cases() -> int:
+    """Marks abandoned IN_PROGRESS cases from prior runs as INTERRUPTED."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute(
+        "UPDATE cases SET status = ?, report = COALESCE(report, ?) WHERE status = ?",
+        ("INTERRUPTED", "Investigation interrupted before completion (server restarted).", "IN_PROGRESS"),
+    )
+    updated = cursor.rowcount
+    conn.commit()
+    conn.close()
+    return updated
+
+
 # Initialize on import
 init_db()

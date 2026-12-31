@@ -180,12 +180,87 @@ def parse_linux_journal_json(out: str, hostname: str, limit: int = 60) -> list[F
     return artifacts
 
 
+def parse_windows_ps_json(out: str, hostname: str, limit: int = 100) -> list[ForensicArtifact]:
+    """Parse PowerShell `Get-CimInstance Win32_Process | ConvertTo-Json` into prioritized HOST_PROCESS records."""
+    now_iso = utc_now_iso()
+    rows = json.loads(out) if out.strip() else []
+    if isinstance(rows, dict):
+        rows = [rows]
+    artifacts: list[ForensicArtifact] = []
+    for row in rows:
+        cmdline = str(row.get("CommandLine") or row.get("Name") or "")
+        is_susp = _is_suspicious_cmdline(cmdline)
+        artifacts.append(
+            ForensicArtifact(
+                timestamp=now_iso,
+                source_type="HOST_PROCESS",
+                host=hostname,
+                user="LOCAL",
+                details=f"PID {row.get('ProcessId')}: {cmdline[:300]}",
+                ioc_detected=str(row.get("Name") or "suspicious_process") if is_susp else None,
+            )
+        )
+    flagged = [a for a in artifacts if a.ioc_detected]
+    normal = [a for a in artifacts if not a.ioc_detected]
+    return (flagged + normal)[:limit]
+
+
+def parse_windows_netstat_output(out: str, hostname: str, limit: int = 80) -> list[ForensicArtifact]:
+    """Parse Windows `netstat -ano` output into prioritized HOST_NETSTAT ForensicArtifacts."""
+    now_iso = utc_now_iso()
+    artifacts: list[ForensicArtifact] = []
+    for line in out.splitlines():
+        line = line.strip()
+        if not line.startswith(("TCP", "UDP")):
+            continue
+        cols = line.split()
+        if len(cols) < 4:
+            continue
+        proto, local_addr, remote_addr = cols[0], cols[1], cols[2]
+        state = cols[3] if len(cols) >= 4 else "ACTIVE"
+        remote_ip = remote_addr.rsplit(":", 1)[0]
+        remote_port = remote_addr.rsplit(":", 1)[-1] if ":" in remote_addr else ""
+        ioc = remote_ip if (_is_external_ip(remote_ip) or remote_port in _HIGH_RISK_PORTS) and state == "ESTABLISHED" else None
+        artifacts.append(
+            ForensicArtifact(
+                timestamp=now_iso,
+                source_type="HOST_NETSTAT",
+                host=hostname,
+                user="NETWORK",
+                details=f"Socket {proto} {local_addr} -> {remote_addr} [{state}]",
+                ioc_detected=ioc,
+            )
+        )
+    flagged = [a for a in artifacts if a.ioc_detected]
+    normal = [a for a in artifacts if not a.ioc_detected]
+    return (flagged + normal)[:limit]
+
+
+def parse_windows_wevtutil_output(out: str, hostname: str, limit: int = 50) -> list[ForensicArtifact]:
+    """Parse Windows `wevtutil qe Security /f:RenderedText` blocks into HOST_WIN_SECURITY records."""
+    now_iso = utc_now_iso()
+    artifacts: list[ForensicArtifact] = []
+    chunks = [c.strip() for c in out.split("Event[") if c.strip()]
+    for chunk in chunks[:limit]:
+        low = chunk.lower()
+        ioc = "auth_failure" if ("audit failure" in low or "4625" in low) else None
+        artifacts.append(
+            ForensicArtifact(
+                timestamp=now_iso,
+                source_type="HOST_WIN_SECURITY",
+                host=hostname,
+                user="LOCAL",
+                details=chunk[:300].replace("\n", " | "),
+                ioc_detected=ioc,
+            )
+        )
+    return artifacts
+
+
 def collect_processes(limit: int = 100) -> tuple[list[ForensicArtifact], str | None]:
     """Safely collect running process command lines from the local host."""
     sys_name = platform.system()
     hostname = socket.gethostname()
-    now_iso = utc_now_iso()
-    artifacts: list[ForensicArtifact] = []
 
     if sys_name == "Windows":
         rc, out, err = _run_cmd(
@@ -194,25 +269,9 @@ def collect_processes(limit: int = 100) -> tuple[list[ForensicArtifact], str | N
         if rc != 0:
             return [], f"Process scrape skipped: {err.strip()}"
         try:
-            rows = json.loads(out) if out.strip() else []
-            if isinstance(rows, dict):
-                rows = [rows]
-            for row in rows[:limit]:
-                cmdline = str(row.get("CommandLine") or row.get("Name") or "")
-                is_susp = _is_suspicious_cmdline(cmdline)
-                artifacts.append(
-                    ForensicArtifact(
-                        timestamp=now_iso,
-                        source_type="HOST_PROCESS",
-                        host=hostname,
-                        user="LOCAL",
-                        details=f"PID {row.get('ProcessId')}: {cmdline[:300]}",
-                        ioc_detected=str(row.get("Name") or "suspicious_process") if is_susp else None,
-                    )
-                )
+            return parse_windows_ps_json(out, hostname, limit=limit), None
         except Exception as exc:
             return [], f"Windows process parse warning: {exc}"
-        return artifacts, None
 
     # macOS / Linux POSIX `ps`
     rc, out, err = _run_cmd(["ps", "-eo", "pid,user,command"])
@@ -225,36 +284,12 @@ def collect_network_sockets(limit: int = 80) -> tuple[list[ForensicArtifact], st
     """Collect active network sockets (ESTABLISHED / LISTEN) from the local host."""
     sys_name = platform.system()
     hostname = socket.gethostname()
-    now_iso = utc_now_iso()
-    artifacts: list[ForensicArtifact] = []
 
     if sys_name == "Windows":
         rc, out, err = _run_cmd(["netstat", "-ano"])
         if rc != 0:
             return [], f"Socket scrape failed: {err.strip()}"
-        for line in out.splitlines():
-            line = line.strip()
-            if not line.startswith(("TCP", "UDP")):
-                continue
-            cols = line.split()
-            if len(cols) < 4:
-                continue
-            proto, local_addr, remote_addr = cols[0], cols[1], cols[2]
-            state = cols[3] if len(cols) >= 4 else "ACTIVE"
-            remote_ip = remote_addr.rsplit(":", 1)[0]
-            remote_port = remote_addr.rsplit(":", 1)[-1] if ":" in remote_addr else ""
-            ioc = remote_ip if (_is_external_ip(remote_ip) or remote_port in _HIGH_RISK_PORTS) and state == "ESTABLISHED" else None
-            artifacts.append(
-                ForensicArtifact(
-                    timestamp=now_iso,
-                    source_type="HOST_NETSTAT",
-                    host=hostname,
-                    user="NETWORK",
-                    details=f"Socket {proto} {local_addr} -> {remote_addr} [{state}]",
-                    ioc_detected=ioc,
-                )
-            )
-        return artifacts[:limit], None
+        return parse_windows_netstat_output(out, hostname, limit=limit), None
 
     # macOS / Linux `lsof -i -n -P`
     rc, out, err = _run_cmd(["lsof", "-i", "-n", "-P"])
@@ -310,18 +345,7 @@ def collect_os_auth_logs(minutes: int = 15, limit: int = 60) -> tuple[list[Foren
     elif sys_name == "Windows":
         rc, out, err = _run_cmd(["wevtutil", "qe", "Security", f"/c:{min(limit, 50)}", "/f:RenderedText", "/rd:true"])
         if rc == 0 and out.strip():
-            chunks = [c.strip() for c in out.split("Event[") if c.strip()]
-            for chunk in chunks[:limit]:
-                artifacts.append(
-                    ForensicArtifact(
-                        timestamp=utc_now_iso(),
-                        source_type="HOST_WIN_SECURITY",
-                        host=hostname,
-                        user="LOCAL",
-                        details=chunk[:300].replace("\n", " | "),
-                        ioc_detected=None,
-                    )
-                )
+            artifacts.extend(parse_windows_wevtutil_output(out, hostname, limit=limit))
         else:
             warnings.append(f"Windows Event Log note: {err.strip()}")
 

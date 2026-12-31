@@ -574,3 +574,256 @@ def test_gcp_oci_collectors_and_cloud_sso_flow_mocked():
         )
     assert oci_api.status_code == 200
     assert oci_api.json()["provider"] == "Oracle Cloud Audit Logs"
+
+
+def test_case_lifecycle_cleanup_and_delete(tmp_path):
+    import sqlite3
+    from src.db import case_manager
+
+    test_db = str(tmp_path / "test_sentinel.db")
+    with patch.object(case_manager, "DB_PATH", test_db):
+        case_manager.init_db()
+        cid = case_manager.create_case("llama3.1")
+        assert case_manager.get_case(cid)["status"] == "IN_PROGRESS"
+
+        updated = case_manager.cleanup_stale_cases()
+        assert updated == 1
+        assert case_manager.get_case(cid)["status"] == "INTERRUPTED"
+
+        client = TestClient(app)
+        del_r = client.delete(f"/api/v1/cases/{cid}")
+        assert del_r.status_code == 200
+        assert del_r.json()["status"] == "deleted"
+        assert case_manager.get_case(cid) is None
+        assert client.delete(f"/api/v1/cases/{cid}").status_code == 404
+        conn = sqlite3.connect(test_db)
+        assert conn.execute("SELECT COUNT(*) FROM cases").fetchone()[0] == 0
+        conn.close()
+
+
+def test_lifespan_syslog_status_and_case_copilot_mocked(tmp_path):
+    from src.db import case_manager
+
+    # Trigger lifespan cleanly on an ephemeral high port so system_status exercises SyslogUDPReceiver.is_alive()
+    with patch.dict("os.environ", {"SENTINEL_SYSLOG_HOST": "127.0.0.1", "SENTINEL_SYSLOG_PORT": "0"}):
+        with TestClient(app) as client:
+            st = client.get("/api/v1/system/status")
+            assert st.status_code == 200
+            assert st.json()["syslog_receiver_active"] is True
+
+    test_db = str(tmp_path / "copilot.db")
+    fake_llm = MagicMock()
+    fake_llm.invoke.return_value = SimpleNamespace(content="Host web-01 executed encoded PowerShell from 203.0.113.55 (T1059.001).")
+
+    with patch.object(case_manager, "DB_PATH", test_db):
+        case_manager.init_db()
+        cid = case_manager.create_case("llama3.1")
+        client = TestClient(app)
+        with patch("src.agent.copilot.get_llm", return_value=fake_llm):
+            ask_r = client.post(
+                f"/api/v1/cases/{cid}/ask",
+                json={"question": "Which host ran encoded PowerShell?"},
+            )
+            assert ask_r.status_code == 200
+            assert "web-01" in ask_r.json()["answer"]
+
+            snap_r = client.post(
+                "/api/v1/cases/live-ssh-1/ask",
+                json={
+                    "question": "What happened?",
+                    "snapshot_context": {"id": "live-ssh-1", "llm_model": "llama3.1", "artifacts": []},
+                },
+            )
+            assert snap_r.status_code == 200
+        assert client.post("/api/v1/cases/nonexistent-id/ask", json={"question": "hi"}).status_code == 404
+
+
+def test_enterprise_parsers_and_scheduler_api(tmp_path):
+    from src.db import case_manager
+    from src.parsers.enterprise_parser import parse_enterprise_logs
+    from src.parsers.sigma_scanner import scan_artifacts_with_sigma
+
+    # 1. K8s + Zeek + Okta + M365 + GitHub logs
+    ent_file = tmp_path / "enterprise.jsonl"
+    ent_file.write_text(
+        "\n".join([
+            json.dumps({
+                "kind": "Event",
+                "verb": "create",
+                "requestURI": "/api/v1/namespaces/prod/pods/web/exec",
+                "requestReceivedTimestamp": "2026-10-12T10:00:00Z",
+                "user": {"username": "ci-compromised"},
+                "sourceIPs": ["198.51.100.25"],
+                "objectRef": {"namespace": "prod", "resource": "pods", "subresource": "exec"},
+                "responseStatus": {"code": 200},
+            }),
+            json.dumps({
+                "ts": 1728720000.0,
+                "uid": "C1",
+                "id.orig_h": "10.0.0.9",
+                "id.resp_h": "45.33.32.156",
+                "id.resp_p": 4444,
+                "proto": "tcp",
+                "orig_bytes": 1200,
+                "resp_bytes": 500,
+            }),
+            json.dumps({
+                "published": "2026-10-12T10:02:00Z",
+                "eventType": "user.mfa.factor.deactivate",
+                "actor": {"alternateId": "admin@corp.com"},
+                "client": {"ipAddress": "203.0.113.11"},
+                "outcome": {"result": "SUCCESS"},
+                "displayMessage": "User deactivated MFA factor",
+            }),
+            json.dumps({
+                "CreationTime": "2026-10-12T10:03:00Z",
+                "Workload": "Exchange",
+                "Operation": "New-InboxRule",
+                "UserId": "victim@corp.com",
+                "ClientIP": "185.220.101.33",
+                "ResultStatus": "Succeeded",
+            }),
+            json.dumps({
+                "created_at": 1728720060000,
+                "action": "repo.destroy",
+                "actor": "rogue-dev",
+                "org": "acme",
+                "repo": "acme/secrets",
+                "actor_ip": "198.51.100.77",
+            }),
+        ])
+    )
+    arts = parse_enterprise_logs(str(ent_file))
+    types = {a.source_type for a in arts}
+    assert types == {"K8S_AUDIT", "ZEEK_CONN", "IDP_OKTA", "IDP_M365", "IDP_GITHUB"}
+    sigma_hits = scan_artifacts_with_sigma(arts)
+    assert len(sigma_hits) >= 2
+
+    # 2. Scheduler API CRUD + Run Now
+    drop_dir = tmp_path / "sched_drop"
+    drop_dir.mkdir()
+    test_db = str(tmp_path / "sched.db")
+    with patch.object(case_manager, "DB_PATH", test_db):
+        case_manager.init_db()
+        client = TestClient(app)
+        cr = client.post(
+            "/api/v1/schedules",
+            json={
+                "name": "Test Watch",
+                "target_type": "watch_folder",
+                "interval_minutes": 10,
+                "watch_dir": str(drop_dir),
+                "auto_investigate": False,
+            },
+        )
+        assert cr.status_code == 200
+        sid = cr.json()["id"]
+        assert any(s["id"] == sid for s in client.get("/api/v1/schedules").json()["schedules"])
+        run_r = client.post(f"/api/v1/schedules/{sid}/run")
+        assert run_r.status_code == 200
+        assert client.delete(f"/api/v1/schedules/{sid}").status_code == 200
+
+
+def test_winrm_ssh_pinning_soar_auth_audit_and_worker(tmp_path):
+    import base64
+    from src import worker
+    from src.collectors.ssh_collector import collect_remote_ssh_telemetry
+    from src.collectors.winrm_collector import collect_remote_winrm_telemetry
+    from src.db import case_manager
+
+    # 1. SSH host-key fingerprint mismatch raises PermissionError -> API 403
+    mock_key = MagicMock()
+    mock_key.asbytes.return_value = b"ssh-ed25519-fake-host-key"
+    mock_transport = MagicMock()
+    mock_transport.get_remote_server_key.return_value = mock_key
+    mock_client = MagicMock()
+    mock_client.get_transport.return_value = mock_transport
+
+    with patch("src.collectors.ssh_collector.paramiko.SSHClient", return_value=mock_client):
+        try:
+            collect_remote_ssh_telemetry(
+                host="10.0.1.5",
+                username="ubuntu",
+                password="pw",
+                expected_host_fingerprint="SHA256:WrongFingerprintValue",
+            )
+            assert False, "Expected PermissionError on fingerprint mismatch"
+        except PermissionError:
+            pass
+
+    # 2. WinRM SOAP collector mocked
+    def _b64(s: str) -> str:
+        return base64.b64encode(s.encode("utf-8")).decode("ascii")
+
+    winrm_responses = iter([
+        "<s:Envelope xmlns:s='http://www.w3.org/2003/05/soap-envelope' xmlns:rsp='http://schemas.microsoft.com/wbem/wsman/1/windows/shell'><s:Body><rsp:Shell><rsp:ShellId>SH1</rsp:ShellId></rsp:Shell></s:Body></s:Envelope>",
+        "<s:Envelope xmlns:s='http://www.w3.org/2003/05/soap-envelope' xmlns:rsp='http://schemas.microsoft.com/wbem/wsman/1/windows/shell'><s:Body><rsp:CommandResponse><rsp:CommandId>C1</rsp:CommandId></rsp:CommandResponse></s:Body></s:Envelope>",
+        f"<s:Envelope xmlns:s='http://www.w3.org/2003/05/soap-envelope' xmlns:rsp='http://schemas.microsoft.com/wbem/wsman/1/windows/shell'><s:Body><rsp:ReceiveResponse><rsp:Stream Name='stdout'>{_b64('WIN-DC01')}</rsp:Stream></rsp:ReceiveResponse></s:Body></s:Envelope>",
+        "<s:Envelope xmlns:s='http://www.w3.org/2003/05/soap-envelope' xmlns:rsp='http://schemas.microsoft.com/wbem/wsman/1/windows/shell'><s:Body><rsp:CommandResponse><rsp:CommandId>C2</rsp:CommandId></rsp:CommandResponse></s:Body></s:Envelope>",
+        f"<s:Envelope xmlns:s='http://www.w3.org/2003/05/soap-envelope' xmlns:rsp='http://schemas.microsoft.com/wbem/wsman/1/windows/shell'><s:Body><rsp:ReceiveResponse><rsp:Stream Name='stdout'>{_b64(json.dumps([{'ProcessId': 444, 'Name': 'powershell.exe', 'CommandLine': 'powershell -enc SQBFAFgAIAAoAE4AZQB3AC0ATwBiAGoAZQBjAHQAKQA='}]))}</rsp:Stream></rsp:ReceiveResponse></s:Body></s:Envelope>",
+        "<s:Envelope xmlns:s='http://www.w3.org/2003/05/soap-envelope' xmlns:rsp='http://schemas.microsoft.com/wbem/wsman/1/windows/shell'><s:Body><rsp:CommandResponse><rsp:CommandId>C3</rsp:CommandId></rsp:CommandResponse></s:Body></s:Envelope>",
+        f"<s:Envelope xmlns:s='http://www.w3.org/2003/05/soap-envelope' xmlns:rsp='http://schemas.microsoft.com/wbem/wsman/1/windows/shell'><s:Body><rsp:ReceiveResponse><rsp:Stream Name='stdout'>{_b64('TCP 10.0.0.5:49152 198.51.100.22:4444 ESTABLISHED')}</rsp:Stream></rsp:ReceiveResponse></s:Body></s:Envelope>",
+        "<s:Envelope xmlns:s='http://www.w3.org/2003/05/soap-envelope' xmlns:rsp='http://schemas.microsoft.com/wbem/wsman/1/windows/shell'><s:Body><rsp:CommandResponse><rsp:CommandId>C4</rsp:CommandId></rsp:CommandResponse></s:Body></s:Envelope>",
+        f"<s:Envelope xmlns:s='http://www.w3.org/2003/05/soap-envelope' xmlns:rsp='http://schemas.microsoft.com/wbem/wsman/1/windows/shell'><s:Body><rsp:ReceiveResponse><rsp:Stream Name='stdout'>{_b64('Event[0]: Log Name: Security | Audit Failure | Event ID: 4625')}</rsp:Stream></rsp:ReceiveResponse></s:Body></s:Envelope>",
+        "<s:Envelope xmlns:s='http://www.w3.org/2003/05/soap-envelope'/>",
+    ])
+
+    def fake_winrm_post(*args, **kwargs):
+        return SimpleNamespace(status_code=200, text=next(winrm_responses))
+
+    with patch("src.collectors.winrm_collector.requests.post", side_effect=fake_winrm_post):
+        wres = collect_remote_winrm_telemetry(host="10.0.0.5", username="Administrator", password="pw")
+
+    assert wres["hostname"] == "WIN-DC01"
+    assert wres["sources"]["processes"] == 1
+    assert wres["sources"]["network_sockets"] == 1
+    assert wres["sources"]["auth_security_logs"] == 1
+    assert wres["sources"]["sigma_matches"] >= 1
+
+    # 3. SOAR Dispatch, Optional RBAC Middleware, Audit Log, & Worker Queue
+    test_db = str(tmp_path / "sec_worker.db")
+    tokens = json.dumps({"tok-view": {"user": "bob", "role": "viewer"}, "tok-adm": {"user": "alice", "role": "admin"}})
+    with patch.object(case_manager, "DB_PATH", test_db), \
+         patch.dict("os.environ", {"SENTINEL_AUTH_TOKENS": tokens}):
+        case_manager.init_db()
+        cid = case_manager.create_case("llama3.1")
+        client = TestClient(app)
+
+        assert client.get("/api/v1/cases").status_code == 401
+        assert client.get("/api/v1/cases", headers={"X-API-Key": "tok-view"}).status_code == 200
+        assert client.delete(f"/api/v1/cases/{cid}", headers={"X-API-Key": "tok-view"}).status_code == 403
+
+        # SSRF guard blocks 127.0.0.1 without allow_internal=true
+        ssrf = client.post(
+            f"/api/v1/cases/{cid}/dispatch",
+            headers={"X-API-Key": "tok-adm"},
+            json={"action_type": "ticket_webhook", "target_url": "http://127.0.0.1:9999/hook", "dry_run": True, "confirmed": False},
+        )
+        assert ssrf.status_code == 400
+
+        dry = client.post(
+            f"/api/v1/cases/{cid}/dispatch",
+            headers={"X-API-Key": "tok-adm"},
+            json={"action_type": "ticket_webhook", "target_url": "https://jira.example.com/hook", "dry_run": True, "confirmed": False},
+        )
+        assert dry.status_code == 200
+        assert dry.json()["status"] == "dry_run"
+
+        with patch("src.api.collect_remote_winrm_telemetry", return_value=wres):
+            wr = client.post(
+                "/api/v1/collect/winrm",
+                headers={"X-API-Key": "tok-adm"},
+                json={"host": "10.0.0.5", "username": "Administrator", "password": "pw", "auto_investigate": False},
+            )
+            assert wr.status_code == 200
+            assert wr.json()["hostname"] == "WIN-DC01"
+
+        audit = client.get("/api/v1/audit", headers={"X-API-Key": "tok-view"})
+        assert audit.status_code == 200
+        assert len(audit.json()["events"]) >= 2
+
+        jid = worker.enqueue_job(cid, {"llm_model": "llama3.1"})
+        claimed = worker.claim_next_queued_job()
+        assert claimed is not None and claimed["id"] == jid
+        worker.update_job_status(jid, "COMPLETED")
+        assert client.get("/api/v1/jobs", headers={"X-API-Key": "tok-view"}).status_code == 200

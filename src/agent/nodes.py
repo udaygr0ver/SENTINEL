@@ -22,6 +22,7 @@ from src.agent.tools import (
 from src.kb.retriever import get_mitre_mapping
 from src.parsers.cloud_parser import parse_cloud_logs
 from src.parsers.eml_parser import parse_eml
+from src.parsers.enterprise_parser import parse_enterprise_logs
 from src.parsers.evtx_parser import parse_evtx
 from src.parsers.linux_parser import parse_linux_logs
 from src.parsers.mem_parser import parse_memory
@@ -68,8 +69,10 @@ def parser_node(state: AgentState):
             artifacts.extend(parse_eml(fp))
         elif lower.endswith((".log", ".audit")):
             artifacts.extend(parse_linux_logs(fp))
+            artifacts.extend(parse_enterprise_logs(fp))
         elif lower.endswith((".json", ".jsonl")):
             artifacts.extend(parse_cloud_logs(fp))
+            artifacts.extend(parse_enterprise_logs(fp))
 
         artifacts.extend(scan_file(fp))
 
@@ -97,7 +100,7 @@ def endpoint_analyst_node(state: AgentState):
     artifacts = state.get("artifacts", [])
     endpoint_arts = [
         a for a in artifacts
-        if a.source_type.startswith(("EVTX_", "SIGMA_", "LINUX_", "CLOUD_", "HOST_", "WEBHOOK_", "SYSLOG_"))
+        if a.source_type.startswith(("EVTX_", "SIGMA_", "LINUX_", "CLOUD_", "HOST_", "WEBHOOK_", "SYSLOG_", "K8S_", "IDP_"))
         and a.source_type != "HOST_NETSTAT"
     ]
 
@@ -136,7 +139,10 @@ def network_analyst_node(state: AgentState):
     """Analyzes PCAP and live socket telemetry with entropy & IP/domain lookup tool support."""
     print("--- NETWORK ANALYST ---")
     artifacts = state.get("artifacts", [])
-    net_arts = [a for a in artifacts if "PCAP" in a.source_type or a.source_type == "HOST_NETSTAT"]
+    net_arts = [
+        a for a in artifacts
+        if "PCAP" in a.source_type or a.source_type == "HOST_NETSTAT" or a.source_type.startswith("ZEEK_")
+    ]
 
     if not net_arts:
         return {"network_summary": "No network artifacts provided."}

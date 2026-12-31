@@ -1,0 +1,9 @@
+# Optional override to expose host Cloud CLI / SSO sessions inside sentinel-api:
+#   docker compose -f docker-compose.yml -f docker-compose.cloud-sso.yml up -d
+services:
+  sentinel-api:
+    volumes:
+      - ${HOME}/.aws:/root/.aws:ro
+      - ${HOME}/.azure:/root/.azure:ro
+      - ${HOME}/.config/gcloud:/root/.config/gcloud:ro
+      - ${HOME}/.oci:/root/.oci:ro

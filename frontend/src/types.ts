@@ -90,6 +90,10 @@ export interface SystemStatus {
   sigma_rules: SigmaRuleMeta[];
   yara_files: YaraFileMeta[];
   yara_total_rules: number;
+  syslog_receiver_active?: boolean;
+  syslog_port?: number;
+  auth_enabled?: boolean;
+  worker_mode?: string;
 }
 
 export interface BenchmarkScenarioResult {
@@ -177,6 +181,22 @@ export interface SSHCollectPayload {
   include_logs: boolean;
   log_minutes: number;
   custom_log_path?: string;
+  expected_host_fingerprint?: string;
+  strict_host_key?: boolean;
+  auto_investigate: boolean;
+  llm_model: string;
+}
+
+export interface WinRMCollectPayload {
+  host: string;
+  username: string;
+  password: string;
+  port: number;
+  use_ssl: boolean;
+  verify_ssl: boolean;
+  include_processes: boolean;
+  include_sockets: boolean;
+  include_logs: boolean;
   auto_investigate: boolean;
   llm_model: string;
 }
@@ -305,4 +325,56 @@ export interface CloudCollectResponse {
   artifacts_count: number;
   artifacts: ForensicArtifact[];
   case_id?: string | null;
+}
+
+export interface CaseAskResponse {
+  case_id: string;
+  llm_model: string;
+  question: string;
+  answer: string;
+  referenced_artifacts: number;
+}
+
+export interface ScheduleJob {
+  id: string;
+  name: string;
+  target_type: 'watch_folder' | 'host_scrape';
+  interval_minutes: number;
+  config: Record<string, unknown>;
+  auto_investigate: boolean;
+  llm_model: string;
+  enabled: boolean;
+  last_run_at?: string | null;
+  last_status?: string | null;
+  last_hits: number;
+}
+
+export interface SoarDispatchResponse {
+  status: string;
+  action_type: string;
+  target?: string;
+  http_status?: number;
+  command?: string;
+  note?: string;
+  payload?: Record<string, unknown>;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  timestamp: string;
+  actor: string;
+  action: string;
+  target: string;
+  status: string;
+  details: string;
+}
+
+export interface WorkerJobEntry {
+  id: string;
+  case_id: string;
+  status: string;
+  created_at: string;
+  started_at?: string | null;
+  completed_at?: string | null;
+  error?: string | null;
 }

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 import glob
 import json
 import os
@@ -16,12 +17,13 @@ import yaml
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from fastapi import BackgroundTasks, Body, FastAPI, File, Form, HTTPException, Response, UploadFile
+from fastapi import BackgroundTasks, Body, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from src.agent.copilot import answer_case_question
 from src.agent.graph import build_forensic_graph
 from src.collectors.cloud_collector import (
     collect_aws_cloudtrail,
@@ -39,23 +41,118 @@ from src.collectors.cloud_sso import (
     start_cloud_sso,
 )
 from src.collectors.host_scraper import collect_live_host_telemetry
-from src.collectors.live_ingest import clear_live_buffer, get_live_buffer, ingest_webhook_events
+from src.collectors.live_ingest import SyslogUDPReceiver, clear_live_buffer, get_live_buffer, ingest_webhook_events
+from src.collectors.scheduler import (
+    ScheduleMonitor,
+    create_schedule,
+    delete_schedule,
+    execute_schedule,
+    get_schedule,
+    list_schedules,
+)
 from src.collectors.ssh_collector import collect_remote_ssh_telemetry
 from src.collectors.watch_folder import scan_watch_folder
-from src.db.case_manager import create_case, fail_case, get_all_cases, get_case, update_case
+from src.collectors.winrm_collector import collect_remote_winrm_telemetry
+from src.db.audit_auth import (
+    authenticate_headers,
+    get_audit_logs,
+    init_audit_table,
+    is_auth_enabled,
+    record_audit_event,
+)
+from src.db.case_manager import (
+    cleanup_stale_cases,
+    create_case,
+    delete_case,
+    fail_case,
+    get_all_cases,
+    get_case,
+    update_case,
+)
 from src.enrichment.threat_intel import enrich_iocs
 from src.eval.adversary_emulation import run_adversary_emulation
 from src.eval.benchmark import run_benchmark
+from src.reporting.soar_dispatcher import dispatch_soar_action
 from src.reporting.stix_exporter import generate_stix_bundle
 from src.schema import ForensicArtifact
+from src.worker import JobDispatcher, list_jobs
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FRONTEND_DIST = os.path.join(ROOT_DIR, "frontend", "dist")
+
+
+_DISPATCHER = JobDispatcher(max_workers=int(os.environ.get("SENTINEL_WORKER_THREADS", "4")))
+
+
+def _enqueue_analysis(
+    case_id: str,
+    file_paths: list[str],
+    llm_model: str,
+    vt_key: str = "",
+    abuse_key: str = "",
+    initial_artifacts: Optional[list[ForensicArtifact]] = None,
+) -> str:
+    payload = {
+        "file_paths": file_paths,
+        "llm_model": llm_model,
+        "vt_key": vt_key,
+        "abuse_key": abuse_key,
+        "initial_artifacts": [a.model_dump() for a in (initial_artifacts or [])],
+    }
+    return _DISPATCHER.submit(
+        case_id,
+        payload,
+        run_analysis_task,
+        case_id,
+        file_paths,
+        llm_model,
+        vt_key,
+        abuse_key,
+        initial_artifacts,
+    )
+
+
+def _launch_scheduled_case(model: str, arts: list[ForensicArtifact]) -> str:
+    cid = create_case(model)
+    _enqueue_analysis(cid, [], model, "", "", arts)
+    return cid
+
+
+@asynccontextmanager
+async def lifespan(application: FastAPI):
+    cleanup_stale_cases()
+    init_audit_table()
+    syslog_rx: Optional[SyslogUDPReceiver] = None
+    if os.environ.get("SENTINEL_ENABLE_SYSLOG", "1") == "1":
+        syslog_host = os.environ.get("SENTINEL_SYSLOG_HOST", "0.0.0.0")
+        syslog_port = int(os.environ.get("SENTINEL_SYSLOG_PORT", "5140"))
+        try:
+            syslog_rx = SyslogUDPReceiver(host=syslog_host, port=syslog_port)
+            syslog_rx.start()
+        except OSError as exc:
+            print(f"Syslog UDP listener skipped on {syslog_host}:{syslog_port}: {exc}")
+            syslog_rx = None
+    application.state.syslog_receiver = syslog_rx
+
+    sched_mon: Optional[ScheduleMonitor] = None
+    if os.environ.get("SENTINEL_ENABLE_SCHEDULER", "1") == "1":
+        sched_mon = ScheduleMonitor(auto_case_callback=_launch_scheduled_case)
+        sched_mon.start()
+    application.state.schedule_monitor = sched_mon
+    try:
+        yield
+    finally:
+        if sched_mon is not None:
+            sched_mon.stop()
+        if syslog_rx is not None:
+            syslog_rx.stop()
+
 
 app = FastAPI(
     title="SENTINEL API",
     description="Self-Hosted Autonomous Multi-Agent DFIR Backend",
     version="3.0.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -65,6 +162,26 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def auth_rbac_middleware(request: Request, call_next):
+    if request.method == "OPTIONS" or not request.url.path.startswith("/api/v1"):
+        return await call_next(request)
+    ok, principal, err = authenticate_headers(request.headers)
+    if not ok:
+        return JSONResponse(status_code=401, content={"detail": err})
+    role = principal.get("role", "admin")
+    if is_auth_enabled():
+        if role == "viewer" and request.method in ("POST", "DELETE", "PUT", "PATCH") and not request.url.path.endswith("/ask"):
+            return JSONResponse(status_code=403, content={"detail": "Read-only viewer role cannot modify or trigger actions."})
+        if role != "admin" and (
+            (request.method == "DELETE" and "/cases/" in request.url.path)
+            or request.url.path.endswith("/dispatch")
+        ):
+            return JSONResponse(status_code=403, content={"detail": "Admin role required for case deletion or SOAR dispatch."})
+    request.state.principal = principal
+    return await call_next(request)
 
 _PROGRESS_LOCK = threading.Lock()
 CASE_PROGRESS: dict[str, dict[str, Any]] = {}
@@ -223,7 +340,8 @@ async def analyze_artifacts(
             shutil.copyfileobj(file.file, buffer)
         file_paths.append(fp)
 
-    background_tasks.add_task(run_analysis_task, case_id, file_paths, llm_model, vt_key or "", abuse_key or "")
+    _enqueue_analysis(case_id, file_paths, llm_model, vt_key or "", abuse_key or "")
+    record_audit_event("analyst", "ANALYZE_UPLOAD", case_id, "STARTED", f"{len(file_paths)} file(s)")
     return {"status": "Analysis Started", "case_id": case_id}
 
 
@@ -253,7 +371,8 @@ async def run_bundled_demo(
         shutil.copy2(src_fp, dst_fp)
         staged_paths.append(dst_fp)
 
-    background_tasks.add_task(run_analysis_task, case_id, staged_paths, llm_model, "", "")
+    _enqueue_analysis(case_id, staged_paths, llm_model, "", "")
+    record_audit_event("analyst", "DEMO_ANALYSIS", case_id, "STARTED", "Bundled demo attack trace")
     return {
         "status": "Analysis Started",
         "case_id": case_id,
@@ -283,7 +402,7 @@ async def ingest_webhook(
     if auto_investigate and result["artifacts"]:
         case_id = create_case(llm_model)
         arts = [ForensicArtifact(**a) for a in result["artifacts"]]
-        background_tasks.add_task(run_analysis_task, case_id, [], llm_model, "", "", arts)
+        _enqueue_analysis(case_id, [], llm_model, "", "", arts)
 
     return {**result, "case_id": case_id}
 
@@ -308,7 +427,7 @@ async def scrape_live_host(
     case_id = None
     if auto_investigate and res["artifacts"]:
         case_id = create_case(llm_model)
-        background_tasks.add_task(run_analysis_task, case_id, [], llm_model, "", "", res["artifacts"])
+        _enqueue_analysis(case_id, [], llm_model, "", "", res["artifacts"])
 
     return {
         "os_platform": res["os_platform"],
@@ -335,6 +454,22 @@ class SSHCollectRequest(BaseModel):
     include_logs: bool = True
     log_minutes: int = 15
     custom_log_path: Optional[str] = None
+    expected_host_fingerprint: Optional[str] = None
+    strict_host_key: bool = False
+    auto_investigate: bool = True
+    llm_model: str = "llama3.1"
+
+
+class WinRMCollectRequest(BaseModel):
+    host: str
+    username: str
+    password: str
+    port: int = 5986
+    use_ssl: bool = True
+    verify_ssl: bool = False
+    include_processes: bool = True
+    include_sockets: bool = True
+    include_logs: bool = True
     auto_investigate: bool = True
     llm_model: str = "llama3.1"
 
@@ -385,11 +520,28 @@ class CloudSSOStartRequest(BaseModel):
     gcp_oauth_client_secret: Optional[str] = None
 
 
+class CaseAskRequest(BaseModel):
+    question: str
+    llm_model: Optional[str] = None
+    snapshot_context: Optional[dict[str, Any]] = None
+
+
+class SoarDispatchRequest(BaseModel):
+    action_type: str  # "ticket_webhook" or "containment_preview"
+    target_url: Optional[str] = None
+    command: Optional[str] = None
+    allow_internal: bool = False
+    dry_run: bool = True
+    confirmed: bool = False
+    snapshot_context: Optional[dict[str, Any]] = None
+
+
 def _finalize_ssh_collection(
     background_tasks: BackgroundTasks,
     res: dict[str, Any],
     auto_investigate: bool,
     llm_model: str,
+    action_name: str = "SSH_COLLECT",
 ) -> dict[str, Any]:
     case_id = None
     if auto_investigate and res["artifacts"]:
@@ -398,11 +550,12 @@ def _finalize_ssh_collection(
             case_id,
             status="IN_PROGRESS",
             progress=5,
-            current_stage=f"Queued Remote SSH Telemetry ({res['hostname']})",
+            current_stage=f"Queued Remote Telemetry ({res['hostname']})",
             completed_nodes=[],
             logs=[],
         )
-        background_tasks.add_task(run_analysis_task, case_id, [], llm_model, "", "", res["artifacts"])
+        _enqueue_analysis(case_id, [], llm_model, "", "", res["artifacts"])
+    record_audit_event("analyst", action_name, res.get("hostname", res["target_host"]), "OK", f"{len(res['artifacts'])} artifacts")
 
     return {
         "target_host": res["target_host"],
@@ -434,13 +587,40 @@ async def collect_ssh_endpoint(background_tasks: BackgroundTasks, req: SSHCollec
             include_logs=req.include_logs,
             log_minutes=req.log_minutes,
             custom_log_path=req.custom_log_path,
+            expected_host_fingerprint=req.expected_host_fingerprint,
+            strict_host_key=req.strict_host_key,
         )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"SSH collection failed: {exc}")
 
     return _finalize_ssh_collection(background_tasks, res, req.auto_investigate, req.llm_model)
+
+
+@app.post("/api/v1/collect/winrm")
+async def collect_winrm_endpoint(background_tasks: BackgroundTasks, req: WinRMCollectRequest):
+    """Collect remote Windows processes, netstat sockets, and Security event logs over WinRM (WS-Man)."""
+    try:
+        res = collect_remote_winrm_telemetry(
+            host=req.host,
+            username=req.username,
+            password=req.password,
+            port=req.port,
+            use_ssl=req.use_ssl,
+            verify_ssl=req.verify_ssl,
+            include_processes=req.include_processes,
+            include_sockets=req.include_sockets,
+            include_logs=req.include_logs,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"WinRM collection failed: {exc}")
+
+    return _finalize_ssh_collection(background_tasks, res, req.auto_investigate, req.llm_model, action_name="WINRM_COLLECT")
 
 
 @app.post("/api/v1/collect/ssh/upload")
@@ -456,6 +636,8 @@ async def collect_ssh_with_uploaded_key(
     include_logs: bool = Form(True),
     log_minutes: int = Form(15),
     custom_log_path: Optional[str] = Form(None),
+    expected_host_fingerprint: Optional[str] = Form(None),
+    strict_host_key: bool = Form(False),
     auto_investigate: bool = Form(True),
     llm_model: str = Form("llama3.1"),
 ):
@@ -492,7 +674,11 @@ async def collect_ssh_with_uploaded_key(
             include_logs=include_logs,
             log_minutes=log_minutes,
             custom_log_path=custom_log_path,
+            expected_host_fingerprint=expected_host_fingerprint,
+            strict_host_key=strict_host_key,
         )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
@@ -657,7 +843,8 @@ async def collect_cloud_endpoint(background_tasks: BackgroundTasks, req: CloudCo
             completed_nodes=[],
             logs=[],
         )
-        background_tasks.add_task(run_analysis_task, case_id, [], req.llm_model, "", "", res["artifacts"])
+        _enqueue_analysis(case_id, [], req.llm_model, "", "", res["artifacts"])
+    record_audit_event("analyst", "CLOUD_PULL", res["provider"], "OK", f"{len(res['artifacts'])} artifacts")
 
     return {
         **{k: v for k, v in res.items() if k != "artifacts"},
@@ -680,6 +867,59 @@ def trigger_watch_scan(watch_dir: str = "watch_drop", auto_investigate: bool = F
         "sigma_hits": res["sigma_hits"],
         "case_id": res["case_id"],
     }
+
+
+class ScheduleCreateRequest(BaseModel):
+    name: str
+    target_type: str = "watch_folder"  # "watch_folder" or "host_scrape"
+    interval_minutes: int = 15
+    watch_dir: str = "watch_drop"
+    auto_investigate: bool = True
+    llm_model: str = "llama3.1"
+
+
+@app.get("/api/v1/schedules")
+def list_schedules_endpoint():
+    """List recurring collector polling schedules."""
+    return {"schedules": list_schedules()}
+
+
+@app.post("/api/v1/schedules")
+def create_schedule_endpoint(req: ScheduleCreateRequest):
+    """Create a recurring Watch-Folder or Host-Scraper schedule."""
+    try:
+        cfg = (
+            {"watch_dir": req.watch_dir}
+            if req.target_type == "watch_folder"
+            else {"include_processes": True, "include_sockets": True, "include_logs": False}
+        )
+        return create_schedule(
+            name=req.name,
+            target_type=req.target_type,
+            interval_minutes=req.interval_minutes,
+            config=cfg,
+            auto_investigate=req.auto_investigate,
+            llm_model=req.llm_model,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.delete("/api/v1/schedules/{schedule_id}")
+def delete_schedule_endpoint(schedule_id: str):
+    """Delete a recurring schedule."""
+    if not delete_schedule(schedule_id):
+        raise HTTPException(status_code=404, detail="Schedule not found")
+    return {"status": "deleted", "schedule_id": schedule_id}
+
+
+@app.post("/api/v1/schedules/{schedule_id}/run")
+def run_schedule_endpoint(schedule_id: str):
+    """Trigger a schedule immediately."""
+    sched = get_schedule(schedule_id)
+    if not sched:
+        raise HTTPException(status_code=404, detail="Schedule not found")
+    return execute_schedule(sched, auto_case_callback=_launch_scheduled_case)
 
 
 @app.get("/api/v1/live/telemetry")
@@ -709,6 +949,81 @@ def get_case_details(case_id: str):
     if not case:
         raise HTTPException(status_code=404, detail="Case not found")
     return case
+
+
+@app.delete("/api/v1/cases/{case_id}")
+def delete_case_endpoint(case_id: str, request: Request):
+    """Deletes an archived case from SQLite."""
+    if not delete_case(case_id):
+        raise HTTPException(status_code=404, detail="Case not found")
+    with _PROGRESS_LOCK:
+        CASE_PROGRESS.pop(case_id, None)
+    principal = getattr(request.state, "principal", {"user": "analyst"})
+    record_audit_event(principal.get("user", "analyst"), "CASE_DELETE", case_id, "DELETED")
+    return {"status": "deleted", "case_id": case_id}
+
+
+@app.post("/api/v1/cases/{case_id}/dispatch")
+def dispatch_soar_endpoint(case_id: str, req: SoarDispatchRequest, request: Request):
+    """Dispatch human-approved SOC tickets or containment commands with strict validation and audit logging."""
+    case = get_case(case_id)
+    if not case:
+        if req.snapshot_context:
+            case = {**req.snapshot_context, "id": case_id}
+        else:
+            raise HTTPException(status_code=404, detail="Case not found")
+    principal = getattr(request.state, "principal", {"user": "analyst"})
+    try:
+        return dispatch_soar_action(
+            case,
+            action_type=req.action_type,
+            target_url=req.target_url,
+            command=req.command,
+            allow_internal=req.allow_internal,
+            dry_run=req.dry_run,
+            confirmed=req.confirmed,
+            actor=principal.get("user", "analyst"),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"SOAR dispatch failed: {exc}")
+
+
+@app.get("/api/v1/audit")
+def list_audit_logs_endpoint(limit: int = 100):
+    """Return immutable analyst audit log entries."""
+    return {"events": get_audit_logs(limit=limit)}
+
+
+@app.get("/api/v1/jobs")
+def list_worker_jobs_endpoint(limit: int = 50):
+    """Return persisted background worker queue jobs."""
+    return {"jobs": list_jobs(limit=limit), "worker_mode": os.environ.get("SENTINEL_WORKER_MODE", "embedded")}
+
+
+@app.post("/api/v1/cases/cleanup")
+def cleanup_cases_endpoint():
+    """Marks abandoned IN_PROGRESS cases as INTERRUPTED."""
+    updated = cleanup_stale_cases()
+    return {"status": "cleaned", "updated": updated}
+
+
+@app.post("/api/v1/cases/{case_id}/ask")
+def ask_case_copilot_endpoint(case_id: str, req: CaseAskRequest):
+    """Ask SENTINEL Copilot a follow-up question strictly grounded in the case's forensic evidence."""
+    case = get_case(case_id)
+    if not case:
+        if req.snapshot_context:
+            case = {**req.snapshot_context, "id": case_id}
+        else:
+            raise HTTPException(status_code=404, detail="Case not found")
+    try:
+        return answer_case_question(case, question=req.question, llm_model=req.llm_model)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Copilot inference failed: {exc}")
 
 
 @app.get("/api/v1/cases/{case_id}/status")
@@ -796,6 +1111,7 @@ def system_status():
         except Exception:
             pass
 
+    syslog_rx = getattr(app.state, "syslog_receiver", None)
     return {
         "version": "3.0.0",
         "airgapped": os.environ.get("SENTINEL_AIRGAPPED", "1") == "1",
@@ -805,6 +1121,10 @@ def system_status():
         "sigma_rules": sigma_rules,
         "yara_files": yara_files,
         "yara_total_rules": sum(f["count"] for f in yara_files),
+        "syslog_receiver_active": bool(syslog_rx and syslog_rx.is_alive()),
+        "syslog_port": int(os.environ.get("SENTINEL_SYSLOG_PORT", "5140")),
+        "auth_enabled": is_auth_enabled(),
+        "worker_mode": os.environ.get("SENTINEL_WORKER_MODE", "embedded"),
     }
 
 

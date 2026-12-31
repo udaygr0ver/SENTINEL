@@ -22,23 +22,25 @@ SENTINEL solves both by executing the entire forensic pipeline **on your own har
 | :--- | :--- | :--- |
 | **Windows Endpoints** | `.evtx` + Live PowerShell/WEVTUTIL | Process creation (`4688`), interactive & network logons (`4624`/`4625`), service installations (`7045`), PowerShell ScriptBlock logs (`4104`) |
 | **Network Traffic** | `.pcap`, `.pcapng`, `.cap` + Live Sockets | Streaming $O(1)$ packet disassembly, HTTP payloads, Shannon entropy DNS tunneling detection ($H > 4.5$), C2 beacon flow clustering, `lsof`/`ss`/`netstat` external peer IOCs |
-| **Linux & macOS Hosts** | `.log`, `.audit` + **Remote SSH Collector** | `auditd` (`EXECVE`, `SYSLOG`, hex `PROCTITLE`), `sshd` brute-force burst detection, `sudo` privilege escalation, macOS Unified Log JSON parsing |
+| **Linux & macOS Hosts** | `.log`, `.audit` + **Remote SSH Collector** | `auditd` (`EXECVE`, `SYSLOG`, hex `PROCTITLE`), `sshd` brute-force burst detection, `sudo` privilege escalation, macOS Unified Log JSON parsing; SHA-256 host-key pinning & `RejectPolicy` |
+| **Remote Windows Hosts** | **Agentless WinRM Collector** (`5985`/`5986`) | WS-Management SOAP collection of processes, TCP sockets (`netstat`), and Security event logs sharing unified Windows JSON/text normalizers |
 | **Multi-Cloud Audit & SSO** | AWS CloudTrail, Azure Activity, GCP Audit, OCI Audit (`.json`/`.jsonl` or **Live SSO Pull**) | Cross-cloud IAM persistence (`CreateAccessKey`, `roleAssignments/write`, `SetIamPolicy`, `CreateServiceAccountKey`, `CreateApiKey`), audit tampering (`StopLogging`, `DeleteSink`, `DeleteAuditConfiguration`), via browser Device-Code SSO or local CLI sessions |
+| **Kubernetes, Zeek & IdP** | `.json` / `.jsonl` (`K8S_AUDIT`, `ZEEK_*`, `IDP_*`) | Kubernetes privileged pods/exec/RBAC audit logs, Zeek DNS/HTTP/Conn metadata, and Okta / Microsoft 365 / GitHub identity security events |
 | **Volatility Memory** | `.mem`, `.raw`, `.vmem` | Running processes (`windows.pslist`), network sockets (`windows.netscan`), code injection hits (`windows.malfind`) |
 | **Email & Phishing** | `.eml` | SPF/DKIM authentication header checks, URL extraction, MD5 attachment hashing |
 
-### Multi-Agent Triage & Closed-Loop Response
-* **Deterministic Pre-Screening:** Compiled YARA signatures (`rules/yara/`), 6 multi-domain Sigma YAML rules (`rules/sigma/`), and automatic Base64/UTF-16LE/Gzip/Hex command deobfuscation execute prior to LLM inference.
-* **Local MITRE ATT&CK Knowledge Base:** Semantic vector retrieval against Enterprise ATT&CK STIX 2.1 embeddings stored in local **ChromaDB** (`all-MiniLM-L6-v2`).
-* **10-Node LangGraph Pipeline:** Isolated specialists analyze Endpoint/Cloud, Network, Memory, and Email artifacts with live tool bindings before converging on a Lead Correlation Analyst to reconstruct chronological causality.
-* **Actionable Outputs:** Firewall blocking commands (`netsh`, `iptables`), EDR isolation payloads, custom Sigma/YARA signatures, Splunk SPL / Microsoft Sentinel KQL / Elastic EQL threat hunts, Jira JSON tickets, and OASIS STIX 2.1 bundles.
+### Multi-Agent Triage, Interactive Copilot & Closed-Loop Response
+* **Deterministic Pre-Screening:** Compiled YARA signatures (`rules/yara/`), 8 multi-domain Sigma YAML rules (`rules/sigma/`), and automatic Base64/UTF-16LE/Gzip/Hex command deobfuscation execute prior to LLM inference.
+* **Local MITRE ATT&CK Knowledge Base & Matrix:** Semantic vector retrieval against Enterprise ATT&CK STIX 2.1 embeddings stored in local **ChromaDB** (`all-MiniLM-L6-v2`) plus an interactive **ATT&CK Matrix** coverage heatmap in the UI.
+* **10-Node LangGraph Pipeline & Case Copilot:** Isolated specialists analyze Endpoint/Cloud, Network, Memory, and Email artifacts with live tool bindings before converging on a Lead Correlation Analyst; **Ask SENTINEL** answers grounded follow-up questions per case.
+* **Actionable Response & RBAC Auditability:** Firewall blocking commands (`netsh`, `iptables`), EDR isolation payloads, custom Sigma/YARA signatures, Splunk SPL / Microsoft Sentinel KQL / Elastic EQL threat hunts, Jira JSON tickets, OASIS STIX 2.1 bundles, printable HTML reports, and **Human-in-the-Loop SOAR dispatch** backed by optional token RBAC and immutable SQLite audit logs.
 
 ---
 
 ## Documentation Sections
 
-* **[Installation & Docker Deployment](deployment.md):** Cross-device installer (`install.sh` / `install.ps1`), Docker Compose shared image stack, Ollama bridge, custom `sentinel` / `sentinel.localhost` hostnames, and environment variables.
-* **[User Guide, REST API & MCP](usage.md):** Using the React SOC Command Center (`Investigation Desk`, Remote SSH & Cloud SSO connectors, Live Collector, 9-tab case analysis), REST API endpoints, and MCP JSON-RPC setup.
+* **[Installation & Docker Deployment](deployment.md):** Cross-device installer (`install.sh` / `install.ps1`), Docker Compose shared image stack, Cloud SSO volume override (`docker-compose.cloud-sso.yml`), Ollama bridge, custom `sentinel` / `sentinel.localhost` hostnames, external worker profile, and environment variables.
+* **[User Guide, REST API & MCP](usage.md):** Using the React SOC Command Center (`Investigation Desk`, Remote SSH & WinRM, Cloud SSO connectors, Live Collector & Scheduled Polls, 11-tab case analysis + Ask SENTINEL Copilot, RBAC/Audit), REST API endpoints, and MCP JSON-RPC setup.
 * **[System Architecture](architecture.md):** Deep dive into the 10-node LangGraph DAG, streaming parsers, SSH/Cloud SSO collectors, deterministic guardrails, and data security lifecycle.
 * **[Benchmarks & Validation](benchmarks.md):** Multi-domain precision/recall/latency benchmarks and closed-loop containment verification.
 * **[Platform Comparison & Roadmap](roadmap.md):** Architectural comparison against traditional SIEM/SOAR, Cloud AI Copilots, and standalone DFIR suites.

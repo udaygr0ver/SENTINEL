@@ -4,22 +4,23 @@ This guide covers SOC operations in the SENTINEL React Web Console, Remote SSH a
 
 ---
 
-## Web Console Workflow (`http://sentinel.localhost:8501`)
+## Web Console Workflow (http://sentinel.localhost:8501)
 
 ### 1. Investigation Desk (Three Acquisition Modes)
 
-Navigate to **Investigation Desk** in the left sidebar, pick your Ollama model (`llama3.1`, etc.), and choose one of three ingestion tabs (or click **Run Bundled Demo Attack** to replay the bundled intrusion suite):
+Navigate to **Investigation Desk** in the left sidebar, pick your Ollama model (`llama3.1`, etc.), optionally supply an API Auth Token if RBAC (`SENTINEL_API_KEY` / `SENTINEL_AUTH_TOKENS`) is enabled, and choose one of three ingestion tabs (or click **Run Bundled Demo Attack** to replay the bundled intrusion suite):
 
 #### A. Upload Artifacts
-Drag and drop `.evtx`, `.pcap`, `.pcapng`, `.cap`, `.raw`, `.mem`, `.vmem`, `.eml`, `.log`, `.audit`, `.json`, or `.jsonl` files, then click **Run Investigation** to watch real-time node progress across the 10-stage LangGraph pipeline.
+Drag and drop `.evtx`, `.pcap`, `.pcapng`, `.cap`, `.raw`, `.mem`, `.vmem`, `.eml`, `.log`, `.audit`, `.json`, or `.jsonl` files (including Kubernetes API Audit, Zeek JSON, Okta/M365/GitHub IdP, and Multi-Cloud logs), then click **Run Investigation** to watch real-time node progress across the 10-stage LangGraph pipeline.
 
-#### B. Remote Device (SSH)
-Establish a read-only Paramiko SSH session to another Linux or macOS host directly from the UI:
-* **Auth Methods:**
-  * **Upload SSH Key (Default):** Drag-and-drop a private key file (`.pem`, `.key`, `id_ed25519`, `id_rsa`, `id_ecdsa`) with optional passphrase. Backend endpoint `POST /api/v1/collect/ssh/upload` writes the key strictly into a `0600` temp file for the SSH handshake, overwrites it with zero bytes, and deletes it immediately in `finally` on disconnect or failure.
-  * **Password** or **Paste PEM Key** (kept strictly in memory).
-  * **Local SSH Agent:** Authenticates via active `ssh-agent` (`SSH_AUTH_SOCK`) and discoverable user keys on the SENTINEL host.
-* **Collected Telemetry:** Running processes (`ps -eo pid,user,command`), network sockets (`lsof -i -n -P` with `ss -tupna` / `netstat -tunap` fallback), and OS authentication/audit logs (Linux `/var/log/auth.log`, `secure`, `syslog`, `audit.log`, `journalctl`; or macOS `/usr/bin/log show --last <5-180>m` via **macOS Lookback (min)**, or a custom remote log path).
+#### B. Remote Device (SSH / WinRM)
+Acquire live process, network socket, and OS authentication telemetry from remote Linux, macOS, or Windows endpoints:
+* **Linux / macOS via SSH:**
+  * **Auth Methods:** **Upload SSH Key (Default)** writes `.pem`/`.key`/`id_ed25519` into `0600` temp storage, zero-overwrites, and deletes immediately in `finally` (`POST /api/v1/collect/ssh/upload`); also supports **Password**, **Paste PEM Key**, or **Local SSH Agent**.
+  * **Host-Key Verification:** Supply an optional **Expected Host SHA-256 Fingerprint** (`SHA256:...`) and/or enable **Enforce strict `known_hosts` validation (`RejectPolicy`)** to block MITM connections.
+  * **Collected Telemetry:** Processes (`ps -eo pid,user,command`), sockets (`lsof -i -n -P` / `ss -tupna` / `netstat -tunap`), and OS logs (Linux `auth.log`, `secure`, `syslog`, `audit.log`, `journalctl`; or macOS Unified Log via **macOS Lookback (min)**).
+* **Windows via WinRM (`WS-Management SOAP`):**
+  * Connects agentlessly over HTTP `5985` or HTTPS `5986` (Basic/NTML-compatible credential prompt or custom endpoint) to collect running processes, TCP socket connections, and Security event logs (`POST /api/v1/collect/winrm`), normalized identically to local Windows scans.
 
 #### C. Cloud Providers (`AWS / Azure / GCP / OCI`) & SSO Login
 Connect to cloud audit APIs cleanly without hardcoding long-lived secrets:
@@ -32,19 +33,21 @@ Connect to cloud audit APIs cleanly without hardcoding long-lived secrets:
 
 ---
 
-### 2. Inspecting the 9-Tab Investigation Dashboard
+### 2. Inspecting the 11-Tab Investigation Dashboard
 
 | Tab | Contents |
 | :--- | :--- |
 | **Timeline** | Interactive chronological event swimlane paired with the Lead Correlation Analyst's attack narrative. |
-| **Attack Graph** | Interactive pan/zoom canvas graph linking compromised hosts, users, IOCs, and Sigma/YARA alerts. |
+| **Attack Graph** | Interactive pan/zoom canvas graph linking compromised hosts, users, processes, IOCs, and Sigma/YARA alerts with edge filters. |
+| **ATT&CK Matrix** | Responsive interactive MITRE ATT&CK Enterprise grid across 9 tactics with technique evidence drawer and unmapped TTP chips. |
 | **Agent Summaries** | Dedicated domain reports from Endpoint/Cloud, Network, Memory, and Email analysts. |
 | **IOCs & Evidence** | Extracted indicator chips, MITRE ATT&CK technique tags, search filter, and IOC-only toggle. |
 | **Threat Intel** | Optional VirusTotal and AbuseIPDB enrichment scores when API keys are supplied in the sidebar. |
 | **SOAR Remediation** | Downloadable Markdown playbook with `netsh`/`iptables` block commands, CrowdStrike/Defender isolation payloads, and custom Sigma/YARA rules. |
 | **Threat Hunting** | Ready-to-run detection queries in **Splunk SPL**, **Microsoft Sentinel KQL**, and **Elastic EQL**. |
-| **SOC Ticket** | Schema-validated Jira REST JSON ticket payload ready for copy/export. |
-| **Report & STIX 2.1** | Complete incident report and downloadable OASIS **STIX 2.1 JSON bundle** (`indicator` + `report` objects). |
+| **SOC Ticket** | Schema-validated Jira REST JSON ticket payload plus **Human-in-the-Loop SOAR Action Dispatch** (Dry-Run preview, SSRF-validated webhook push, and explicit confirmation). |
+| **Report & STIX 2.1** | Complete incident report, **Printable `.html` Report** export (print-ready CSS for PDF archival), and downloadable OASIS **STIX 2.1 JSON bundle**. |
+| **Ask SENTINEL** | Interactive per-case DFIR Copilot (`POST /api/v1/cases/{id}/ask`) grounded strictly in that investigation's ranked evidence and summaries. |
 
 ---
 
@@ -54,27 +57,29 @@ Connect to cloud audit APIs cleanly without hardcoding long-lived secrets:
   ```bash
   python3 -m src.collectors.watch_folder --dir watch_drop --interval 10 --auto-investigate
   ```
-* **Webhook & Syslog Ring Buffer (`POST /api/v1/ingest/webhook`):** Bounded 500-event ring buffer combining SIEM/EDR HTTP webhooks and UDP Syslog (`SyslogUDPReceiver` on port `5140`).
+* **Webhook & Syslog Ring Buffer (`POST /api/v1/ingest/webhook`):** Bounded 500-event ring buffer combining SIEM/EDR HTTP webhooks and the auto-started `SyslogUDPReceiver` listening on UDP port `5140`.
+* **Scheduled Polls (`GET` / `POST /api/v1/schedules`):** Persistent SQLite recurring watch-folder or host-scrape schedules with manual **Run Now** triggers and automatic background execution via `ScheduleMonitor`.
 
 ---
 
 ### 4. Case History, Benchmarks & Rules Views
-* **Case History:** Instant replay of persisted investigations from SQLite (`data/sentinel.db`) without re-running Ollama.
+* **Case History:** Instant replay and safe deletion (`DELETE /api/v1/cases/{id}`) of persisted SQLite investigations (`data/sentinel.db`), with automatic startup recovery of interrupted `IN_PROGRESS` runs.
 * **Benchmark & Emulation:** Executes deterministic multi-domain precision/recall/latency benchmarks (`GET /api/v1/benchmark`) and 5-technique Sigma closed-loop containment tests (`GET /api/v1/emulation`).
-* **Rules & Stack:** Displays live loaded Sigma YAML rules (`rules/sigma/`), YARA signature rules (`rules/yara/`), Ollama model status, and air-gap enforcement state.
+* **Rules & Stack:** Displays loaded Sigma YAML rules (`rules/sigma/`, 8 rules), YARA rules (`rules/yara/`), Ollama model status, air-gap state, **SOAR & RBAC Audit Log**, and **Worker Job Queue** (`GET /api/v1/audit`, `GET /api/v1/jobs`).
 
 ---
 
-## REST API Reference (`http://sentinel.localhost:8000`)
+## REST API Reference (http://sentinel.localhost:8000)
 
-Interactive Swagger UI is available at `http://sentinel.localhost:8000/docs`.
+Interactive Swagger UI is available at http://sentinel.localhost:8000/docs.
 
 | Method | Path | Purpose |
 | :--- | :--- | :--- |
 | `POST` | `/api/v1/analyze` | Upload capture files and start asynchronous LangGraph investigation |
 | `POST` | `/api/v1/demo` | Stage bundled `demo_data/` captures and run full demo investigation |
-| `POST` | `/api/v1/collect/ssh` | Remote SSH collection via Password, PEM key, key path, or SSH agent |
+| `POST` | `/api/v1/collect/ssh` | Remote SSH collection via Password, PEM key, key path, or SSH agent (+ fingerprint pinning) |
 | `POST` | `/api/v1/collect/ssh/upload` | Remote SSH collection using a temporary `0600` uploaded key file (auto-purged) |
+| `POST` | `/api/v1/collect/winrm` | Remote agentless Windows telemetry pull via WinRM WS-Management SOAP |
 | `GET` | `/api/v1/collect/cloud/sso/status` | Detect active local AWS/Azure/GCP/OCI SSO or CLI sessions |
 | `POST` | `/api/v1/collect/cloud/sso/start` | Initiate AWS / Azure / GCP browser Device-Code SSO login |
 | `POST` | `/api/v1/collect/cloud/sso/poll/{flow_id}` | Poll interactive Device-Code SSO approval and list accounts/subscriptions/projects |
@@ -83,12 +88,19 @@ Interactive Swagger UI is available at `http://sentinel.localhost:8000/docs`.
 | `POST` | `/api/v1/live/watch-scan` | Scan watch directory for new SHA-256 unique captures |
 | `POST` | `/api/v1/ingest/webhook` | Ingest JSON alerts/logs into live telemetry ring buffer |
 | `GET` / `DELETE` | `/api/v1/live/telemetry` | Read or clear the live webhook & syslog ring buffer |
-| `GET` | `/api/v1/cases` | List archived investigations |
+| `GET` / `POST` / `DELETE` | `/api/v1/schedules` | Create, list, or remove recurring scheduled telemetry polls |
+| `POST` | `/api/v1/schedules/{id}/run` | Immediately trigger a scheduled poll on demand |
+| `GET` / `DELETE` | `/api/v1/cases` | List archived investigations or delete a specific case (`DELETE /api/v1/cases/{case_id}`) |
+| `POST` | `/api/v1/cases/cleanup` | Mark stale `IN_PROGRESS` investigations as `INTERRUPTED` |
 | `GET` | `/api/v1/cases/{case_id}` | Fetch full case artifacts, summaries, playbooks, hunts, and report |
 | `GET` | `/api/v1/cases/{case_id}/status` | Poll real-time LangGraph node progress |
+| `POST` | `/api/v1/cases/{case_id}/ask` | Query grounded **Ask SENTINEL** Copilot against case evidence |
+| `POST` | `/api/v1/cases/{case_id}/dispatch` | Execute Human-in-the-Loop SOAR webhook dispatch or containment preview |
 | `GET` | `/api/v1/cases/{case_id}/stix` | Export OASIS STIX 2.1 bundle for a case |
 | `POST` | `/api/v1/stix` | Export ad-hoc STIX 2.1 bundle from arbitrary artifacts |
-| `GET` | `/api/v1/system/status` | Report Ollama connectivity, loaded Sigma/YARA rules, and air-gap status |
+| `GET` | `/api/v1/system/status` | Report Ollama, Syslog UDP receiver, Sigma/YARA counts, RBAC & air-gap status |
+| `GET` | `/api/v1/audit` | Query immutable SOAR & RBAC SQLite audit trail |
+| `GET` | `/api/v1/jobs` | Inspect background & external worker job queue status |
 | `GET` | `/api/v1/benchmark` | Execute deterministic multi-domain precision/recall/causality benchmark |
 | `GET` | `/api/v1/emulation` | Run 5-technique Sigma closed-loop containment verification |
 | `GET` | `/health` | Service liveness health check |

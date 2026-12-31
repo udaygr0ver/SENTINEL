@@ -7,6 +7,7 @@ services:
     command: uvicorn src.api:app --host 0.0.0.0 --port 8000
     ports:
       - "8000:8000"
+      - "5140:5140/udp"
     volumes:
       - ./data:/app/data
       - ./rules:/app/rules:ro
@@ -49,6 +50,26 @@ services:
         aliases:
           - sentinel
           - sentinel.localhost
+
+  sentinel-worker:
+    image: sentinel:latest
+    container_name: sentinel_worker
+    profiles: ["worker"]
+    command: python3 -m src.worker
+    volumes:
+      - ./data:/app/data
+      - ./rules:/app/rules:ro
+    environment:
+      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      - SENTINEL_AIRGAPPED=${SENTINEL_AIRGAPPED:-1}
+      - SENTINEL_WORKER_MODE=external
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      sentinel-api:
+        condition: service_healthy
+    networks:
+      - sentinel_net
 
 networks:
   sentinel_net:

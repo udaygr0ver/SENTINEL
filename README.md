@@ -20,14 +20,14 @@ Instead of uploading sensitive packet captures, memory dumps, or authentication 
 
 | Domain / Layer | Capabilities |
 | :--- | :--- |
-| **Investigation Desk Acquisition** | Drag-and-drop capture uploads, **Remote Device SSH Collector** (read-only cross-platform acquisition via ephemeral `0600` uploaded key files, PEM paste, password, or local `ssh-agent`), and **Multi-Cloud SSO Audit Connector** (AWS CloudTrail, Azure Activity Logs, GCP Cloud Audit Logs, and Oracle Cloud Audit Events via browser Device-Code SSO or local CLI sessions). |
-| **Live Automated Collection** | Cross-platform **Live Host Scraper** (processes via `ps`/PowerShell, network sockets via `lsof`/`ss`/`netstat`, macOS Unified Log / Linux auth & `journald` / Windows Security logs), SHA-256 deduplicated **Watch-Folder Poller** (`watch_drop/`), real-time **SIEM/EDR Webhook (`POST /api/v1/ingest/webhook`)**, and **Syslog UDP Receiver**. |
-| **Multi-Source Ingestion** | Windows Event Logs (`.evtx`), streaming Network Captures (`.pcap`, `.pcapng`, `.cap`), Linux `auditd` & `syslog`/`auth.log` (`.log`, `.audit`), Cloud Audit Logs across AWS / Azure / GCP / OCI (`.json`, `.jsonl`), Volatility 3 RAM images (`.raw`, `.mem`, `.vmem`), and Phishing Emails (`.eml`). |
-| **Deterministic Guardrails** | Pre-inference YARA scanning (`rules/yara/`), 6 multi-domain Sigma YAML rules (`rules/sigma/`) with field modifiers and boolean expressions, and automatic multi-layer Base64 / UTF-16LE / Gzip / Hex command deobfuscation. |
+| **Investigation Desk Acquisition** | Drag-and-drop capture uploads, **Remote Device SSH & WinRM Collector** (read-only Linux/macOS SSH via ephemeral `0600` uploaded keys, SHA-256 host-key pinning & `RejectPolicy`, plus agentless Windows WS-Management SOAP `WinRM`), and **Multi-Cloud SSO Audit Connector** (AWS CloudTrail, Azure Activity Logs, GCP Cloud Audit Logs, and Oracle Cloud Audit Events via browser Device-Code SSO or local CLI sessions). |
+| **Live Automated Collection** | Cross-platform **Live Host Scraper** (processes via `ps`/PowerShell, network sockets via `lsof`/`ss`/`netstat`, macOS Unified Log / Linux auth & `journald` / Windows Security logs), SHA-256 deduplicated **Watch-Folder Poller** (`watch_drop/`), real-time **SIEM/EDR Webhook (`POST /api/v1/ingest/webhook`)**, auto-started **Syslog UDP Receiver (`:5140`)**, and persistent **Scheduled Polls** (`ScheduleMonitor`). |
+| **Multi-Source & Enterprise Ingestion** | Windows Event Logs (`.evtx`), streaming Network Captures (`.pcap`, `.pcapng`, `.cap`), Linux `auditd` & `syslog`/`auth.log`, Multi-Cloud Audit (AWS/Azure/GCP/OCI), Kubernetes API Audit, Zeek JSON (`dns`/`http`/`conn`), Identity Provider logs (Okta, Microsoft 365, GitHub), Volatility 3 RAM images (`.raw`, `.mem`, `.vmem`), and Phishing Emails (`.eml`). |
+| **Deterministic Guardrails** | Pre-inference YARA scanning (`rules/yara/`), 8 multi-domain Sigma YAML rules (`rules/sigma/`) across Windows, Linux, Multi-Cloud, Kubernetes, and IdP events, plus automatic multi-layer Base64 / UTF-16LE / Gzip / Hex command deobfuscation. |
 | **Network Anomaly Detection** | $O(1)$-memory streaming packet parsing via `PcapReader`/`PcapNgReader`, Shannon entropy DNS tunneling detection ($H > 4.5$), HTTP payload extraction, and C2 beacon flow clustering. |
-| **Multi-Agent Correlation** | Parallel LangGraph sub-agents for Endpoint/Cloud, Network, Memory, and Email triage with tool binding, converging on a Lead SOC Correlation Analyst to reconstruct chronological attack causality. |
-| **Automated Response (SOAR)** | Generates host containment commands (`netsh`, `iptables`), EDR isolation payloads (CrowdStrike, Microsoft Defender), custom Sigma/YARA rules, Splunk SPL / Sentinel KQL / Elastic EQL threat hunts, Jira JSON tickets, and OASIS STIX 2.1 bundles. |
-| **Interfaces & Automation** | Air-gapped React + TypeScript SOC console (`:8501`), asynchronous FastAPI REST service (`:8000/docs`), SQLite case archive (`data/sentinel.db`), and stdio JSON-RPC 2.0 **Model Context Protocol (MCP)** server (`src/mcp_server.py`). |
+| **Multi-Agent Correlation & Copilot** | Parallel LangGraph sub-agents for Endpoint/Cloud, Network, Memory, and Email triage with tool binding, Lead SOC Correlation Analyst, Interactive **ATT&CK Matrix**, and grounded per-case **Ask SENTINEL** Copilot. |
+| **Automated Response (SOAR)** | Generates host containment commands (`netsh`, `iptables`), EDR isolation payloads, custom Sigma/YARA rules, Splunk SPL / Sentinel KQL / Elastic EQL hunts, Jira JSON tickets, OASIS STIX 2.1 bundles, Printable HTML reports, and **Human-in-the-Loop SOAR Action Dispatch** with SSRF validation and immutable audit logging. |
+| **Interfaces, RBAC & Scaling** | Air-gapped React + TypeScript SOC console (`:8501`), FastAPI REST backend (`:8000/docs`), optional Token RBAC (`SENTINEL_API_KEY` / `SENTINEL_AUTH_TOKENS`) & immutable `audit_logs`, SQLite job queue with optional external Docker worker (`--profile worker`), and stdio MCP server (`src/mcp_server.py`). |
 
 ---
 
@@ -132,6 +132,9 @@ python -m src.kb.ingest_mitre
 | `SENTINEL_AIRGAPPED` | `1` | When `1`, blocks external reverse/forward DNS resolution in agent tools for strict air-gapped operation. |
 | `SENTINEL_CHROMA_DIR` | `./data/chroma_db` | Path to the persistent ChromaDB directory storing MITRE ATT&CK embeddings. |
 | `SENTINEL_GCP_OAUTH_CLIENT_ID` | unset | Optional Google OAuth Desktop Client ID for browser Device-Code SSO in GCP. |
+| `SENTINEL_API_KEY` | unset | Optional single admin API key enforcing `X-API-Key` / Bearer RBAC across protected endpoints. |
+| `SENTINEL_AUTH_TOKENS` | unset | Optional JSON map `{token: {"user": ..., "role": "admin"|"analyst"|"viewer"}}` for multi-user RBAC. |
+| `SENTINEL_WORKER_MODE` | `embedded` | `embedded` (in-API threads) or `external` (consumed by the optional `sentinel-worker` Docker profile). |
 
 ---
 
@@ -193,7 +196,7 @@ docker exec sentinel_api python3 run_demo.py
 docker exec sentinel_api python3 -m src.eval.benchmark
 docker exec sentinel_api python3 -m src.eval.adversary_emulation
 
-# Execute full automated test suite (34 tests)
+# Execute full automated test suite (38 tests)
 docker exec sentinel_api pytest -v
 ```
 
@@ -217,29 +220,31 @@ Technical manual sources reside in `docs/` (`mkdocs.yml`) with pre-built static 
 
 ```
 SENTINEL/
-├── Dockerfile                # Multi-stage React UI + Python 3.11 DFIR image (CPU PyTorch + libpcap + procps)
-├── docker-compose.yml        # Shared image deployment for sentinel-api (:8000) & sentinel-ui (:8501)
-├── requirements.txt          # Python package dependencies
+├── Dockerfile                    # Multi-stage React UI + Python 3.11 DFIR image (CPU PyTorch + libpcap + procps)
+├── docker-compose.yml            # Shared image deployment for sentinel-api (:8000, :5140/udp), sentinel-ui (:8501), and optional worker profile
+├── docker-compose.cloud-sso.yml  # Optional Compose override mounting host AWS/Azure/GCP/OCI SSO sessions read-only
+├── requirements.txt              # Python package dependencies
 ├── scripts/
-│   ├── install.sh            # Cross-device macOS/Linux installer (`sentinel` host setup + Compose)
-│   └── install.ps1           # Windows PowerShell installer (`sentinel` host setup + Compose)
-├── frontend/                 # Air-gapped React + Vite + TypeScript SOC Command Center SPA
+│   ├── install.sh                # Cross-device macOS/Linux installer (`sentinel` host setup + Compose)
+│   └── install.ps1               # Windows PowerShell installer (`sentinel` host setup + Compose)
+├── frontend/                     # Air-gapped React + Vite + TypeScript SOC Command Center SPA (including ATT&CK Matrix & Case Copilot)
 ├── rules/
-│   ├── sigma/                # 6 Sigma YAML rules (Windows, Linux, Multi-Cloud)
-│   └── yara/                 # 3 YARA rule files (baseline, lateral_movement, ransomware)
+│   ├── sigma/                    # 8 Sigma YAML rules (Windows, Linux, Multi-Cloud, Kubernetes, IdP)
+│   └── yara/                     # 3 YARA rule files (baseline, lateral_movement, ransomware)
 ├── src/
-│   ├── agent/                # 10-node LangGraph DAG, specialist agents, and forensic tool bindings
-│   ├── collectors/           # Live host scraper, Remote SSH collector, Cloud/SSO collectors, watch folder, webhook/syslog
-│   ├── db/                   # SQLite case manager with automatic schema migration
-│   ├── enrichment/           # Optional VirusTotal and AbuseIPDB API clients
-│   ├── eval/                 # Quantitative benchmark suite and closed-loop emulation harness
-│   ├── kb/                   # MITRE ATT&CK STIX 2.1 ingestion and cached ChromaDB retriever
-│   ├── parsers/              # EVTX, streaming PCAP/PCAPNG, Linux, Multi-Cloud, EML, RAM, Sigma, YARA
-│   ├── reporting/            # Timeline builder, Vis.js/Canvas graph helpers, and STIX 2.1 exporter
-│   ├── api.py                # FastAPI REST backend service
-│   ├── ui_server.py          # Production SPA static server + /api proxy (:8501)
-│   ├── app.py                # Legacy Streamlit fallback UI
-│   ├── mcp_server.py         # JSON-RPC 2.0 MCP stdio server
-│   └── schema.py             # Normalized ForensicArtifact model & UTC ISO helpers
-└── tests/                    # Automated unit and FastAPI integration test suite (34 tests)
+│   ├── agent/                    # 10-node LangGraph DAG, specialist agents, forensic tool bindings & grounded Case Copilot
+│   ├── collectors/               # Live host scraper, Remote SSH & WinRM collectors, Cloud/SSO collectors, Scheduler, watch folder, webhook/syslog
+│   ├── db/                       # SQLite case manager, automatic schema migration & immutable RBAC audit trail
+│   ├── enrichment/               # Optional VirusTotal and AbuseIPDB API clients
+│   ├── eval/                     # Quantitative benchmark suite and closed-loop emulation harness
+│   ├── kb/                       # MITRE ATT&CK STIX 2.1 ingestion and cached ChromaDB retriever
+│   ├── parsers/                  # EVTX, streaming PCAP/PCAPNG, Linux, Multi-Cloud, K8s/Zeek/IdP, EML, RAM, Sigma, YARA
+│   ├── reporting/                # Timeline builder, Canvas graph helpers, STIX 2.1 exporter & HitL SOAR dispatcher
+│   ├── api.py                    # FastAPI REST backend service with lifespan Syslog UDP, scheduler & optional RBAC
+│   ├── ui_server.py              # Production SPA static server + /api proxy (:8501)
+│   ├── worker.py                 # Persistent SQLite job queue consumer (`--profile worker`)
+│   ├── app.py                    # Legacy Streamlit fallback UI
+│   ├── mcp_server.py             # JSON-RPC 2.0 MCP stdio server
+│   └── schema.py                 # Normalized ForensicArtifact model & UTC ISO helpers
+└── tests/                        # Automated unit and FastAPI integration test suite (38 tests)
 ```
