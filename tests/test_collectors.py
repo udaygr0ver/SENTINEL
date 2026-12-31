@@ -1040,3 +1040,69 @@ def test_map_reduce_copilot_history_and_rate_limit(tmp_path):
         client = TestClient(app)
         assert client.post("/api/v1/demo").status_code == 200
         assert client.post("/api/v1/demo").status_code == 429
+
+
+def test_zip_csv_parsers_fast_triage_and_chain_of_custody_export(tmp_path):
+    import hashlib
+    import io
+    import zipfile
+    from src.db import case_manager
+    from src.parsers.archive_parser import parse_csv_logs, parse_zip_bundle
+
+    csv_fp = tmp_path / "fw.csv"
+    csv_fp.write_text("timestamp,host,user,src_ip,details\n2026-10-12T10:00:00Z,fw01,ops,198.51.100.33,Blocked outbound SSH\n")
+    csv_arts = parse_csv_logs(str(csv_fp))
+    assert len(csv_arts) == 1 and csv_arts[0].source_type == "CSV_LOG" and csv_arts[0].ioc_detected == "198.51.100.33"
+
+    zip_fp = tmp_path / "bundle.zip"
+    with zipfile.ZipFile(zip_fp, "w") as zf:
+        zf.writestr("fw.csv", csv_fp.read_text())
+        zf.writestr("app.log", "Oct 12 10:00:00 db-01 sudo: ops : COMMAND=/bin/bash -i\n")
+    zip_arts = parse_zip_bundle(str(zip_fp))
+    assert any(a.source_type == "CSV_LOG" for a in zip_arts)
+    assert any(a.source_type == "LINUX_SYSLOG_SUDO" for a in zip_arts)
+
+    bad_zip = tmp_path / "zipslip.zip"
+    with zipfile.ZipFile(bad_zip, "w") as zf:
+        zf.writestr("../../evil.log", "x")
+    try:
+        parse_zip_bundle(str(bad_zip))
+        assert False, "Expected zip-slip ValueError"
+    except ValueError:
+        pass
+
+    test_db = str(tmp_path / "fast_custody.db")
+    with patch.object(case_manager, "DB_PATH", test_db):
+        case_manager.init_db()
+        client = TestClient(app)
+
+        # Fast 0-LLM deterministic triage completes synchronously in background call via TestClient
+        resp = client.post("/api/v1/demo?fast_mode=true")
+        assert resp.status_code == 200
+        cid = resp.json()["case_id"]
+        for _ in range(30):
+            st = client.get(f"/api/v1/cases/{cid}/status").json()
+            if st["status"] == "COMPLETED":
+                break
+            time.sleep(0.05)
+        detail = client.get(f"/api/v1/cases/{cid}").json()
+        assert detail["status"] == "COMPLETED" and len(detail["artifacts"]) >= 3
+
+        # Case triage notes & IOC verdicts persistence
+        up = client.put(
+            f"/api/v1/cases/{cid}/triage",
+            json={"notes": "Confirmed lateral movement via PCAP + EVTX.", "ioc_verdicts": {"10.10.10.50": "CONFIRMED"}},
+        )
+        assert up.status_code == 200
+        assert up.json()["ioc_verdicts"]["10.10.10.50"] == "CONFIRMED"
+
+        # Chain-of-custody ZIP with verified MANIFEST.sha256
+        zresp = client.get(f"/api/v1/cases/{cid}/export-zip")
+        assert zresp.status_code == 200 and zresp.headers["content-type"] == "application/zip"
+        with zipfile.ZipFile(io.BytesIO(zresp.content), "r") as zf:
+            names = set(zf.namelist())
+            assert {"report.md", "report.html", "artifacts.csv", "artifacts.jsonl", "stix_bundle.json", "triage_notes.json", "MANIFEST.sha256"} <= names
+            manifest = zf.read("MANIFEST.sha256").decode("utf-8").strip().splitlines()
+            for line in manifest:
+                digest, fname = line.split("  ", 1)
+                assert hashlib.sha256(zf.read(fname)).hexdigest() == digest

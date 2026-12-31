@@ -50,16 +50,18 @@ src/
 │   ├── ingest_mitre.py           # MITRE ATT&CK STIX 2.1 embedding ingestion script
 │   └── retriever.py              # Cached ChromaDB vector similarity search
 ├── parsers/
+│   ├── archive_parser.py         # Safe ZIP bundle unpacker, CSV parser & shared file-type dispatcher
 │   ├── cloud_parser.py           # AWS CloudTrail, Azure Activity, GCP Audit & OCI Audit normalizer
-│   ├── eml_parser.py             # RFC 5322 email & phishing parser
+│   ├── eml_parser.py             # RFC 5322 email, spoofing, deceptive HTML links & SHA-256/MD5 parser
 │   ├── enterprise_parser.py      # Kubernetes API Audit, Zeek JSON & Okta/M365/GitHub IdP normalizers
-│   ├── evtx_parser.py            # Windows EVTX XML parser
+│   ├── evtx_parser.py            # Windows Security, PowerShell & Sysmon EVTX XML parser
 │   ├── linux_parser.py           # Linux auditd & syslog/auth.log parser (`parse_linux_log_text`)
-│   ├── mem_parser.py             # Volatility 3 RAM plugin wrapper
-│   ├── pcap_parser.py            # Streaming Scapy PCAP/PCAPNG & DNS entropy parser
+│   ├── mem_parser.py             # Volatility 3 Windows & Linux RAM plugin wrapper
+│   ├── pcap_parser.py            # Streaming Scapy PCAP/PCAPNG, TLS SNI/JA3, lateral port & C2 jitter parser
 │   ├── sigma_scanner.py          # YAML Sigma evaluator (built-in + writable data/custom_rules/sigma/)
 │   └── yara_scanner.py           # File & in-memory YARA scanner (built-in + writable data/custom_rules/yara/)
 ├── reporting/
+│   ├── custody_exporter.py       # Chain-of-Custody ZIP exporter (HTML/MD/CSV/JSONL/STIX + MANIFEST.sha256)
 │   ├── graph_viz.py              # Relationship graph builder
 │   ├── soar_dispatcher.py        # Human-in-the-Loop SOAR webhook/command dispatcher with SSRF & allowlist checks
 │   ├── stix_exporter.py          # OASIS STIX 2.1 bundle & TAXII 2.1 feed exporter
@@ -105,8 +107,8 @@ Drop `.yml` or `.yaml` files into `rules/sigma/`. The scanner supports field mod
 
 1. Add a parser module under `src/parsers/` returning `list[ForensicArtifact]` using `utc_now_iso()` from `src.schema`.
 2. Register the file extension routing in:
-   * `parser_node()` in `src/agent/nodes.py`
-   * `_parse_any_file()` in `src/mcp_server.py`
+   * `parse_forensic_path()` in `src/parsers/archive_parser.py` (shared by `nodes.py`, ZIP unpacking, and `mcp_server.py`)
+   * `SUPPORTED_EXTENSIONS` in `src/collectors/watch_folder.py`
    * Accepted extensions list in `frontend/src/App.tsx`
 3. Add deterministic mocked/fixture unit tests in `tests/`.
 
@@ -115,14 +117,14 @@ Drop `.yml` or `.yaml` files into `rules/sigma/`. The scanner supports field mod
 ## Running Tests & Building UI
 
 ```bash
-# Run full test suite inside Docker
+# Run full backend test suite inside Docker
 docker exec sentinel_api pytest -v
 
 # Run parser coverage inside Docker
 docker exec sentinel_api pytest --cov=src.parsers tests/
 
-# Rebuild & verify production React bundle locally
-cd frontend && npx tsc --noEmit && npm run build
+# Rebuild, typecheck & run Node unit tests for React UI
+cd frontend && npm test && npm run build
 
 # Validate and rebuild MkDocs documentation site
 docker run --rm -v "$(pwd):/docs" python:3.11-slim \

@@ -21,13 +21,7 @@ from src.agent.tools import (
 )
 from src.db.allowlist import filter_allowlisted_artifacts
 from src.kb.retriever import get_mitre_mapping
-from src.parsers.cloud_parser import parse_cloud_logs
-from src.parsers.eml_parser import parse_eml
-from src.parsers.enterprise_parser import parse_enterprise_logs
-from src.parsers.evtx_parser import parse_evtx
-from src.parsers.linux_parser import parse_linux_logs
-from src.parsers.mem_parser import parse_memory
-from src.parsers.pcap_parser import parse_pcap
+from src.parsers.archive_parser import parse_forensic_path
 from src.parsers.sigma_scanner import scan_artifacts_with_sigma
 from src.parsers.yara_scanner import scan_data_with_yara, scan_file
 
@@ -87,22 +81,7 @@ def parser_node(state: AgentState):
     artifacts = list(state.get("artifacts", []))
 
     for fp in file_paths:
-        lower = fp.lower()
-        if lower.endswith(".evtx"):
-            artifacts.extend(parse_evtx(fp))
-        elif lower.endswith((".pcap", ".pcapng", ".cap")):
-            artifacts.extend(parse_pcap(fp))
-        elif lower.endswith((".raw", ".mem", ".vmem")):
-            artifacts.extend(parse_memory(fp))
-        elif lower.endswith(".eml"):
-            artifacts.extend(parse_eml(fp))
-        elif lower.endswith((".log", ".audit")):
-            artifacts.extend(parse_linux_logs(fp))
-            artifacts.extend(parse_enterprise_logs(fp))
-        elif lower.endswith((".json", ".jsonl")):
-            artifacts.extend(parse_cloud_logs(fp))
-            artifacts.extend(parse_enterprise_logs(fp))
-
+        artifacts.extend(parse_forensic_path(fp))
         artifacts.extend(scan_file(fp))
 
     _enrich_encoded_commands(artifacts)
@@ -147,7 +126,7 @@ def endpoint_analyst_node(state: AgentState):
     artifacts = state.get("artifacts", [])
     endpoint_arts = [
         a for a in artifacts
-        if a.source_type.startswith(("EVTX_", "SIGMA_", "LINUX_", "CLOUD_", "HOST_", "WEBHOOK_", "SYSLOG_", "K8S_", "IDP_"))
+        if a.source_type.startswith(("EVTX_", "SIGMA_", "LINUX_", "CLOUD_", "HOST_", "WEBHOOK_", "SYSLOG_", "K8S_", "IDP_", "CSV_"))
         and a.source_type != "HOST_NETSTAT"
     ]
 

@@ -1131,7 +1131,7 @@
 <a id="__codelineno-8-11" name="__codelineno-8-11" href="#__codelineno-8-11"></a>uvicorn<span class="w"> </span>src.api:app<span class="w"> </span>--host<span class="w"> </span><span class="m">0</span>.0.0.0<span class="w"> </span>--port<span class="w"> </span><span class="m">8000</span>
 <a id="__codelineno-8-12" name="__codelineno-8-12" href="#__codelineno-8-12"></a>uvicorn<span class="w"> </span>src.ui_server:ui_app<span class="w"> </span>--host<span class="w"> </span><span class="m">0</span>.0.0.0<span class="w"> </span>--port<span class="w"> </span><span class="m">8501</span>
 </code></pre></div>
-<p><em>Legacy fallback UI (optional): <code>streamlit run src/app.py</code></em></p>
+<p><em>Legacy fallback UI (optional): <code>pip install -r requirements-legacy.txt &amp;&amp; streamlit run src/app.py</code></em></p>
 <hr />
 <h2 id="configuration-environment-variables">Configuration &amp; Environment Variables</h2>
 <table>
@@ -1222,15 +1222,16 @@
 </table>
 <hr />
 <h2 id="running-tests-utilities-inside-docker">Running Tests &amp; Utilities Inside Docker</h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="c1"># Execute full automated test suite (41 tests)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="c1"># Execute full automated test suite (46 backend tests) + frontend tests</span>
 <a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>docker<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>sentinel_api<span class="w"> </span>pytest<span class="w"> </span>-v
-<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>
-<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="c1"># Run quantitative detection benchmark &amp; adversary emulation</span>
-<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a>docker<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>sentinel_api<span class="w"> </span>python3<span class="w"> </span>-m<span class="w"> </span>src.eval.benchmark
-<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a>docker<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>sentinel_api<span class="w"> </span>python3<span class="w"> </span>-m<span class="w"> </span>src.eval.adversary_emulation
-<a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a>
-<a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a><span class="c1"># Refresh MITRE ATT&amp;CK STIX 2.1 embeddings (requires one-time internet access)</span>
-<a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a>docker<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>sentinel_api<span class="w"> </span>python3<span class="w"> </span>-m<span class="w"> </span>src.kb.ingest_mitre
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="nb">cd</span><span class="w"> </span>frontend<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>npm<span class="w"> </span>ci<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>npm<span class="w"> </span><span class="nb">test</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">cd</span><span class="w"> </span>..
+<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>
+<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="c1"># Run quantitative detection benchmark &amp; adversary emulation</span>
+<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a>docker<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>sentinel_api<span class="w"> </span>python3<span class="w"> </span>-m<span class="w"> </span>src.eval.benchmark
+<a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a>docker<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>sentinel_api<span class="w"> </span>python3<span class="w"> </span>-m<span class="w"> </span>src.eval.adversary_emulation
+<a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a>
+<a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a><span class="c1"># Refresh MITRE ATT&amp;CK STIX 2.1 embeddings (requires one-time internet access)</span>
+<a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a>docker<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>sentinel_api<span class="w"> </span>python3<span class="w"> </span>-m<span class="w"> </span>src.kb.ingest_mitre
 </code></pre></div>
 <hr />
 <h2 id="troubleshooting">Troubleshooting</h2>

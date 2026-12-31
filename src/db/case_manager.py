@@ -25,6 +25,8 @@ _EXPECTED_COLUMNS = {
     "jira_ticket": "TEXT",
     "severity": "TEXT",
     "severity_score": "INTEGER",
+    "notes": "TEXT",
+    "ioc_verdicts_json": "TEXT",
 }
 
 _TTP_RE = re.compile(r"T\d{4}(?:\.\d{3})?")
@@ -54,9 +56,15 @@ def compute_case_severity(artifacts: list[dict[str, Any]], report_text: str = ""
 
 
 def get_db_connection():
-    os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
-    conn = sqlite3.connect(DB_PATH)
+    db_url = os.environ.get("SENTINEL_DB_URL", "").strip()
+    target_path = DB_PATH
+    if db_url.startswith("sqlite:///"):
+        target_path = db_url[len("sqlite:///"):] or DB_PATH
+    os.makedirs(os.path.dirname(os.path.abspath(target_path)), exist_ok=True)
+    conn = sqlite3.connect(target_path, timeout=15.0)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA busy_timeout=5000")
     return conn
 
 
@@ -81,7 +89,9 @@ def init_db():
             threat_hunt_queries TEXT,
             jira_ticket TEXT,
             severity TEXT,
-            severity_score INTEGER
+            severity_score INTEGER,
+            notes TEXT,
+            ioc_verdicts_json TEXT
         )
     ''')
     cursor.execute("PRAGMA table_info(cases)")
@@ -210,12 +220,47 @@ def get_case(case_id: str):
         case = dict(row)
         case['artifacts'] = json.loads(case['artifacts_json']) if case['artifacts_json'] else []
         case['threat_intel'] = json.loads(case['threat_intel_json']) if case.get('threat_intel_json') else {}
+        case['ioc_verdicts'] = json.loads(case['ioc_verdicts_json']) if case.get('ioc_verdicts_json') else {}
+        case['notes'] = case.get('notes') or ''
         if not case.get('severity'):
             sev, score = compute_case_severity(case['artifacts'], case.get('report') or '')
             case['severity'] = sev
             case['severity_score'] = score
         return case
     return None
+
+
+def update_case_triage(
+    case_id: str,
+    notes: str | None = None,
+    ioc_verdicts: dict[str, str] | None = None,
+) -> dict[str, Any] | None:
+    """Persist analyst investigation notes and per-IOC triage verdicts (CONFIRMED/BENIGN/INVESTIGATING)."""
+    init_db()
+    existing = get_case(case_id)
+    if not existing:
+        return None
+    new_notes = existing["notes"] if notes is None else str(notes)
+    merged_verdicts = dict(existing.get("ioc_verdicts") or {})
+    if ioc_verdicts is not None:
+        valid_tags = {"CONFIRMED", "BENIGN", "INVESTIGATING", "CLEARED", ""}
+        for k, v in ioc_verdicts.items():
+            clean_v = str(v or "").strip().upper()
+            if clean_v not in valid_tags:
+                raise ValueError(f"Unsupported verdict '{v}'; use CONFIRMED, BENIGN, INVESTIGATING, or CLEARED.")
+            if not clean_v or clean_v == "CLEARED":
+                merged_verdicts.pop(k, None)
+            else:
+                merged_verdicts[k] = clean_v
+
+    conn = get_db_connection()
+    conn.execute(
+        "UPDATE cases SET notes = ?, ioc_verdicts_json = ? WHERE id = ?",
+        (new_notes, json.dumps(merged_verdicts), case_id),
+    )
+    conn.commit()
+    conn.close()
+    return {"case_id": case_id, "notes": new_notes, "ioc_verdicts": merged_verdicts}
 
 
 def _artifact_diff_key(art: dict[str, Any]) -> str:

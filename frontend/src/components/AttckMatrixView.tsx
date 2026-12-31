@@ -33,8 +33,10 @@ const MATRIX_COLUMNS: TacticColumn[] = [
   {
     tactic: 'Persistence',
     techniques: [
-      { id: 'T1098.001', name: 'Additional Cloud Creds' },
+      { id: 'T1098', name: 'Account Manipulation' },
       { id: 'T1543.003', name: 'Windows Service' },
+      { id: 'T1053', name: 'Scheduled Task' },
+      { id: 'T1037', name: 'Boot/Logon Init Script' },
       { id: 'T1136', name: 'Create Account' },
     ],
   },
@@ -49,6 +51,7 @@ const MATRIX_COLUMNS: TacticColumn[] = [
     tactic: 'Defense Evasion',
     techniques: [
       { id: 'T1562.008', name: 'Disable Cloud Logs' },
+      { id: 'T1070', name: 'Indicator Removal' },
       { id: 'T1027', name: 'Obfuscated Payload' },
       { id: 'T1055', name: 'Process Injection' },
     ],
@@ -83,32 +86,32 @@ const MATRIX_COLUMNS: TacticColumn[] = [
 ];
 
 function matchArtifactsForTtp(artifacts: ForensicArtifact[], ttpId: string): ForensicArtifact[] {
-  const base = ttpId.split('.')[0];
+  const isParent = !ttpId.includes('.');
   return artifacts.filter((a) => {
     const txt = `${a.source_type} ${a.details} ${a.ioc_detected || ''}`.toUpperCase();
-    return txt.includes(ttpId) || (ttpId !== base && txt.includes(base));
+    return isParent ? txt.includes(ttpId) : txt.includes(ttpId);
   });
 }
 
-export const AttckMatrixView: React.FC<{ artifacts: ForensicArtifact[]; reportText?: string }> = ({
-  artifacts,
-  reportText = '',
-}) => {
+export const AttckMatrixView: React.FC<{
+  artifacts: ForensicArtifact[];
+  reportText?: string;
+  summaryTexts?: string[];
+}> = ({ artifacts, reportText = '', summaryTexts = [] }) => {
   const [selectedTtp, setSelectedTtp] = useState<string | null>(null);
 
   const detectedTtps = useMemo(() => {
-    const found = new Set<string>(extractTtps(artifacts));
-    const reportMatches = reportText.match(/T\d{4}(?:\.\d{3})?/g) || [];
-    reportMatches.forEach((m) => found.add(m));
-    return Array.from(found).sort();
-  }, [artifacts, reportText]);
+    return extractTtps(artifacts, [reportText, ...summaryTexts]);
+  }, [artifacts, reportText, summaryTexts]);
 
   const hitCounts = useMemo(() => {
     const map: Record<string, number> = {};
     for (const col of MATRIX_COLUMNS) {
       for (const tech of col.techniques) {
-        const base = tech.id.split('.')[0];
-        const isHit = detectedTtps.some((d) => d === tech.id || d.startsWith(`${base}.`) || base === d);
+        const isParent = !tech.id.includes('.');
+        const isHit = detectedTtps.some((d) =>
+          isParent ? d === tech.id || d.startsWith(`${tech.id}.`) : d === tech.id,
+        );
         if (isHit) {
           map[tech.id] = Math.max(1, matchArtifactsForTtp(artifacts, tech.id).length);
         }

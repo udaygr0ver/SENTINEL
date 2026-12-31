@@ -7,24 +7,52 @@ on:
     branches: [ "main" ]
 
 jobs:
-  test:
+  backend-and-eval:
     runs-on: ubuntu-latest
 
     steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
+      - name: Checkout code
+        uses: actions/checkout@v4
 
-    - name: Set up Python 3.10
-      uses: actions/setup-python@v5
-      with:
-        python-version: "3.10"
-        cache: "pip"
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
 
-    - name: Install dependencies
-      run: |
-        python -m pip install --upgrade pip
-        pip install -r requirements.txt
-        
-    - name: Run tests with pytest
-      run: |
-        PYTHONPATH=. pytest --cov=src.parsers tests/
+      - name: Install system and Python dependencies
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends libpcap-dev tshark
+          python -m pip install --upgrade pip
+          pip install --index-url https://download.pytorch.org/whl/cpu "torch>=2.2,<3"
+          pip install -r requirements.txt
+          pip install mkdocs-material
+
+      - name: Run full pytest suite
+        run: pytest -v --cov=src.parsers tests/
+
+      - name: Run 6-scenario benchmark and closed-loop emulation
+        run: |
+          python3 -c "from src.eval.benchmark import run_benchmark; r = run_benchmark(use_rag=False); assert r['avg_ioc_f1'] == 1.0 and r['avg_causality_fidelity'] == 1.0"
+          python3 -m src.eval.adversary_emulation
+
+      - name: Validate MkDocs strict build
+        run: mkdocs build --strict
+
+  frontend-build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install, test, typecheck and build React SPA
+        working-directory: frontend
+        run: |
+          npm ci
+          npm test
+          npm run build

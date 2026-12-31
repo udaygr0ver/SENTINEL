@@ -143,6 +143,7 @@ def run_worker_loop(poll_interval: float = 2.0) -> None:
                 p.get("vt_key") or "",
                 p.get("abuse_key") or "",
                 arts or None,
+                bool(p.get("fast_mode", False)),
             )
             update_job_status(job["id"], "COMPLETED")
         except Exception as exc:

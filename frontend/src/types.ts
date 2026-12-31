@@ -47,6 +47,8 @@ export interface CaseDetail {
   status: string;
   severity?: string;
   severity_score?: number;
+  notes?: string;
+  ioc_verdicts?: Record<string, string>;
   endpoint_summary?: string | null;
   network_summary?: string | null;
   memory_summary?: string | null;

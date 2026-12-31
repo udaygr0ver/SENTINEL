@@ -118,23 +118,51 @@ export const api = {
       });
   },
 
-  analyzeFiles: async (files: File[], llmModel: string, vtKey: string, abuseKey: string) => {
+  analyzeFiles: async (files: File[], llmModel: string, vtKey: string, abuseKey: string, fastMode = false) => {
     const form = new FormData();
     files.forEach((f) => form.append('files', f));
     form.append('llm_model', llmModel);
     form.append('vt_key', vtKey);
     form.append('abuse_key', abuseKey);
+    form.append('fast_mode', String(fastMode));
     return jsonFetch<{ status: string; case_id: string }>('/api/v1/analyze', {
       method: 'POST',
       body: form,
     });
   },
 
-  runBundledDemo: (llmModel: string) =>
+  runBundledDemo: (llmModel: string, fastMode = false) =>
     jsonFetch<{ status: string; case_id: string; files: string[] }>(
-      `/api/v1/demo?llm_model=${encodeURIComponent(llmModel)}`,
+      `/api/v1/demo?llm_model=${encodeURIComponent(llmModel)}&fast_mode=${fastMode}`,
       { method: 'POST' },
     ),
+
+  updateCaseTriage: (
+    caseId: string,
+    payload: { notes?: string; ioc_verdicts?: Record<string, string> },
+  ) =>
+    jsonFetch<{ case_id: string; notes: string; ioc_verdicts: Record<string, string> }>(
+      `/api/v1/cases/${encodeURIComponent(caseId)}/triage`,
+      {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+    ),
+
+  downloadCustodyZip: async (caseId: string): Promise<void> => {
+    const resp = await fetch(`/api/v1/cases/${encodeURIComponent(caseId)}/export-zip`, {
+      headers: authHeaders(),
+    });
+    if (!resp.ok) throw new Error(`Custody ZIP export failed (${resp.status})`);
+    const blob = await resp.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `sentinel_custody_${caseId.slice(0, 8)}.zip`;
+    a.click();
+    URL.revokeObjectURL(url);
+  },
 
   scrapeLiveHost: (params: {
     includeProcesses: boolean;
@@ -389,14 +417,18 @@ export const api = {
   },
 };
 
-export function extractTtps(artifacts: ForensicArtifact[]): string[] {
+export function extractTtps(artifacts: ForensicArtifact[], extraTexts: string[] = []): string[] {
   const found = new Set<string>();
   const rx = /T\d{4}(?:\.\d{3})?/g;
   for (const a of artifacts) {
-    if (a.details.includes('MITRE:') || a.source_type === 'SIGMA_MATCH' || a.source_type === 'YARA_MATCH') {
+    if (a.details.includes('MITRE:') || a.source_type === 'SIGMA_MATCH' || a.source_type === 'YARA_MATCH' || a.source_type.startsWith('EVTX_')) {
       const matches = a.details.match(rx);
       matches?.forEach((m) => found.add(m));
     }
+  }
+  for (const txt of extraTexts) {
+    const matches = (txt || '').match(rx);
+    matches?.forEach((m) => found.add(m));
   }
   return Array.from(found).sort();
 }

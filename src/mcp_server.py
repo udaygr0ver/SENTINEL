@@ -17,15 +17,14 @@ from src.agent.tools import (
 )
 from src.collectors.host_scraper import collect_live_host_telemetry
 from src.db.case_manager import get_all_cases, get_case
-from src.parsers.cloud_parser import parse_cloud_logs
-from src.parsers.eml_parser import parse_eml
-from src.parsers.enterprise_parser import parse_enterprise_logs
-from src.parsers.evtx_parser import parse_evtx
-from src.parsers.linux_parser import parse_linux_logs
-from src.parsers.mem_parser import parse_memory
-from src.parsers.pcap_parser import parse_pcap
+from src.parsers.archive_parser import parse_forensic_path
 from src.parsers.sigma_scanner import load_sigma_rules, scan_artifacts_with_sigma
 from src.parsers.yara_scanner import scan_file
+
+_SUPPORTED_MCP_EXTS = (
+    ".evtx", ".pcap", ".pcapng", ".cap", ".raw", ".mem", ".vmem",
+    ".eml", ".log", ".audit", ".json", ".jsonl", ".csv", ".zip",
+)
 
 SERVER_INFO = {
     "name": "sentinel-dfir-mcp",
@@ -38,26 +37,10 @@ def _parse_any_file(file_path: str) -> list[dict[str, Any]]:
     """Parse a supported forensic artifact file and attach Sigma/YARA detections."""
     if not os.path.exists(file_path):
         raise FileNotFoundError(f"File not found: {file_path}")
-
-    lower = file_path.lower()
-    artifacts = []
-    if lower.endswith(".evtx"):
-        artifacts.extend(parse_evtx(file_path))
-    elif lower.endswith((".pcap", ".pcapng", ".cap")):
-        artifacts.extend(parse_pcap(file_path))
-    elif lower.endswith((".raw", ".mem", ".vmem")):
-        artifacts.extend(parse_memory(file_path))
-    elif lower.endswith(".eml"):
-        artifacts.extend(parse_eml(file_path))
-    elif lower.endswith((".log", ".audit")):
-        artifacts.extend(parse_linux_logs(file_path))
-        artifacts.extend(parse_enterprise_logs(file_path))
-    elif lower.endswith((".json", ".jsonl")):
-        artifacts.extend(parse_cloud_logs(file_path))
-        artifacts.extend(parse_enterprise_logs(file_path))
-    else:
+    if not file_path.lower().endswith(_SUPPORTED_MCP_EXTS):
         raise ValueError(f"Unsupported artifact extension: {file_path}")
 
+    artifacts = parse_forensic_path(file_path)
     artifacts.extend(scan_file(file_path))
     artifacts.extend(scan_artifacts_with_sigma(artifacts))
     return [a.model_dump() for a in artifacts]
@@ -66,7 +49,7 @@ def _parse_any_file(file_path: str) -> list[dict[str, Any]]:
 MCP_TOOLS = [
     {
         "name": "parse_forensic_file",
-        "description": "Parse a forensic artifact (.evtx, .pcap, .pcapng, .eml, .log, .audit, .json, .mem) and run Sigma/YARA detections.",
+        "description": "Parse a forensic artifact (.evtx, .pcap, .pcapng, .eml, .log, .audit, .json, .csv, .zip, .mem) and run Sigma/YARA detections.",
         "inputSchema": {
             "type": "object",
             "properties": {"file_path": {"type": "string", "description": "Path to the forensic file on disk"}},

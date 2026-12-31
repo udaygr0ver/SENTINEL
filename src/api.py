@@ -27,6 +27,7 @@ from pydantic import BaseModel
 
 from src.agent.copilot import answer_case_question
 from src.agent.graph import build_forensic_graph
+from src.agent.nodes import parser_node
 from src.collectors.cloud_collector import (
     collect_aws_cloudtrail,
     collect_azure_activity_logs,
@@ -83,6 +84,7 @@ from src.db.case_manager import (
     get_all_cases,
     get_case,
     update_case,
+    update_case_triage,
 )
 from src.enrichment.threat_intel import (
     delete_offline_feed,
@@ -95,6 +97,7 @@ from src.eval.adversary_emulation import run_adversary_emulation
 from src.eval.benchmark import run_benchmark
 from src.parsers.sigma_scanner import evaluate_artifact_against_sigma, scan_artifacts_with_sigma, validate_sigma_yaml
 from src.parsers.yara_scanner import scan_data_with_yara, validate_yara_source
+from src.reporting.custody_exporter import build_chain_of_custody_zip
 from src.reporting.soar_dispatcher import dispatch_soar_action
 from src.reporting.stix_exporter import (
     build_taxii_collections,
@@ -119,6 +122,7 @@ def _enqueue_analysis(
     vt_key: str = "",
     abuse_key: str = "",
     initial_artifacts: Optional[list[ForensicArtifact]] = None,
+    fast_mode: bool = False,
 ) -> str:
     payload = {
         "file_paths": file_paths,
@@ -126,6 +130,7 @@ def _enqueue_analysis(
         "vt_key": vt_key,
         "abuse_key": abuse_key,
         "initial_artifacts": [a.model_dump() for a in (initial_artifacts or [])],
+        "fast_mode": fast_mode,
     }
     return _DISPATCHER.submit(
         case_id,
@@ -137,6 +142,7 @@ def _enqueue_analysis(
         vt_key,
         abuse_key,
         initial_artifacts,
+        fast_mode,
     )
 
 
@@ -321,6 +327,65 @@ def _append_log(case_id: str, node_name: str, pct: int, label: str, message: str
         entry["logs"].append({"node": node_name, "label": label, "message": message, "pct": pct})
 
 
+def _run_fast_deterministic_pipeline(state_input: dict[str, Any]) -> dict[str, Any]:
+    """Execute deterministic parsing, decoding, YARA/Sigma matching, and allowlist filtering with 0 LLM calls."""
+    parsed = parser_node(state_input)
+    artifacts: list[ForensicArtifact] = parsed.get("artifacts", [])
+    iocs = list(dict.fromkeys(a.ioc_detected for a in artifacts if a.ioc_detected))
+    sigma_hits = [a for a in artifacts if a.source_type == "SIGMA_MATCH"]
+    yara_hits = [a for a in artifacts if a.source_type == "YARA_MATCH"]
+
+    sorted_arts = sorted(artifacts, key=lambda a: a.timestamp or "")
+    timeline_lines = [
+        f"- `{a.timestamp}` **[{a.source_type}]** ({a.host or '—'} / {a.user or '—'}) — {a.details[:180]}"
+        + (f" *(IOC: `{a.ioc_detected}`)*" if a.ioc_detected else "")
+        for a in sorted_arts[:30]
+    ]
+    timeline = (
+        f"Deterministic Fast Triage (0-LLM): {len(artifacts)} artifact(s), "
+        f"{len(sigma_hits)} Sigma hit(s), {len(yara_hits)} YARA hit(s), {len(iocs)} IOC(s).\n\n"
+        + "\n".join(timeline_lines)
+    )
+    report = f"# Deterministic Fast Triage Report\n\n{timeline}\n"
+    block_cmds = "\n".join(
+        f"iptables -A OUTPUT -d {ioc} -j DROP"
+        for ioc in iocs[:10]
+        if re.fullmatch(r"(?:\d{1,3}\.){3}\d{1,3}", ioc)
+    )
+    remediation = (
+        f"## Deterministic Firewall Containment\n```bash\n{block_cmds or '# Review extracted IOCs'}\n```\n"
+        if iocs
+        else "No IOC indicators detected requiring block rules."
+    )
+    spl_query = " OR ".join(f'"{ioc}"' for ioc in iocs[:10]) or "*"
+    hunts = f"## Splunk SPL\n```spl\nindex=* ({spl_query}) | stats count by host, source, sourcetype\n```"
+    ticket = json.dumps(
+        {
+            "fields": {
+                "project": {"key": "SOC"},
+                "summary": f"FAST TRIAGE: {len(sigma_hits)} Sigma / {len(yara_hits)} YARA / {len(iocs)} IOCs",
+                "description": timeline[:1800],
+                "issuetype": {"name": "Incident"},
+                "priority": {"name": "High" if (sigma_hits or yara_hits) else "Medium"},
+            }
+        },
+        indent=2,
+    )
+    return {
+        **state_input,
+        "artifacts": artifacts,
+        "endpoint_summary": f"Deterministic triage processed {len(artifacts)} artifact(s); {len(sigma_hits)} Sigma alerts.",
+        "network_summary": f"Unique network/indicator IOCs extracted: {', '.join(iocs[:12]) or 'None'}.",
+        "memory_summary": f"YARA detections: {len(yara_hits)}.",
+        "email_summary": "Email headers, URLs, and attachments evaluated deterministically.",
+        "timeline": timeline,
+        "report": report,
+        "remediation_plan": remediation,
+        "threat_hunt_queries": hunts,
+        "jira_ticket": ticket,
+    }
+
+
 def run_analysis_task(
     case_id: str,
     file_paths: list[str],
@@ -328,20 +393,25 @@ def run_analysis_task(
     vt_key: str,
     abuse_key: str,
     initial_artifacts: Optional[list[ForensicArtifact]] = None,
+    fast_mode: bool = False,
 ):
-    """Background task to run the LangGraph pipeline on uploaded files or live-collected artifacts."""
+    """Background task to run the LangGraph pipeline (or 0-LLM fast triage) on evidence files or telemetry."""
     started_at = time.time()
     _set_progress(
         case_id,
         status="IN_PROGRESS",
         progress=5,
-        current_stage="Initializing Multi-Agent Graph",
+        current_stage="Fast Deterministic Triage" if fast_mode else "Initializing Multi-Agent Graph",
         completed_nodes=[],
-        logs=[{"node": "init", "label": "Initialized", "message": f"Queued {len(file_paths)} file(s) with {llm_model}", "pct": 5}],
+        logs=[{
+            "node": "init",
+            "label": "Initialized",
+            "message": f"Queued {len(file_paths)} file(s) ({'Fast 0-LLM Mode' if fast_mode else llm_model})",
+            "pct": 5,
+        }],
         error=None,
     )
     try:
-        graph = build_forensic_graph()
         state_input = {
             "file_paths": file_paths,
             "llm_model": llm_model,
@@ -357,12 +427,17 @@ def run_analysis_task(
             "jira_ticket": "",
         }
 
-        final_state = dict(state_input)
-        for output in graph.stream(state_input):
-            for node_name, state_update in output.items():
-                final_state.update(state_update)
-                pct, label, msg = _NODE_META.get(node_name, (50, node_name, f"Completed {node_name}"))
-                _append_log(case_id, node_name, pct, label, msg, started_at)
+        if fast_mode:
+            final_state = _run_fast_deterministic_pipeline(state_input)
+            _append_log(case_id, "parser", 95, "Fast Deterministic Triage", f"Extracted {len(final_state['artifacts'])} artifact(s) without LLM.", started_at)
+        else:
+            graph = build_forensic_graph()
+            final_state = dict(state_input)
+            for output in graph.stream(state_input):
+                for node_name, state_update in output.items():
+                    final_state.update(state_update)
+                    pct, label, msg = _NODE_META.get(node_name, (50, node_name, f"Completed {node_name}"))
+                    _append_log(case_id, node_name, pct, label, msg, started_at)
 
         iocs = [a.ioc_detected for a in final_state.get("artifacts", []) if a.ioc_detected]
         if vt_key or abuse_key:
@@ -404,6 +479,7 @@ async def analyze_artifacts(
     llm_model: str = Form("llama3.1"),
     vt_key: Optional[str] = Form(""),
     abuse_key: Optional[str] = Form(""),
+    fast_mode: bool = Form(False),
 ):
     """Uploads forensic artifacts and starts analysis asynchronously."""
     case_id = create_case(llm_model)
@@ -438,8 +514,8 @@ async def analyze_artifacts(
                 buffer.write(chunk)
         file_paths.append(fp)
 
-    _enqueue_analysis(case_id, file_paths, llm_model, vt_key or "", abuse_key or "")
-    record_audit_event("analyst", "ANALYZE_UPLOAD", case_id, "STARTED", f"{len(file_paths)} file(s)")
+    _enqueue_analysis(case_id, file_paths, llm_model, vt_key or "", abuse_key or "", fast_mode=fast_mode)
+    record_audit_event("analyst", "ANALYZE_UPLOAD", case_id, "STARTED", f"{len(file_paths)} file(s), fast_mode={fast_mode}")
     return {"status": "Analysis Started", "case_id": case_id}
 
 
@@ -447,6 +523,7 @@ async def analyze_artifacts(
 async def run_bundled_demo(
     background_tasks: BackgroundTasks,
     llm_model: str = "llama3.1",
+    fast_mode: bool = False,
 ):
     """Stages bundled multi-domain demo evidence and runs the full investigation pipeline."""
     demo_dir = os.path.join(ROOT_DIR, "demo_data")
@@ -469,8 +546,8 @@ async def run_bundled_demo(
         shutil.copy2(src_fp, dst_fp)
         staged_paths.append(dst_fp)
 
-    _enqueue_analysis(case_id, staged_paths, llm_model, "", "")
-    record_audit_event("analyst", "DEMO_ANALYSIS", case_id, "STARTED", "Bundled demo attack trace")
+    _enqueue_analysis(case_id, staged_paths, llm_model, "", "", fast_mode=fast_mode)
+    record_audit_event("analyst", "DEMO_ANALYSIS", case_id, "STARTED", f"Bundled demo attack trace, fast_mode={fast_mode}")
     return {
         "status": "Analysis Started",
         "case_id": case_id,
@@ -1210,6 +1287,42 @@ def get_case_status(case_id: str):
         "elapsed_seconds": 0.0,
         "error": case["report"] if case["status"] == "FAILED" else None,
     }
+
+
+class CaseTriageUpdateRequest(BaseModel):
+    notes: Optional[str] = None
+    ioc_verdicts: Optional[dict[str, str]] = None
+
+
+@app.put("/api/v1/cases/{case_id}/triage")
+def update_case_triage_endpoint(case_id: str, req: CaseTriageUpdateRequest, request: Request):
+    """Persist analyst investigation notes and per-IOC verdicts for an archived case."""
+    try:
+        updated = update_case_triage(case_id, notes=req.notes, ioc_verdicts=req.ioc_verdicts)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    if not updated:
+        raise HTTPException(status_code=404, detail="Case not found")
+    principal = getattr(request.state, "principal", {"user": "analyst"})
+    record_audit_event(principal.get("user", "analyst"), "CASE_TRIAGE_UPDATE", case_id, "OK", f"{len(updated['ioc_verdicts'])} verdict(s)")
+    return updated
+
+
+@app.get("/api/v1/cases/{case_id}/export-zip")
+def export_case_custody_zip(case_id: str, request: Request):
+    """Export a Chain-of-Custody ZIP bundle with reports, CSV/JSONL artifacts, STIX 2.1, and MANIFEST.sha256."""
+    case = get_case(case_id)
+    if not case:
+        raise HTTPException(status_code=404, detail="Case not found")
+    principal = getattr(request.state, "principal", {"user": "analyst"})
+    related_audit = [ev for ev in get_audit_logs(limit=200) if ev.get("target") == case_id]
+    zip_bytes = build_chain_of_custody_zip(case, audit_events=related_audit)
+    record_audit_event(principal.get("user", "analyst"), "CUSTODY_EXPORT_ZIP", case_id, "OK", f"{len(zip_bytes)} bytes")
+    return Response(
+        content=zip_bytes,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="sentinel_custody_{case_id[:8]}.zip"'},
+    )
 
 
 @app.get("/api/v1/cases/{case_id}/stix")

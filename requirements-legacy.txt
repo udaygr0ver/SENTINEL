@@ -1,0 +1,4 @@
+# Optional legacy Streamlit fallback UI dependencies (`pip install -r requirements-legacy.txt && streamlit run src/app.py`)
+streamlit>=1.30.0
+streamlit-agraph==0.0.45
+plotly>=5.18.0

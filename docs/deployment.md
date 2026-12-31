@@ -115,7 +115,7 @@ uvicorn src.api:app --host 0.0.0.0 --port 8000
 uvicorn src.ui_server:ui_app --host 0.0.0.0 --port 8501
 ```
 
-*Legacy fallback UI (optional): `streamlit run src/app.py`*
+*Legacy fallback UI (optional): `pip install -r requirements-legacy.txt && streamlit run src/app.py`*
 
 ---
 
@@ -144,8 +144,9 @@ uvicorn src.ui_server:ui_app --host 0.0.0.0 --port 8501
 ## Running Tests & Utilities Inside Docker
 
 ```bash
-# Execute full automated test suite (41 tests)
+# Execute full automated test suite (46 backend tests) + frontend tests
 docker exec sentinel_api pytest -v
+cd frontend && npm ci && npm test && cd ..
 
 # Run quantitative detection benchmark & adversary emulation
 docker exec sentinel_api python3 -m src.eval.benchmark

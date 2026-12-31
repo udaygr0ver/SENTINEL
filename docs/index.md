@@ -20,20 +20,20 @@ SENTINEL solves both by executing the entire forensic pipeline **on your own har
 ### Heterogeneous Forensic Acquisition & Parsing
 | Telemetry Domain | Acquisition & Formats | Automated Extractions |
 | :--- | :--- | :--- |
-| **Windows Endpoints** | `.evtx` + Live PowerShell/WEVTUTIL | Process creation (`4688`), interactive & network logons (`4624`/`4625`), service installations (`7045`), PowerShell ScriptBlock logs (`4104`) |
-| **Network Traffic** | `.pcap`, `.pcapng`, `.cap` + Live Sockets | Streaming $O(1)$ packet disassembly, HTTP payloads, Shannon entropy DNS tunneling detection ($H > 4.5$), C2 beacon flow clustering, `lsof`/`ss`/`netstat` external peer IOCs |
+| **Windows Endpoints** | `.evtx` (Security + Sysmon) + Live PowerShell/WEVTUTIL | Process creation (`4688`), logons (`4624`/`4625`/`4648`), service/task persistence (`7045`/`4698`), log clearing (`1102`/`104`), account changes (`4720`/`4732`), PowerShell (`4104`), Sysmon (`1`/`3`/`11`/`22`) |
+| **Network Traffic** | `.pcap`, `.pcapng`, `.cap` + Live Sockets | Streaming $O(1)$ packet disassembly, HTTP payloads, DNS tunneling ($H > 4.5$), TLS **SNI / JA3** hashing, **SMB/RDP/WinRM** lateral tags, periodicity/jitter C2 beacon clustering |
 | **Linux & macOS Hosts** | `.log`, `.audit` + **Remote SSH Collector** | `auditd` (`EXECVE`, `SYSLOG`, hex `PROCTITLE`), `sshd` brute-force burst detection, `sudo` privilege escalation, macOS Unified Log JSON parsing; SHA-256 host-key pinning & `RejectPolicy` |
 | **Remote Windows Hosts** | **Agentless WinRM Collector** (`5985`/`5986`) | WS-Management SOAP collection of processes, TCP sockets (`netstat`), and Security event logs sharing unified Windows JSON/text normalizers |
 | **Multi-Cloud Audit & SSO** | AWS CloudTrail, Azure Activity, GCP Audit, OCI Audit (`.json`/`.jsonl` or **Live SSO Pull**) | Cross-cloud IAM persistence (`CreateAccessKey`, `roleAssignments/write`, `SetIamPolicy`, `CreateServiceAccountKey`, `CreateApiKey`), audit tampering (`StopLogging`, `DeleteSink`, `DeleteAuditConfiguration`), via browser Device-Code SSO or local CLI sessions |
-| **Kubernetes, Zeek & IdP** | `.json` / `.jsonl` (`K8S_AUDIT`, `ZEEK_*`, `IDP_*`) | Kubernetes privileged pods/exec/RBAC audit logs, Zeek DNS/HTTP/Conn metadata, and Okta / Microsoft 365 / GitHub identity security events |
-| **Volatility Memory** | `.mem`, `.raw`, `.vmem` | Running processes (`windows.pslist`), network sockets (`windows.netscan`), code injection hits (`windows.malfind`) |
-| **Email & Phishing** | `.eml` | SPF/DKIM authentication header checks, URL extraction, MD5 attachment hashing |
+| **Kubernetes, Zeek, IdP & Bundles** | `.json`/`.jsonl`, `.csv`, `.zip` | Kubernetes privileged pods/exec/RBAC audit logs, Zeek DNS/HTTP/Conn, Okta/M365/GitHub IdP events, firewall CSV logs, and zip-slip-safe DFIR `.zip` bundles |
+| **Volatility Memory** | `.mem`, `.raw`, `.vmem` | Windows (`pslist`, `cmdline`, `netscan`, `malfind`) & Linux fallback (`linux.pslist`, `linux.bash`, `linux.sockstat`) plugins |
+| **Email & Phishing** | `.eml` | SPF/DKIM checks, `From`/`Reply-To` spoofing detection, HTML `<a href>` mismatch detection, URL extraction, **SHA-256 + MD5** attachment hashing |
 
 ### Multi-Agent Triage, Interactive Copilot & Closed-Loop Response
 * **Deterministic Pre-Screening & Governance:** File and in-memory **YARA** signatures (`rules/yara/` + `data/custom_rules/yara/`), 8+ **Sigma** YAML rules (`rules/sigma/` + `data/custom_rules/sigma/`), Base64/UTF-16LE/Gzip/Hex command decoding, **Organization Allowlist** suppression, and **Air-Gapped Offline Threat Feeds** + cached VT/AbuseIPDB lookups execute cleanly with local persistence.
-* **Local MITRE ATT&CK Knowledge Base & Matrix:** Semantic vector retrieval against Enterprise ATT&CK STIX 2.1 embeddings stored in local **ChromaDB** (`all-MiniLM-L6-v2`) plus an interactive **ATT&CK Matrix** coverage heatmap in the UI.
-* **10-Node Map-Reduce LangGraph Pipeline & Multi-Turn Copilot:** Specialists analyze large captures via chunked map-reduce batching before converging on a Lead Correlation Analyst; multi-turn **Ask SENTINEL** answers grounded follow-up questions per case.
-* **Actionable Response, TAXII 2.1 & RBAC Auditability:** Firewall blocking commands (`netsh`, `iptables`), EDR isolation payloads, custom rules, SPL/KQL/EQL threat hunts, Jira JSON tickets, CSV/JSONL/Printable HTML/STIX 2.1 exports, **TAXII 2.1** collections (`/taxii2/`), and **Human-in-the-Loop SOAR dispatch** backed by optional token RBAC and immutable SQLite audit logs.
+* **Local MITRE ATT&CK Knowledge Base & Matrix:** Semantic vector retrieval against Enterprise ATT&CK STIX 2.1 embeddings stored in local **ChromaDB** (`all-MiniLM-L6-v2`) plus an interactive **ATT&CK Matrix** coverage heatmap with sub-technique parent roll-up in the UI.
+* **Fast 0-LLM Triage, Map-Reduce Pipeline & Multi-Turn Copilot:** Supports sub-second deterministic 0-LLM triage alongside 10-node LangGraph map-reduce batching; multi-turn **Ask SENTINEL** answers grounded follow-up questions per case.
+* **Actionable Response, Chain-of-Custody, TAXII 2.1 & RBAC:** Firewall commands (`netsh`, `iptables`), EDR isolation payloads, custom rules, SPL/KQL/EQL hunts, Jira JSON tickets, CSV/JSONL/HTML/STIX 2.1 exports, **Chain-of-Custody `.zip`** bundles (`MANIFEST.sha256`), analyst notes & IOC verdicts, **TAXII 2.1** collections (`/taxii2/`), and **Human-in-the-Loop SOAR dispatch** backed by optional token RBAC and immutable SQLite audit logs.
 
 ---
 

@@ -25,6 +25,8 @@ SUPPORTED_EXTENSIONS = (
     ".audit",
     ".json",
     ".jsonl",
+    ".csv",
+    ".zip",
 )
 
 

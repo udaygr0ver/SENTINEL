@@ -109,19 +109,42 @@ export const InvestigationResults: React.FC<{ activeCase: CaseDetail }> = ({ act
   const [soarBusy, setSoarBusy] = useState(false);
   const [soarMsg, setSoarMsg] = useState('');
   const [soarErr, setSoarErr] = useState('');
+  const [triageNotes, setTriageNotes] = useState(activeCase.notes || '');
+  const [iocVerdicts, setIocVerdicts] = useState<Record<string, string>>(activeCase.ioc_verdicts || {});
+  const [triageMsg, setTriageMsg] = useState('');
+  const [triageErr, setTriageErr] = useState('');
+  const [triageBusy, setTriageBusy] = useState(false);
 
   useEffect(() => {
     setCopilotHistory([]);
     setCopilotErr('');
-  }, [activeCase.id]);
+    setTriageNotes(activeCase.notes || '');
+    setIocVerdicts(activeCase.ioc_verdicts || {});
+    setTriageMsg('');
+    setTriageErr('');
+  }, [activeCase.id, activeCase.notes, activeCase.ioc_verdicts]);
 
   const artifacts = activeCase.artifacts || [];
   const uniqueIocs = useMemo(
     () => Array.from(new Set(artifacts.map((a) => a.ioc_detected).filter((x): x is string => Boolean(x)))),
     [artifacts],
   );
-  const ttps = useMemo(() => extractTtps(artifacts), [artifacts]);
+  const ttps = useMemo(
+    () =>
+      extractTtps(artifacts, [
+        activeCase.report || '',
+        activeCase.timeline || '',
+        activeCase.endpoint_summary || '',
+        activeCase.network_summary || '',
+        activeCase.memory_summary || '',
+        activeCase.email_summary || '',
+      ]),
+    [artifacts, activeCase],
+  );
   const sourceTypes = useMemo(() => new Set(artifacts.map((a) => a.source_type)), [artifacts]);
+  const isPersisted = Boolean(
+    activeCase.id && !activeCase.id.startsWith('live-') && !activeCase.id.startsWith('watch-'),
+  );
 
   const filteredArtifacts = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -289,14 +312,57 @@ export const InvestigationResults: React.FC<{ activeCase: CaseDetail }> = ({ act
       {tab === 'iocs' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <div className="panel-card">
-            <div className="panel-card-header">
-              <h3 className="panel-title">Extracted IOCs &amp; MITRE ATT&amp;CK Techniques</h3>
+            <div className="panel-card-header" style={{ flexWrap: 'wrap' }}>
+              <h3 className="panel-title">Extracted IOCs, Verdicts &amp; MITRE ATT&amp;CK Techniques</h3>
+              {isPersisted && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  disabled={triageBusy}
+                  onClick={async () => {
+                    setTriageBusy(true);
+                    setTriageErr('');
+                    setTriageMsg('');
+                    try {
+                      await api.updateCaseTriage(activeCase.id, { notes: triageNotes, ioc_verdicts: iocVerdicts });
+                      setTriageMsg('Saved IOC verdicts and analyst notes to case archive.');
+                    } catch (e) {
+                      setTriageErr(e instanceof Error ? e.message : String(e));
+                    } finally {
+                      setTriageBusy(false);
+                    }
+                  }}
+                >
+                  {triageBusy ? 'Saving...' : 'Save Notes & Verdicts'}
+                </button>
+              )}
             </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '7px', marginBottom: ttps.length ? '12px' : '0' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: ttps.length ? '12px' : '0' }}>
               {uniqueIocs.length ? (
-                uniqueIocs.map((ioc) => (
-                  <span key={ioc} className="chip chip-ioc">{ioc}</span>
-                ))
+                uniqueIocs.map((ioc) => {
+                  const v = iocVerdicts[ioc] || '';
+                  return (
+                    <div key={ioc} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: '#070b14', padding: '3px 6px', borderRadius: '6px', border: '1px solid var(--border-subtle)' }}>
+                      <span className="chip chip-ioc" style={{ margin: 0 }}>{ioc}</span>
+                      {isPersisted && (
+                        <select
+                          aria-label={`Verdict for ${ioc}`}
+                          className="select"
+                          style={{ padding: '2px 6px', fontSize: '0.72rem', width: 'auto', minWidth: '92px' }}
+                          value={v}
+                          onChange={(e) =>
+                            setIocVerdicts((prev) => ({ ...prev, [ioc]: e.target.value }))
+                          }
+                        >
+                          <option value="">Unreviewed</option>
+                          <option value="CONFIRMED">Confirmed</option>
+                          <option value="INVESTIGATING">Investigating</option>
+                          <option value="BENIGN">Benign</option>
+                        </select>
+                      )}
+                    </div>
+                  );
+                })
               ) : (
                 <span style={{ color: 'var(--text-muted)', fontSize: '0.84rem' }}>No IOC indicators detected.</span>
               )}
@@ -306,6 +372,22 @@ export const InvestigationResults: React.FC<{ activeCase: CaseDetail }> = ({ act
                 {ttps.map((ttp) => (
                   <span key={ttp} className="chip chip-ttp">{ttp}</span>
                 ))}
+              </div>
+            )}
+            {isPersisted && (
+              <div style={{ marginTop: '12px', paddingTop: '10px', borderTop: '1px solid var(--border-subtle)' }}>
+                <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>
+                  Analyst Investigation Notes (Included in Chain-of-Custody &amp; Printable Reports)
+                </label>
+                <textarea
+                  className="input"
+                  rows={2}
+                  placeholder="Document attribution notes, false-positive justifications, or containment tickets..."
+                  value={triageNotes}
+                  onChange={(e) => setTriageNotes(e.target.value)}
+                />
+                {triageMsg && <div style={{ color: '#6ee7b7', fontSize: '0.78rem', marginTop: '6px' }}>{triageMsg}</div>}
+                {triageErr && <div style={{ color: '#fda4af', fontSize: '0.78rem', marginTop: '6px' }}>{triageErr}</div>}
               </div>
             )}
           </div>
@@ -614,13 +696,22 @@ export const InvestigationResults: React.FC<{ activeCase: CaseDetail }> = ({ act
             <div className="panel-card-header" style={{ flexWrap: 'wrap' }}>
               <h3 className="panel-title">Executive Forensic Incident Report</h3>
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                {isPersisted && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => api.downloadCustodyZip(activeCase.id).catch((err) => setStixError(String(err)))}
+                  >
+                    <Download size={13} /> Chain-of-Custody (.zip)
+                  </button>
+                )}
                 <button
                   type="button"
                   className="btn btn-sm"
                   onClick={() =>
                     downloadTextFile(
                       `sentinel_report_${activeCase.id.slice(0, 8)}.html`,
-                      buildPrintableHtmlReport(activeCase, uniqueIocs, ttps, reportText),
+                      buildPrintableHtmlReport({ ...activeCase, notes: triageNotes, ioc_verdicts: iocVerdicts }, uniqueIocs, ttps, reportText),
                       'text/html',
                     )
                   }
@@ -661,7 +752,19 @@ export const InvestigationResults: React.FC<{ activeCase: CaseDetail }> = ({ act
         </div>
       )}
 
-      {tab === 'attck' && <AttckMatrixView artifacts={artifacts} reportText={reportText} />}
+      {tab === 'attck' && (
+        <AttckMatrixView
+          artifacts={artifacts}
+          reportText={reportText}
+          summaryTexts={[
+            activeCase.timeline || '',
+            activeCase.endpoint_summary || '',
+            activeCase.network_summary || '',
+            activeCase.memory_summary || '',
+            activeCase.email_summary || '',
+          ]}
+        />
+      )}
 
       {tab === 'copilot' && (
         <div className="panel-card" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>

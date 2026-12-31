@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite --port 8501",
     "build": "tsc -b && vite build",
+    "test": "npx tsc src/api.ts src/types.ts --skipLibCheck --moduleResolution bundler --module esnext --target es2022 --outDir .test_dist && echo '{\"type\":\"module\"}' > .test_dist/package.json && node --test tests/*.test.mjs && rm -rf .test_dist",
     "preview": "vite preview --host 0.0.0.0 --port 8501"
   },
   "dependencies": {

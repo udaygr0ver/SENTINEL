@@ -75,6 +75,7 @@ export default function App() {
   const [archivedCase, setArchivedCase] = useState<CaseDetail | null>(null);
   const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [fastMode, setFastMode] = useState(false);
 
   // Case History list, filtering & snapshot diffing
   const [cases, setCases] = useState<CaseSummary[]>([]);
@@ -225,7 +226,7 @@ export default function App() {
     setActiveCase(null);
     setProgress(null);
     try {
-      const res = await api.analyzeFiles(selectedFiles, llmModel, vtKey, abuseKey);
+      const res = await api.analyzeFiles(selectedFiles, llmModel, vtKey, abuseKey, fastMode);
       setActiveCaseId(res.case_id);
     } catch (e) {
       setSubmitError(e instanceof Error ? e.message : String(e));
@@ -241,7 +242,7 @@ export default function App() {
     setProgress(null);
     setNav('investigate');
     try {
-      const res = await api.runBundledDemo(llmModel);
+      const res = await api.runBundledDemo(llmModel, fastMode);
       setActiveCaseId(res.case_id);
     } catch (e) {
       setSubmitError(e instanceof Error ? e.message : String(e));
@@ -372,7 +373,7 @@ export default function App() {
         </div>
 
         <div style={{ marginTop: 'auto', fontSize: '0.72rem', color: 'var(--text-muted)', borderTop: '1px solid var(--border-subtle)', paddingTop: '10px', lineHeight: 1.5 }}>
-          <div>Formats: <code>.evtx</code> <code>.pcap/ng</code> <code>.mem</code> <code>.eml</code> <code>.log</code> <code>.json</code></div>
+          <div>Formats: <code>.evtx</code> <code>.pcap/ng</code> <code>.mem</code> <code>.eml</code> <code>.log</code> <code>.json</code> <code>.csv</code> <code>.zip</code></div>
           <div style={{ marginTop: '4px' }}>FastAPI • React • LangGraph</div>
         </div>
       </aside>
@@ -387,7 +388,11 @@ export default function App() {
                   Upload forensic captures, connect to a remote device via SSH, or pull AWS, Azure, GCP &amp; Oracle Cloud logs via SSO. Deterministic YARA/Sigma scanners, recursive Base64/UTF-16LE decoding, and local ChromaDB MITRE ATT&amp;CK grounding execute prior to LangGraph multi-agent correlation.
                 </p>
               </div>
-              <div style={{ display: 'flex', gap: '8px', flexShrink: 0, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', gap: '12px', flexShrink: 0, flexWrap: 'wrap', alignItems: 'center' }}>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', color: 'var(--text-secondary)', cursor: 'pointer' }}>
+                  <input type="checkbox" checked={fastMode} onChange={(e) => setFastMode(e.target.checked)} />
+                  Fast Deterministic Triage (0-LLM)
+                </label>
                 <button type="button" className="btn btn-primary" disabled={submitting} onClick={handleRunDemo}>
                   <Sparkles size={15} /> Run Bundled Demo Attack
                 </button>
@@ -425,7 +430,7 @@ export default function App() {
                     ref={fileInputRef}
                     type="file"
                     multiple
-                    accept=".evtx,.pcap,.pcapng,.cap,.raw,.mem,.vmem,.eml,.log,.audit,.json,.jsonl"
+                    accept=".evtx,.pcap,.pcapng,.cap,.raw,.mem,.vmem,.eml,.log,.audit,.json,.jsonl,.csv,.zip"
                     style={{ display: 'none' }}
                     onChange={(e) => {
                       const files = Array.from(e.target.files || []);
@@ -452,7 +457,7 @@ export default function App() {
                       Drop forensic artifacts here or click to browse
                     </div>
                     <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
-                      Supports EVTX, PCAP/PCAPNG, Volatility Memory Images, EML Phishing, Linux Auditd/Syslog, AWS CloudTrail &amp; Azure Logs
+                      Supports EVTX/Sysmon, PCAP/PCAPNG, Volatility Memory, EML, Auditd/Syslog, Cloud/K8s/Zeek/IdP JSON, CSV &amp; ZIP Bundles
                     </div>
                   </div>
 

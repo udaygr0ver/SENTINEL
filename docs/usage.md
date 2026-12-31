@@ -11,7 +11,7 @@ This guide covers SOC operations in the SENTINEL React Web Console, Remote SSH a
 Navigate to **Investigation Desk** in the left sidebar, pick your Ollama model (`llama3.1`, etc.), optionally supply an API Auth Token if RBAC (`SENTINEL_API_KEY` / `SENTINEL_AUTH_TOKENS`) is enabled, and choose one of three ingestion tabs (or click **Run Bundled Demo Attack** to replay the bundled intrusion suite):
 
 #### A. Upload Artifacts
-Drag and drop `.evtx`, `.pcap`, `.pcapng`, `.cap`, `.raw`, `.mem`, `.vmem`, `.eml`, `.log`, `.audit`, `.json`, or `.jsonl` files (including Kubernetes API Audit, Zeek JSON, Okta/M365/GitHub IdP, and Multi-Cloud logs), then click **Run Investigation** to watch real-time node progress across the 10-stage LangGraph pipeline.
+Drag and drop `.evtx`, `.pcap`, `.pcapng`, `.cap`, `.raw`, `.mem`, `.vmem`, `.eml`, `.log`, `.audit`, `.json`, `.jsonl`, `.csv`, or `.zip` bundles (including Kubernetes API Audit, Zeek JSON, Okta/M365/GitHub IdP, Multi-Cloud logs, and firewall CSVs), optionally enable **Fast Deterministic Triage (0-LLM)** for sub-second non-LLM triage, and click **Run Investigation**.
 
 #### B. Remote Device (SSH / WinRM)
 Acquire live process, network socket, and OS authentication telemetry from remote Linux, macOS, or Windows endpoints:
@@ -39,14 +39,14 @@ Connect to cloud audit APIs cleanly without hardcoding long-lived secrets:
 | :--- | :--- |
 | **Timeline** | Interactive chronological event swimlane paired with the Lead Correlation Analyst's attack narrative. |
 | **Attack Graph** | Interactive pan/zoom canvas graph linking compromised hosts, users, processes, IOCs, and Sigma/YARA alerts with edge filters. |
-| **ATT&CK Matrix** | Responsive interactive MITRE ATT&CK Enterprise grid across 9 tactics with technique evidence drawer and unmapped TTP chips. |
+| **ATT&CK Matrix** | Responsive interactive MITRE ATT&CK Enterprise grid across 9 tactics with parent sub-technique roll-up and evidence drawer. |
 | **Agent Summaries** | Dedicated domain reports from Endpoint/Cloud, Network, Memory, and Email analysts. |
-| **IOCs & Evidence** | Extracted indicator chips, MITRE ATT&CK technique tags, search filter, IOC-only toggle, and **CSV / JSONL raw artifact exports**. |
+| **IOCs & Evidence** | Extracted indicator chips with persistent **Confirmed / Investigating / Benign** verdicts, analyst investigation notes, search/IOC filters, and **CSV / JSONL** exports. |
 | **Threat Intel** | Matches from **Air-Gapped Offline Threat Feeds** alongside SQLite-cached opt-in VirusTotal and AbuseIPDB scores. |
 | **SOAR Remediation** | Downloadable Markdown playbook with `netsh`/`iptables` block commands, CrowdStrike/Defender isolation payloads, and custom Sigma/YARA rules. |
 | **Threat Hunting** | Ready-to-run detection queries in **Splunk SPL**, **Microsoft Sentinel KQL**, and **Elastic EQL**. |
 | **SOC Ticket** | Schema-validated Jira REST JSON ticket payload plus **Human-in-the-Loop SOAR Action Dispatch** (Dry-Run preview, SSRF-validated webhook push, and explicit confirmation). |
-| **Report & STIX 2.1** | Complete incident report, **Printable `.html` Report** export (print-ready CSS for PDF archival), and downloadable OASIS **STIX 2.1 JSON bundle**. |
+| **Report & STIX 2.1** | Executive incident report, **Chain-of-Custody `.zip`** archive (`MANIFEST.sha256`), **Printable `.html` Report**, and OASIS **STIX 2.1 JSON bundle**. |
 | **Ask SENTINEL** | Multi-turn interactive DFIR Copilot (`POST /api/v1/cases/{id}/ask`) grounded strictly in ranked case evidence with starter prompt chips. |
 
 ---
@@ -93,7 +93,9 @@ Interactive Swagger UI is available at http://sentinel.localhost:8000/docs.
 | `GET` / `DELETE` | `/api/v1/cases` | List archived investigations (with severity scores) or delete a case (`DELETE /api/v1/cases/{case_id}`) |
 | `GET` | `/api/v1/cases/diff` | Compare two cases (`?base=&target=`) for added/removed artifacts, IOCs & new TTPs |
 | `POST` | `/api/v1/cases/cleanup` | Mark stale `IN_PROGRESS` investigations as `INTERRUPTED` |
-| `GET` | `/api/v1/cases/{case_id}` | Fetch full case artifacts, summaries, playbooks, hunts, and report |
+| `GET` | `/api/v1/cases/{case_id}` | Fetch full case artifacts, summaries, notes, IOC verdicts, playbooks, and report |
+| `PUT` | `/api/v1/cases/{case_id}/triage` | Save persistent analyst investigation notes and per-IOC triage verdicts |
+| `GET` | `/api/v1/cases/{case_id}/export-zip` | Download Chain-of-Custody `.zip` bundle with CSV/JSONL/HTML/STIX & `MANIFEST.sha256` |
 | `GET` | `/api/v1/cases/{case_id}/status` | Poll real-time LangGraph node progress |
 | `GET` | `/api/v1/cases/{case_id}/stream` | Stream real-time LangGraph node progress via Server-Sent Events (`text/event-stream`) |
 | `POST` | `/api/v1/cases/{case_id}/ask` | Query multi-turn grounded **Ask SENTINEL** Copilot against case evidence |

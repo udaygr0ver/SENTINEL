@@ -331,3 +331,22 @@ def enrich_iocs(iocs: list, vt_key: str = "", abuse_key: str = "", use_cache: bo
             "abuseipdb": query_abuseipdb(ioc, abuse_key, use_cache=use_cache) if abuse_key and is_ip(ioc) else None,
         }
     return results
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(description="SENTINEL Air-Gapped Threat Feed Manager")
+    parser.add_argument("--import-file", help="Path to local JSON/STIX/CSV/lines IOC feed file")
+    parser.add_argument("--feed-name", default="Custom-Offline-Feed", help="Logical feed name")
+    parser.add_argument("--fmt", default="auto", choices=["auto", "json", "csv", "lines"])
+    parser.add_argument("--list", action="store_true", help="List installed offline feeds")
+    args = parser.parse_args()
+
+    if args.import_file:
+        with open(args.import_file, "r", encoding="utf-8") as fh:
+            res = import_offline_feed(args.feed_name, fh.read(), fmt=args.fmt)
+        print(json.dumps(res, indent=2))
+    elif args.list:
+        print(json.dumps(list_offline_feeds(), indent=2))
+

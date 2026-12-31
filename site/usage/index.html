@@ -914,7 +914,7 @@
 <h3 id="1-investigation-desk-three-acquisition-modes">1. Investigation Desk (Three Acquisition Modes)</h3>
 <p>Navigate to <strong>Investigation Desk</strong> in the left sidebar, pick your Ollama model (<code>llama3.1</code>, etc.), optionally supply an API Auth Token if RBAC (<code>SENTINEL_API_KEY</code> / <code>SENTINEL_AUTH_TOKENS</code>) is enabled, and choose one of three ingestion tabs (or click <strong>Run Bundled Demo Attack</strong> to replay the bundled intrusion suite):</p>
 <h4 id="a-upload-artifacts">A. Upload Artifacts</h4>
-<p>Drag and drop <code>.evtx</code>, <code>.pcap</code>, <code>.pcapng</code>, <code>.cap</code>, <code>.raw</code>, <code>.mem</code>, <code>.vmem</code>, <code>.eml</code>, <code>.log</code>, <code>.audit</code>, <code>.json</code>, or <code>.jsonl</code> files (including Kubernetes API Audit, Zeek JSON, Okta/M365/GitHub IdP, and Multi-Cloud logs), then click <strong>Run Investigation</strong> to watch real-time node progress across the 10-stage LangGraph pipeline.</p>
+<p>Drag and drop <code>.evtx</code>, <code>.pcap</code>, <code>.pcapng</code>, <code>.cap</code>, <code>.raw</code>, <code>.mem</code>, <code>.vmem</code>, <code>.eml</code>, <code>.log</code>, <code>.audit</code>, <code>.json</code>, <code>.jsonl</code>, <code>.csv</code>, or <code>.zip</code> bundles (including Kubernetes API Audit, Zeek JSON, Okta/M365/GitHub IdP, Multi-Cloud logs, and firewall CSVs), optionally enable <strong>Fast Deterministic Triage (0-LLM)</strong> for sub-second non-LLM triage, and click <strong>Run Investigation</strong>.</p>
 <h4 id="b-remote-device-ssh-winrm">B. Remote Device (SSH / WinRM)</h4>
 <p>Acquire live process, network socket, and OS authentication telemetry from remote Linux, macOS, or Windows endpoints:
 * <strong>Linux / macOS via SSH:</strong>
@@ -951,7 +951,7 @@
 </tr>
 <tr>
 <td style="text-align: left;"><strong>ATT&amp;CK Matrix</strong></td>
-<td style="text-align: left;">Responsive interactive MITRE ATT&amp;CK Enterprise grid across 9 tactics with technique evidence drawer and unmapped TTP chips.</td>
+<td style="text-align: left;">Responsive interactive MITRE ATT&amp;CK Enterprise grid across 9 tactics with parent sub-technique roll-up and evidence drawer.</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Agent Summaries</strong></td>
@@ -959,7 +959,7 @@
 </tr>
 <tr>
 <td style="text-align: left;"><strong>IOCs &amp; Evidence</strong></td>
-<td style="text-align: left;">Extracted indicator chips, MITRE ATT&amp;CK technique tags, search filter, IOC-only toggle, and <strong>CSV / JSONL raw artifact exports</strong>.</td>
+<td style="text-align: left;">Extracted indicator chips with persistent <strong>Confirmed / Investigating / Benign</strong> verdicts, analyst investigation notes, search/IOC filters, and <strong>CSV / JSONL</strong> exports.</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Threat Intel</strong></td>
@@ -979,7 +979,7 @@
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Report &amp; STIX 2.1</strong></td>
-<td style="text-align: left;">Complete incident report, <strong>Printable <code>.html</code> Report</strong> export (print-ready CSS for PDF archival), and downloadable OASIS <strong>STIX 2.1 JSON bundle</strong>.</td>
+<td style="text-align: left;">Executive incident report, <strong>Chain-of-Custody <code>.zip</code></strong> archive (<code>MANIFEST.sha256</code>), <strong>Printable <code>.html</code> Report</strong>, and OASIS <strong>STIX 2.1 JSON bundle</strong>.</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Ask SENTINEL</strong></td>
@@ -1109,7 +1109,17 @@
 <tr>
 <td style="text-align: left;"><code>GET</code></td>
 <td style="text-align: left;"><code>/api/v1/cases/{case_id}</code></td>
-<td style="text-align: left;">Fetch full case artifacts, summaries, playbooks, hunts, and report</td>
+<td style="text-align: left;">Fetch full case artifacts, summaries, notes, IOC verdicts, playbooks, and report</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>PUT</code></td>
+<td style="text-align: left;"><code>/api/v1/cases/{case_id}/triage</code></td>
+<td style="text-align: left;">Save persistent analyst investigation notes and per-IOC triage verdicts</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>GET</code></td>
+<td style="text-align: left;"><code>/api/v1/cases/{case_id}/export-zip</code></td>
+<td style="text-align: left;">Download Chain-of-Custody <code>.zip</code> bundle with CSV/JSONL/HTML/STIX &amp; <code>MANIFEST.sha256</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>GET</code></td>
