@@ -23,7 +23,21 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from src.agent.graph import build_forensic_graph
-from src.collectors.cloud_collector import collect_aws_cloudtrail, collect_azure_activity_logs
+from src.collectors.cloud_collector import (
+    collect_aws_cloudtrail,
+    collect_azure_activity_logs,
+    collect_gcp_audit_logs,
+    collect_oci_audit_logs,
+)
+from src.collectors.cloud_sso import (
+    detect_local_cloud_sso,
+    poll_cloud_sso,
+    resolve_aws_credentials_from_sso_or_local,
+    resolve_azure_token_from_sso_or_local,
+    resolve_gcp_token_and_project,
+    resolve_oci_profile_config,
+    start_cloud_sso,
+)
 from src.collectors.host_scraper import collect_live_host_telemetry
 from src.collectors.live_ingest import clear_live_buffer, get_live_buffer, ingest_webhook_events
 from src.collectors.ssh_collector import collect_remote_ssh_telemetry
@@ -326,22 +340,49 @@ class SSHCollectRequest(BaseModel):
 
 
 class CloudCollectRequest(BaseModel):
-    provider: str  # "aws" or "azure"
+    provider: str  # "aws", "azure", "gcp", or "oci"
     lookback_hours: int = 24
     max_events: int = 50
     auto_investigate: bool = True
     llm_model: str = "llama3.1"
+    use_sso: bool = False
+    sso_flow_id: Optional[str] = None
     # AWS fields
     aws_access_key_id: Optional[str] = None
     aws_secret_access_key: Optional[str] = None
     aws_session_token: Optional[str] = None
     aws_region: str = "us-east-1"
+    aws_profile: Optional[str] = None
+    aws_account_id: Optional[str] = None
+    aws_role_name: Optional[str] = None
     # Azure fields
     azure_subscription_id: Optional[str] = None
     azure_bearer_token: Optional[str] = None
     azure_tenant_id: Optional[str] = None
     azure_client_id: Optional[str] = None
     azure_client_secret: Optional[str] = None
+    # GCP fields
+    gcp_project_id: Optional[str] = None
+    gcp_bearer_token: Optional[str] = None
+    gcp_service_account_json: Optional[str] = None
+    # OCI fields
+    oci_region: str = "us-ashburn-1"
+    oci_compartment_id: Optional[str] = None
+    oci_profile: Optional[str] = None
+    oci_tenancy_ocid: Optional[str] = None
+    oci_user_ocid: Optional[str] = None
+    oci_fingerprint: Optional[str] = None
+    oci_private_key_pem: Optional[str] = None
+    oci_session_token: Optional[str] = None
+
+
+class CloudSSOStartRequest(BaseModel):
+    provider: str
+    aws_sso_start_url: Optional[str] = None
+    aws_sso_region: str = "us-east-1"
+    azure_tenant_id: Optional[str] = None
+    gcp_oauth_client_id: Optional[str] = None
+    gcp_oauth_client_secret: Optional[str] = None
 
 
 def _finalize_ssh_collection(
@@ -474,32 +515,132 @@ async def collect_ssh_with_uploaded_key(
     return _finalize_ssh_collection(background_tasks, res, auto_investigate, llm_model)
 
 
+@app.get("/api/v1/collect/cloud/sso/status")
+def cloud_sso_status():
+    """Report which local Cloud SSO / CLI sessions are available without exposing raw secrets."""
+    return detect_local_cloud_sso()
+
+
+@app.post("/api/v1/collect/cloud/sso/start")
+def start_cloud_sso_endpoint(req: CloudSSOStartRequest):
+    """Initiate an OAuth2 / OIDC browser Device Authorization SSO login flow."""
+    try:
+        return start_cloud_sso(
+            provider=req.provider,
+            aws_sso_start_url=req.aws_sso_start_url,
+            aws_sso_region=req.aws_sso_region,
+            azure_tenant_id=req.azure_tenant_id,
+            gcp_oauth_client_id=req.gcp_oauth_client_id,
+            gcp_oauth_client_secret=req.gcp_oauth_client_secret,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"SSO initialization failed: {exc}")
+
+
+@app.post("/api/v1/collect/cloud/sso/poll/{flow_id}")
+def poll_cloud_sso_endpoint(flow_id: str):
+    """Check once whether the browser SSO device login flow has completed."""
+    try:
+        return poll_cloud_sso(flow_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"SSO polling failed: {exc}")
+
+
 @app.post("/api/v1/collect/cloud")
 async def collect_cloud_endpoint(background_tasks: BackgroundTasks, req: CloudCollectRequest):
-    """Connect to AWS CloudTrail or Azure Monitor Activity Logs and normalize events automatically."""
+    """Connect to AWS, Azure, GCP, or Oracle Cloud audit APIs via SSO session or explicit credentials."""
     provider = (req.provider or "").strip().lower()
     try:
         if provider == "aws":
+            ak = (req.aws_access_key_id or "").strip()
+            sk = (req.aws_secret_access_key or "").strip()
+            tok = req.aws_session_token
+            reg = req.aws_region or "us-east-1"
+            if req.use_sso or req.sso_flow_id or (not ak and not sk):
+                ak, sk, tok, resolved_reg = resolve_aws_credentials_from_sso_or_local(
+                    sso_flow_id=req.sso_flow_id,
+                    aws_profile=req.aws_profile,
+                    aws_account_id=req.aws_account_id,
+                    aws_role_name=req.aws_role_name,
+                    region_override=req.aws_region or None,
+                )
+                reg = req.aws_region or resolved_reg
             res = collect_aws_cloudtrail(
-                access_key_id=req.aws_access_key_id or "",
-                secret_access_key=req.aws_secret_access_key or "",
-                region=req.aws_region or "us-east-1",
-                session_token=req.aws_session_token,
+                access_key_id=ak,
+                secret_access_key=sk,
+                region=reg,
+                session_token=tok,
                 lookback_hours=req.lookback_hours,
                 max_events=req.max_events,
             )
         elif provider == "azure":
+            sub_id = (req.azure_subscription_id or "").strip()
+            bearer = (req.azure_bearer_token or "").strip()
+            has_sp = bool((req.azure_tenant_id or "").strip() and (req.azure_client_id or "").strip() and (req.azure_client_secret or "").strip())
+            if req.use_sso or req.sso_flow_id or (not bearer and not has_sp):
+                bearer, sub_id = resolve_azure_token_from_sso_or_local(
+                    sso_flow_id=req.sso_flow_id,
+                    subscription_id=sub_id or None,
+                )
             res = collect_azure_activity_logs(
-                subscription_id=req.azure_subscription_id or "",
-                bearer_token=req.azure_bearer_token,
+                subscription_id=sub_id,
+                bearer_token=bearer or None,
                 tenant_id=req.azure_tenant_id,
                 client_id=req.azure_client_id,
                 client_secret=req.azure_client_secret,
                 lookback_hours=req.lookback_hours,
                 max_events=req.max_events,
             )
+        elif provider == "gcp":
+            proj = (req.gcp_project_id or "").strip()
+            bearer = (req.gcp_bearer_token or "").strip()
+            sa_json = (req.gcp_service_account_json or "").strip()
+            if req.use_sso or req.sso_flow_id or (not bearer and not sa_json):
+                bearer, proj = resolve_gcp_token_and_project(
+                    sso_flow_id=req.sso_flow_id,
+                    project_id=proj or None,
+                )
+            res = collect_gcp_audit_logs(
+                project_id=proj or None,
+                bearer_token=bearer or None,
+                service_account_json=sa_json or None,
+                lookback_hours=req.lookback_hours,
+                max_events=req.max_events,
+            )
+        elif provider == "oci":
+            pem = (req.oci_private_key_pem or "").strip()
+            ten = (req.oci_tenancy_ocid or "").strip()
+            usr = (req.oci_user_ocid or "").strip()
+            fp = (req.oci_fingerprint or "").strip()
+            sess_tok = (req.oci_session_token or "").strip()
+            reg = req.oci_region or "us-ashburn-1"
+            comp = (req.oci_compartment_id or "").strip()
+            if req.use_sso or not pem:
+                prof = resolve_oci_profile_config(req.oci_profile or "DEFAULT")
+                pem = prof["private_key_pem"]
+                ten = ten or prof["tenancy"]
+                usr = usr or prof["user"]
+                fp = fp or prof["fingerprint"]
+                sess_tok = sess_tok or prof["session_token"]
+                reg = (req.oci_region or "").strip() or prof["region"]
+                comp = comp or ten
+            res = collect_oci_audit_logs(
+                region=reg,
+                compartment_id=comp or ten,
+                tenancy_ocid=ten or None,
+                user_ocid=usr or None,
+                fingerprint=fp or None,
+                private_key_pem=pem,
+                session_token=sess_tok or None,
+                lookback_hours=req.lookback_hours,
+                max_events=req.max_events,
+            )
         else:
-            raise ValueError("Unsupported cloud provider; expected 'aws' or 'azure'.")
+            raise ValueError("Unsupported cloud provider; expected 'aws', 'azure', 'gcp', or 'oci'.")
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:

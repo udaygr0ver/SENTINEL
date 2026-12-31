@@ -85,3 +85,58 @@ def test_parse_azure_activity_log(tmp_path):
     assert len(artifacts) == 1
     assert artifacts[0].source_type == "CLOUD_AZURE_ACTIVITY"
     assert artifacts[0].ioc_detected == "45.33.32.156"
+
+
+def test_parse_gcp_audit_log(tmp_path):
+    gcp_file = tmp_path / "gcp_audit.json"
+    gcp_file.write_text(
+        """{
+  "entries": [
+    {
+      "timestamp": "2026-10-12T14:00:00Z",
+      "logName": "projects/sec-prod/logs/cloudaudit.googleapis.com%2Factivity",
+      "resource": {"type": "project"},
+      "protoPayload": {
+        "serviceName": "iam.googleapis.com",
+        "methodName": "SetIamPolicy",
+        "authenticationInfo": {"principalEmail": "intruder@external.org"},
+        "requestMetadata": {"callerIp": "198.51.100.88"},
+        "resourceName": "projects/sec-prod"
+      }
+    }
+  ]
+}"""
+    )
+    artifacts = parse_cloud_logs(str(gcp_file))
+    assert len(artifacts) == 1
+    assert artifacts[0].source_type == "CLOUD_GCP_AUDIT"
+    assert artifacts[0].user == "intruder@external.org"
+    assert artifacts[0].ioc_detected == "198.51.100.88"
+
+
+def test_parse_oci_audit_log(tmp_path):
+    oci_file = tmp_path / "oci_audit.json"
+    oci_file.write_text(
+        """[
+  {
+    "cloudEventsVersion": "0.1",
+    "eventTime": "2026-10-12T15:00:00Z",
+    "eventType": "com.oraclecloud.identitycontrolplane.CreateApiKey",
+    "data": {
+      "eventName": "CreateApiKey",
+      "compartmentName": "prod-compartment",
+      "resourceName": "admin-key",
+      "identity": {
+        "principalName": "oci-admin",
+        "ipAddress": "203.0.113.99"
+      },
+      "response": {"status": "200"}
+    }
+  }
+]"""
+    )
+    artifacts = parse_cloud_logs(str(oci_file))
+    assert len(artifacts) == 1
+    assert artifacts[0].source_type == "CLOUD_OCI_AUDIT"
+    assert artifacts[0].user == "oci-admin"
+    assert artifacts[0].ioc_detected == "203.0.113.99"

@@ -9,7 +9,12 @@ from unittest.mock import MagicMock, patch
 from fastapi.testclient import TestClient
 
 from src.api import app
-from src.collectors.cloud_collector import collect_aws_cloudtrail, collect_azure_activity_logs
+from src.collectors.cloud_collector import (
+    collect_aws_cloudtrail,
+    collect_azure_activity_logs,
+    collect_gcp_audit_logs,
+    collect_oci_audit_logs,
+)
 from src.collectors.host_scraper import collect_live_host_telemetry, collect_network_sockets, collect_processes
 from src.collectors.live_ingest import (
     SyslogUDPReceiver,
@@ -356,7 +361,7 @@ def test_cloud_collector_aws_and_azure_mocked_and_api():
     assert any(a.ioc_detected == "185.220.101.9" for a in az_res["artifacts"])
 
     client = TestClient(app)
-    bad = client.post("/api/v1/collect/cloud", json={"provider": "gcp", "auto_investigate": False})
+    bad = client.post("/api/v1/collect/cloud", json={"provider": "unsupported_cloud", "auto_investigate": False})
     assert bad.status_code == 400
 
     with patch("src.api.collect_aws_cloudtrail", return_value=aws_res):
@@ -386,3 +391,186 @@ def test_cloud_collector_aws_and_azure_mocked_and_api():
     assert ok_az.status_code == 200
     assert ok_az.json()["provider"] == "Azure Activity Logs"
     assert "az-tok-xyz" not in ok_az.text
+
+
+def test_gcp_oci_collectors_and_cloud_sso_flow_mocked():
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    # 1. GCP collector + RSA Service Account JWT exchange
+    rsa_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    pem_str = rsa_key.private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.PKCS8,
+        encryption_algorithm=serialization.NoEncryption(),
+    ).decode("utf-8")
+    sa_json = json.dumps({
+        "project_id": "sec-demo-proj",
+        "client_email": "dfir@sec-demo-proj.iam.gserviceaccount.com",
+        "private_key": pem_str,
+    })
+
+    def fake_gcp_post(url, headers=None, data=None, json=None, timeout=15):
+        if "oauth2.googleapis.com/token" in url:
+            return SimpleNamespace(status_code=200, json=lambda: {"access_token": "gcp-tok-999"}, text="")
+        assert headers["Authorization"] == "Bearer gcp-tok-999"
+        return SimpleNamespace(
+            status_code=200,
+            json=lambda: {
+                "entries": [
+                    {
+                        "timestamp": "2026-10-12T10:00:00Z",
+                        "protoPayload": {
+                            "serviceName": "iam.googleapis.com",
+                            "methodName": "CreateServiceAccountKey",
+                            "authenticationInfo": {"principalEmail": "attacker@evil.org"},
+                            "requestMetadata": {"callerIp": "198.51.100.77"},
+                            "resourceName": "projects/sec-demo-proj/serviceAccounts/ops",
+                        },
+                    }
+                ]
+            },
+            text="",
+        )
+
+    with patch("src.collectors.cloud_collector.requests.post", side_effect=fake_gcp_post):
+        gcp_res = collect_gcp_audit_logs(service_account_json=sa_json)
+
+    assert gcp_res["provider"] == "GCP Cloud Audit Logs"
+    assert gcp_res["project_id"] == "sec-demo-proj"
+    assert gcp_res["sigma_matches"] >= 1
+    assert any(a.source_type == "CLOUD_GCP_AUDIT" and a.ioc_detected == "198.51.100.77" for a in gcp_res["artifacts"])
+
+    # 2. OCI collector with Signature v1 + ST$ session token
+    captured_oci_auth = {}
+
+    def fake_oci_get(url, headers=None, timeout=15):
+        captured_oci_auth.update(headers or {})
+        return SimpleNamespace(
+            status_code=200,
+            headers={},
+            json=lambda: [
+                {
+                    "eventTime": "2026-10-12T11:00:00Z",
+                    "data": {
+                        "eventName": "CreateApiKey",
+                        "compartmentName": "root",
+                        "resourceName": "backdoor-key",
+                        "identity": {"principalName": "compromised-oci", "ipAddress": "203.0.113.88"},
+                        "response": {"status": "200"},
+                    },
+                }
+            ],
+            text="",
+        )
+
+    with patch("src.collectors.cloud_collector.requests.get", side_effect=fake_oci_get):
+        oci_res = collect_oci_audit_logs(
+            region="us-ashburn-1",
+            compartment_id="ocid1.tenancy.oc1..aaaa",
+            private_key_pem=pem_str,
+            session_token="UPST-SESSION-JWT",
+        )
+
+    assert oci_res["provider"] == "Oracle Cloud Audit Logs"
+    assert 'keyId="ST$UPST-SESSION-JWT"' in captured_oci_auth["Authorization"]
+    assert oci_res["sigma_matches"] >= 1
+    assert any(a.source_type == "CLOUD_OCI_AUDIT" and a.ioc_detected == "203.0.113.88" for a in oci_res["artifacts"])
+
+    # 3. Cloud SSO endpoints (status, Azure Device-Code start -> poll -> pull without static keys)
+    client = TestClient(app)
+    st_resp = client.get("/api/v1/collect/cloud/sso/status")
+    assert st_resp.status_code == 200
+    st_body = st_resp.json()
+    for key in ("aws", "azure", "gcp", "oci"):
+        assert key in st_body
+
+    def fake_sso_http_post(url, data=None, json=None, timeout=15):
+        if "devicecode" in url:
+            return SimpleNamespace(
+                status_code=200,
+                json=lambda: {
+                    "device_code": "dev-code-123",
+                    "user_code": "ABCD-EFGH",
+                    "verification_uri": "https://microsoft.com/devicelogin",
+                    "expires_in": 900,
+                    "interval": 5,
+                },
+                text="",
+            )
+        return SimpleNamespace(
+            status_code=200,
+            content=b'{"access_token":"sso-bearer-secret"}',
+            json=lambda: {"access_token": "sso-bearer-secret"},
+            text="",
+        )
+
+    def fake_sso_http_get(url, headers=None, params=None, timeout=15):
+        if "/subscriptions" in url:
+            return SimpleNamespace(
+                status_code=200,
+                json=lambda: {"value": [{"subscriptionId": "sub-sso-111", "displayName": "Corp Prod"}]},
+                text="",
+            )
+        return SimpleNamespace(
+            status_code=200,
+            json=lambda: {
+                "value": [
+                    {
+                        "eventTimestamp": "2026-10-12T12:00:00Z",
+                        "operationName": {"value": "Microsoft.Authorization/roleAssignments/write"},
+                        "caller": "sso-admin@corp.com",
+                        "status": {"value": "Succeeded"},
+                        "callerIpAddress": "185.220.101.44",
+                    }
+                ]
+            },
+            text="",
+        )
+
+    with patch("src.collectors.cloud_sso.requests.post", side_effect=fake_sso_http_post), \
+         patch("src.collectors.cloud_sso.requests.get", side_effect=fake_sso_http_get), \
+         patch("src.collectors.cloud_collector.requests.get", side_effect=fake_sso_http_get):
+        start_r = client.post("/api/v1/collect/cloud/sso/start", json={"provider": "azure"})
+        assert start_r.status_code == 200
+        flow_id = start_r.json()["flow_id"]
+        assert start_r.json()["user_code"] == "ABCD-EFGH"
+
+        poll_r = client.post(f"/api/v1/collect/cloud/sso/poll/{flow_id}")
+        assert poll_r.status_code == 200
+        assert poll_r.json()["status"] == "authenticated"
+        assert poll_r.json()["subscriptions"][0]["subscription_id"] == "sub-sso-111"
+
+        pull_r = client.post(
+            "/api/v1/collect/cloud",
+            json={"provider": "azure", "use_sso": True, "sso_flow_id": flow_id, "auto_investigate": False},
+        )
+        assert pull_r.status_code == 200
+        assert pull_r.json()["subscription_id"] == "sub-sso-111"
+        assert pull_r.json()["raw_events_count"] == 1
+        assert "sso-bearer-secret" not in pull_r.text
+
+    with patch("src.api.collect_gcp_audit_logs", return_value=gcp_res), \
+         patch("src.api.resolve_gcp_token_and_project", return_value=("gcp-tok-999", "sec-demo-proj")):
+        gcp_api = client.post(
+            "/api/v1/collect/cloud",
+            json={"provider": "gcp", "use_sso": True, "auto_investigate": False},
+        )
+    assert gcp_api.status_code == 200
+    assert gcp_api.json()["provider"] == "GCP Cloud Audit Logs"
+
+    with patch("src.api.collect_oci_audit_logs", return_value=oci_res), \
+         patch("src.api.resolve_oci_profile_config", return_value={
+             "tenancy": "ocid1.tenancy.oc1..aaaa",
+             "user": "",
+             "fingerprint": "",
+             "region": "us-ashburn-1",
+             "private_key_pem": pem_str,
+             "session_token": "UPST-SESSION-JWT",
+         }):
+        oci_api = client.post(
+            "/api/v1/collect/cloud",
+            json={"provider": "oci", "use_sso": True, "auto_investigate": False},
+        )
+    assert oci_api.status_code == 200
+    assert oci_api.json()["provider"] == "Oracle Cloud Audit Logs"

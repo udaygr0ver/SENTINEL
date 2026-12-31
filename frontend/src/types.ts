@@ -198,27 +198,107 @@ export interface SSHCollectResponse {
   case_id?: string | null;
 }
 
+export type CloudProviderId = 'aws' | 'azure' | 'gcp' | 'oci';
+
+export interface CloudSSOStatus {
+  aws: {
+    local_sso_active: boolean;
+    cli_available: boolean;
+    sso_start_url: string;
+    sso_region: string;
+    profiles: Array<{
+      profile: string;
+      region: string;
+      has_sso: boolean;
+      sso_account_id: string;
+      sso_role_name: string;
+    }>;
+    supports_browser_sso: boolean;
+  };
+  azure: {
+    local_sso_active: boolean;
+    cli_available: boolean;
+    supports_browser_sso: boolean;
+  };
+  gcp: {
+    local_sso_active: boolean;
+    adc_present: boolean;
+    cli_available: boolean;
+    default_project_id: string;
+    supports_browser_sso: boolean;
+  };
+  oci: {
+    local_sso_active: boolean;
+    cli_available: boolean;
+    profiles: Array<{
+      profile: string;
+      region: string;
+      auth_mode: string;
+      tenancy_hint: string;
+    }>;
+    supports_browser_sso: boolean;
+  };
+}
+
+export interface CloudSSOStartResponse {
+  flow_id: string;
+  provider: string;
+  status: string;
+  verification_uri: string;
+  verification_uri_complete: string;
+  user_code: string;
+  expires_in: number;
+  interval: number;
+}
+
+export interface CloudSSOPollResponse {
+  flow_id: string;
+  provider: string;
+  status: 'pending' | 'authenticated';
+  accounts?: Array<{ account_id: string; account_name: string; roles: string[] }>;
+  subscriptions?: Array<{ subscription_id: string; display_name: string }>;
+  projects?: Array<{ project_id: string; name: string }>;
+}
+
 export interface CloudCollectPayload {
-  provider: 'aws' | 'azure';
+  provider: CloudProviderId;
   lookback_hours: number;
   max_events: number;
   auto_investigate: boolean;
   llm_model: string;
+  use_sso?: boolean;
+  sso_flow_id?: string;
   aws_access_key_id?: string;
   aws_secret_access_key?: string;
   aws_session_token?: string;
   aws_region?: string;
+  aws_profile?: string;
+  aws_account_id?: string;
+  aws_role_name?: string;
   azure_subscription_id?: string;
   azure_bearer_token?: string;
   azure_tenant_id?: string;
   azure_client_id?: string;
   azure_client_secret?: string;
+  gcp_project_id?: string;
+  gcp_bearer_token?: string;
+  gcp_service_account_json?: string;
+  oci_region?: string;
+  oci_compartment_id?: string;
+  oci_profile?: string;
+  oci_tenancy_ocid?: string;
+  oci_user_ocid?: string;
+  oci_fingerprint?: string;
+  oci_private_key_pem?: string;
+  oci_session_token?: string;
 }
 
 export interface CloudCollectResponse {
   provider: string;
   region?: string;
   subscription_id?: string;
+  project_id?: string;
+  compartment_id?: string;
   collected_at: string;
   raw_events_count: number;
   sigma_matches: number;

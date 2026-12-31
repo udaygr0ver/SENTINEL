@@ -285,7 +285,7 @@ export default function App() {
               <div>
                 <h1 className="hero-h1">Autonomous Digital Forensics &amp; Incident Response</h1>
                 <p className="hero-desc">
-                  Upload forensic captures, connect to a remote device via SSH, or pull AWS CloudTrail &amp; Azure Activity Logs. Deterministic YARA/Sigma scanners, recursive Base64/UTF-16LE decoding, and local ChromaDB MITRE ATT&amp;CK grounding execute prior to LangGraph multi-agent correlation.
+                  Upload forensic captures, connect to a remote device via SSH, or pull AWS, Azure, GCP &amp; Oracle Cloud logs via SSO. Deterministic YARA/Sigma scanners, recursive Base64/UTF-16LE decoding, and local ChromaDB MITRE ATT&amp;CK grounding execute prior to LangGraph multi-agent correlation.
                 </p>
               </div>
               <div style={{ display: 'flex', gap: '8px', flexShrink: 0, flexWrap: 'wrap' }}>
@@ -316,7 +316,7 @@ export default function App() {
                   className={`tab-btn ${ingestSource === 'cloud' ? 'active' : ''}`}
                   onClick={() => setIngestSource('cloud')}
                 >
-                  <Cloud size={14} /> Cloud Providers (AWS / Azure)
+                  <Cloud size={14} /> Cloud Providers (AWS / Azure / GCP / OCI)
                 </button>
               </div>
 

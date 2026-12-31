@@ -5,6 +5,9 @@ import type {
   CaseSummary,
   CloudCollectPayload,
   CloudCollectResponse,
+  CloudSSOPollResponse,
+  CloudSSOStartResponse,
+  CloudSSOStatus,
   EmulationReport,
   ForensicArtifact,
   LiveScrapeResponse,
@@ -135,6 +138,27 @@ export const api = {
       body: form,
     });
   },
+
+  getCloudSsoStatus: () => jsonFetch<CloudSSOStatus>('/api/v1/collect/cloud/sso/status'),
+
+  startCloudSso: (payload: {
+    provider: string;
+    aws_sso_start_url?: string;
+    aws_sso_region?: string;
+    azure_tenant_id?: string;
+    gcp_oauth_client_id?: string;
+    gcp_oauth_client_secret?: string;
+  }) =>
+    jsonFetch<CloudSSOStartResponse>('/api/v1/collect/cloud/sso/start', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  pollCloudSso: (flowId: string) =>
+    jsonFetch<CloudSSOPollResponse>(`/api/v1/collect/cloud/sso/poll/${encodeURIComponent(flowId)}`, {
+      method: 'POST',
+    }),
 
   collectCloudLogs: (payload: CloudCollectPayload) =>
     jsonFetch<CloudCollectResponse>('/api/v1/collect/cloud', {

@@ -1,0 +1,31 @@
+title: Multi-Cloud IAM Persistence or Audit Log Tampering (Azure, GCP, OCI)
+id: 9b2c4d6e-8f1a-4b3c-9d5e-2a4f6c8e0b1d
+status: experimental
+author: SENTINEL Threat Intel
+description: Detects privileged IAM modifications, key creation, firewall weakening, or audit sink deletion across Azure, GCP, and Oracle Cloud.
+logsource:
+    product: cloud
+    service: audit
+detection:
+    selection_azure:
+        Details|contains:
+            - 'roleAssignments/write'
+            - 'diagnosticSettings/delete'
+            - 'storageAccounts/listKeys'
+    selection_gcp:
+        Details|contains:
+            - 'SetIamPolicy'
+            - 'CreateServiceAccountKey'
+            - 'DeleteSink'
+            - 'UpdateSink'
+    selection_oci:
+        Details|contains:
+            - 'CreateApiKey'
+            - 'DeleteAuditConfiguration'
+            - 'AddUserToGroup'
+            - 'UpdateSecurityList'
+    condition: 1 of selection*
+level: high
+tags:
+    - attack.t1098.001
+    - attack.t1562.008
