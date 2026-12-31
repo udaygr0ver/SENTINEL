@@ -19,7 +19,7 @@
       
       
       <link rel="icon" href="../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -27,10 +27,10 @@
       
     
     
-      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -49,7 +49,7 @@
       
     
     
-    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -669,21 +669,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#adding-tools-agents" class="md-nav__link">
+  <a href="#running-tests-building-ui" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Adding Tools &amp; Agents
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#running-tests-documentation-locally" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Running Tests &amp; Documentation Locally
+        Running Tests &amp; Building UI
       
     </span>
   </a>
@@ -786,21 +775,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#adding-tools-agents" class="md-nav__link">
+  <a href="#running-tests-building-ui" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Adding Tools &amp; Agents
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#running-tests-documentation-locally" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Running Tests &amp; Documentation Locally
+        Running Tests &amp; Building UI
       
     </span>
   </a>
@@ -828,51 +806,67 @@
 
 
 <h1 id="developer-contributing-guide">Developer &amp; Contributing Guide</h1>
-<p>SENTINEL is built around clean module boundaries so security engineers can drop in new detection rules, write custom log parsers, add MCP tools, or extend LangGraph agents cleanly.</p>
+<p>SENTINEL is built around clean module boundaries so engineers can add detection rules, log/cloud collectors, forensic parsers, MCP tools, or LangGraph nodes cleanly.</p>
 <hr />
 <h2 id="codebase-map">Codebase Map</h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>src/
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>├── agent/
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>│   ├── graph.py          # LangGraph DAG compiler and routing edges
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>│   ├── nodes.py          # Parser, domain specialists, correlation, SOAR, hunting, ticketing
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>│   ├── state.py          # AgentState TypedDict schema
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>│   └── tools.py          # Decoders, entropy scoring, WHOIS lookup, IOC regex &amp; MITRE tool
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>├── collectors/
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>│   ├── host_scraper.py   # Live OS process, socket (lsof/netstat), and auth log scraper
-<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>│   ├── live_ingest.py    # Webhook normalizer, ring buffer, and Syslog UDP receiver
-<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>│   └── watch_folder.py   # SHA-256 deduplicated drop-folder poller &amp; CLI daemon
-<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>├── db/
-<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>│   └── case_manager.py   # SQLite persistence layer with automatic schema migration
-<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>├── enrichment/
-<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>│   └── threat_intel.py   # Optional VirusTotal &amp; AbuseIPDB API clients
-<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>├── eval/
-<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>│   ├── adversary_emulation.py # Closed-loop Sigma containment verification harness
-<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>│   ├── benchmark.py      # Multi-domain precision/recall/latency evaluator
-<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>│   └── metrics.py        # PRF &amp; causality scoring utilities
-<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>├── kb/
-<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>│   ├── ingest_mitre.py   # MITRE ATT&amp;CK STIX 2.1 embedding ingestion script
-<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>│   └── retriever.py      # Cached ChromaDB vector similarity search
-<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>├── parsers/
-<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>│   ├── cloud_parser.py   # AWS CloudTrail &amp; Azure Activity Log parser
-<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>│   ├── eml_parser.py     # RFC 5322 email &amp; phishing parser
-<a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>│   ├── evtx_parser.py    # Windows EVTX XML parser
-<a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>│   ├── linux_parser.py   # Linux auditd &amp; syslog/auth.log parser
-<a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>│   ├── mem_parser.py     # Volatility 3 RAM plugin wrapper
-<a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a>│   ├── pcap_parser.py    # Streaming Scapy PCAP/PCAPNG &amp; DNS entropy parser
-<a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a>│   ├── sigma_scanner.py  # YAML Sigma rule evaluator (modifiers &amp; boolean conditions)
-<a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a>│   └── yara_scanner.py   # Compiled YARA signature scanner
-<a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a>├── reporting/
-<a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a>│   ├── graph_viz.py      # Vis.js attack relationship graph builder
-<a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a>│   ├── stix_exporter.py  # OASIS STIX 2.1 bundle exporter
-<a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a>│   └── timeline_viz.py   # Plotly chronological scatter chart builder
-<a id="__codelineno-0-35" name="__codelineno-0-35" href="#__codelineno-0-35"></a>├── api.py                # FastAPI REST service
-<a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a>├── app.py                # Streamlit SOC web console
-<a id="__codelineno-0-37" name="__codelineno-0-37" href="#__codelineno-0-37"></a>├── mcp_server.py         # JSON-RPC 2.0 MCP stdio server
-<a id="__codelineno-0-38" name="__codelineno-0-38" href="#__codelineno-0-38"></a>└── schema.py             # ForensicArtifact model &amp; UTC ISO timestamp helpers
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>frontend/src/
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>├── App.tsx                       # Main 5-view SOC Command Center shell &amp; Investigation Desk tabs
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>├── api.ts                        # Relative /api/v1 REST client (multipart SSH upload, Cloud SSO, cases)
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>├── types.ts                      # TypeScript schemas matching FastAPI responses
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>└── components/
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    ├── AttackGraphView.tsx       # Interactive HTML5 canvas relationship graph
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    ├── BenchmarkEmulationView.tsx# Benchmark &amp; closed-loop emulation UI
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    ├── InvestigationResults.tsx  # 9-tab investigation dashboard + STIX export
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>    ├── LiveCollectorView.tsx     # Live host scraper, watch-folder &amp; webhook UI
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    ├── RemoteAcquisitionPanel.tsx# Remote SSH Collector &amp; 4-Cloud SSO Connector forms
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    └── TimelineChartView.tsx     # Chronological artifact swimlane
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>src/
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>├── agent/
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>│   ├── graph.py                  # LangGraph DAG compiler and routing edges
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a>│   ├── nodes.py                  # Parser, domain specialists, correlation, SOAR, hunting, ticketing
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>│   ├── state.py                  # AgentState TypedDict schema
+<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>│   └── tools.py                  # Decoders, entropy scoring, WHOIS lookup, IOC regex &amp; MITRE tool
+<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>├── collectors/
+<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a>│   ├── cloud_collector.py        # AWS SigV4, Azure Monitor, GCP Logging v2, and OCI Sig v1 collectors
+<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>│   ├── cloud_sso.py              # Local SSO session discovery &amp; AWS/Azure/GCP Device-Code SSO flows
+<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>│   ├── host_scraper.py           # Cross-platform process, socket (lsof/netstat), and auth log scraper
+<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>│   ├── live_ingest.py            # Webhook normalizer, ring buffer, and Syslog UDP receiver
+<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>│   ├── ssh_collector.py          # Read-only Paramiko SSH telemetry acquisition &amp; ss/netstat parsing
+<a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>│   └── watch_folder.py           # SHA-256 deduplicated drop-folder poller &amp; CLI daemon
+<a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>├── db/
+<a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>│   └── case_manager.py           # SQLite persistence layer with automatic schema migration
+<a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a>├── enrichment/
+<a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a>│   └── threat_intel.py           # Optional VirusTotal &amp; AbuseIPDB API clients
+<a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a>├── eval/
+<a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a>│   ├── adversary_emulation.py    # Closed-loop Sigma containment verification harness
+<a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a>│   ├── benchmark.py              # Multi-domain precision/recall/latency evaluator
+<a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a>│   └── metrics.py                # PRF &amp; causality scoring utilities
+<a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a>├── kb/
+<a id="__codelineno-0-35" name="__codelineno-0-35" href="#__codelineno-0-35"></a>│   ├── ingest_mitre.py           # MITRE ATT&amp;CK STIX 2.1 embedding ingestion script
+<a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a>│   └── retriever.py              # Cached ChromaDB vector similarity search
+<a id="__codelineno-0-37" name="__codelineno-0-37" href="#__codelineno-0-37"></a>├── parsers/
+<a id="__codelineno-0-38" name="__codelineno-0-38" href="#__codelineno-0-38"></a>│   ├── cloud_parser.py           # AWS CloudTrail, Azure Activity, GCP Audit &amp; OCI Audit normalizer
+<a id="__codelineno-0-39" name="__codelineno-0-39" href="#__codelineno-0-39"></a>│   ├── eml_parser.py             # RFC 5322 email &amp; phishing parser
+<a id="__codelineno-0-40" name="__codelineno-0-40" href="#__codelineno-0-40"></a>│   ├── evtx_parser.py            # Windows EVTX XML parser
+<a id="__codelineno-0-41" name="__codelineno-0-41" href="#__codelineno-0-41"></a>│   ├── linux_parser.py           # Linux auditd &amp; syslog/auth.log parser (`parse_linux_log_text`)
+<a id="__codelineno-0-42" name="__codelineno-0-42" href="#__codelineno-0-42"></a>│   ├── mem_parser.py             # Volatility 3 RAM plugin wrapper
+<a id="__codelineno-0-43" name="__codelineno-0-43" href="#__codelineno-0-43"></a>│   ├── pcap_parser.py            # Streaming Scapy PCAP/PCAPNG &amp; DNS entropy parser
+<a id="__codelineno-0-44" name="__codelineno-0-44" href="#__codelineno-0-44"></a>│   ├── sigma_scanner.py          # YAML Sigma rule evaluator (6 rules under rules/sigma/)
+<a id="__codelineno-0-45" name="__codelineno-0-45" href="#__codelineno-0-45"></a>│   └── yara_scanner.py           # Compiled YARA signature scanner (3 files under rules/yara/)
+<a id="__codelineno-0-46" name="__codelineno-0-46" href="#__codelineno-0-46"></a>├── reporting/
+<a id="__codelineno-0-47" name="__codelineno-0-47" href="#__codelineno-0-47"></a>│   ├── graph_viz.py              # Relationship graph builder
+<a id="__codelineno-0-48" name="__codelineno-0-48" href="#__codelineno-0-48"></a>│   ├── stix_exporter.py          # OASIS STIX 2.1 bundle exporter
+<a id="__codelineno-0-49" name="__codelineno-0-49" href="#__codelineno-0-49"></a>│   └── timeline_viz.py           # Timeline helpers
+<a id="__codelineno-0-50" name="__codelineno-0-50" href="#__codelineno-0-50"></a>├── api.py                        # FastAPI REST backend service
+<a id="__codelineno-0-51" name="__codelineno-0-51" href="#__codelineno-0-51"></a>├── ui_server.py                  # React dist static server &amp; /api reverse proxy (:8501)
+<a id="__codelineno-0-52" name="__codelineno-0-52" href="#__codelineno-0-52"></a>├── app.py                        # Legacy Streamlit fallback UI
+<a id="__codelineno-0-53" name="__codelineno-0-53" href="#__codelineno-0-53"></a>├── mcp_server.py                 # JSON-RPC 2.0 MCP stdio server
+<a id="__codelineno-0-54" name="__codelineno-0-54" href="#__codelineno-0-54"></a>└── schema.py                     # ForensicArtifact model &amp; UTC ISO timestamp helpers
 </code></pre></div>
 <hr />
 <h2 id="adding-custom-detection-rules">Adding Custom Detection Rules</h2>
-<p>When deploying with Docker Compose, <code>./rules</code> is mounted read-only at <code>/app/rules:ro</code>. Restart the stack (<code>docker compose restart</code>) after adding rules.</p>
+<p>In Docker Compose, <code>./rules</code> is mounted read-only at <code>/app/rules:ro</code>. Restart containers (<code>docker compose restart</code>) after editing rules.</p>
 <h3 id="1-yara-rules-rulesyara">1. YARA Rules (<code>rules/yara/</code>)</h3>
 <p>Drop <code>.yar</code> or <code>.yara</code> files into <code>rules/yara/</code>:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kd">rule</span><span class="w"> </span>S<span class="n">uspicious_Powershell_Dropper</span><span class="w"> </span><span class="p">{</span>
@@ -889,85 +883,31 @@
 <a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="p">}</span>
 </code></pre></div>
 <h3 id="2-sigma-rules-rulessigma">2. Sigma Rules (<code>rules/sigma/</code>)</h3>
-<p>Drop <code>.yml</code> or <code>.yaml</code> files into <code>rules/sigma/</code>. The scanner supports field modifiers (<code>|contains</code>, <code>|startswith</code>, <code>|endswith</code>, <code>|re</code>), lists of patterns, and <code>1 of</code> / <code>all of</code> conditions across Windows, Linux, Cloud, and DNS telemetry:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="nt">title</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Kubernetes Exec Into Pod Container</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">f7c12d31-8b42-4e21-9c01-1234567890ab</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="nt">status</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">experimental</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="nt">author</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">SOC Engineering</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="nt">tags</span><span class="p">:</span>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">    </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">attack.t1609</span>
-<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="nt">logsource</span><span class="p">:</span>
-<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="w">    </span><span class="nt">product</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">linux</span>
-<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="w">    </span><span class="nt">category</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">process_creation</span>
-<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="nt">detection</span><span class="p">:</span>
-<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="w">    </span><span class="nt">selection</span><span class="p">:</span>
-<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="w">        </span><span class="nt">Details|contains</span><span class="p">:</span>
-<a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="w">            </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">'kubectl</span><span class="nv"> </span><span class="s">exec'</span>
-<a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a><span class="w">            </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="s">'pods/exec'</span>
-<a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a><span class="w">    </span><span class="nt">condition</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">selection</span>
-<a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a><span class="nt">level</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">high</span>
-</code></pre></div>
+<p>Drop <code>.yml</code> or <code>.yaml</code> files into <code>rules/sigma/</code>. The scanner supports field modifiers (<code>|contains</code>, <code>|startswith</code>, <code>|endswith</code>, <code>|re</code>), lists of patterns, and <code>1 of</code> / <code>all of</code> conditions across Windows, Linux, Multi-Cloud, Host, and DNS telemetry.</p>
 <hr />
 <h2 id="writing-a-new-forensic-parser">Writing a New Forensic Parser</h2>
 <ol>
-<li>Add a parser module under <code>src/parsers/</code> returning <code>list[ForensicArtifact]</code> and using <code>utc_now_iso()</code> from <code>src.schema</code>:</li>
-</ol>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="c1"># src/parsers/k8s_audit_parser.py</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="kn">import</span><span class="w"> </span><span class="nn">json</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="kn">from</span><span class="w"> </span><span class="nn">src.schema</span><span class="w"> </span><span class="kn">import</span> <span class="n">ForensicArtifact</span><span class="p">,</span> <span class="n">utc_now_iso</span>
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>
-<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>
-<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="k">def</span><span class="w"> </span><span class="nf">parse_k8s_audit</span><span class="p">(</span><span class="n">file_path</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">ForensicArtifact</span><span class="p">]:</span>
-<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a>    <span class="n">artifacts</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">ForensicArtifact</span><span class="p">]</span> <span class="o">=</span> <span class="p">[]</span>
-<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a>    <span class="k">with</span> <span class="nb">open</span><span class="p">(</span><span class="n">file_path</span><span class="p">,</span> <span class="s2">"r"</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">errors</span><span class="o">=</span><span class="s2">"ignore"</span><span class="p">)</span> <span class="k">as</span> <span class="n">f</span><span class="p">:</span>
-<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a>        <span class="k">for</span> <span class="n">line</span> <span class="ow">in</span> <span class="n">f</span><span class="p">:</span>
-<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a>            <span class="n">event</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">line</span><span class="p">)</span>
-<a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a>            <span class="k">if</span> <span class="n">event</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"verb"</span><span class="p">)</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"create"</span><span class="p">,</span> <span class="s2">"exec"</span><span class="p">):</span>
-<a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a>                <span class="n">artifacts</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
-<a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a>                    <span class="n">ForensicArtifact</span><span class="p">(</span>
-<a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a>                        <span class="n">timestamp</span><span class="o">=</span><span class="n">event</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"requestReceivedTimestamp"</span><span class="p">)</span> <span class="ow">or</span> <span class="n">utc_now_iso</span><span class="p">(),</span>
-<a id="__codelineno-3-17" name="__codelineno-3-17" href="#__codelineno-3-17"></a>                        <span class="n">source_type</span><span class="o">=</span><span class="s2">"K8S_AUDIT"</span><span class="p">,</span>
-<a id="__codelineno-3-18" name="__codelineno-3-18" href="#__codelineno-3-18"></a>                        <span class="n">host</span><span class="o">=</span><span class="s2">"k8s-apiserver"</span><span class="p">,</span>
-<a id="__codelineno-3-19" name="__codelineno-3-19" href="#__codelineno-3-19"></a>                        <span class="n">user</span><span class="o">=</span><span class="p">(</span><span class="n">event</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"user"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"username"</span><span class="p">,</span> <span class="s2">"UNKNOWN"</span><span class="p">),</span>
-<a id="__codelineno-3-20" name="__codelineno-3-20" href="#__codelineno-3-20"></a>                        <span class="n">details</span><span class="o">=</span><span class="sa">f</span><span class="s2">"Verb=</span><span class="si">{</span><span class="n">event</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'verb'</span><span class="p">)</span><span class="si">}</span><span class="s2"> URI=</span><span class="si">{</span><span class="n">event</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'requestURI'</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
-<a id="__codelineno-3-21" name="__codelineno-3-21" href="#__codelineno-3-21"></a>                        <span class="n">ioc_detected</span><span class="o">=</span><span class="p">(</span><span class="n">event</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"sourceIPs"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">[</span><span class="kc">None</span><span class="p">])[</span><span class="mi">0</span><span class="p">],</span>
-<a id="__codelineno-3-22" name="__codelineno-3-22" href="#__codelineno-3-22"></a>                    <span class="p">)</span>
-<a id="__codelineno-3-23" name="__codelineno-3-23" href="#__codelineno-3-23"></a>                <span class="p">)</span>
-<a id="__codelineno-3-24" name="__codelineno-3-24" href="#__codelineno-3-24"></a>    <span class="k">return</span> <span class="n">artifacts</span>
-</code></pre></div>
-<ol>
+<li>Add a parser module under <code>src/parsers/</code> returning <code>list[ForensicArtifact]</code> using <code>utc_now_iso()</code> from <code>src.schema</code>.</li>
 <li>Register the file extension routing in:</li>
 <li><code>parser_node()</code> in <code>src/agent/nodes.py</code></li>
 <li><code>_parse_any_file()</code> in <code>src/mcp_server.py</code></li>
-<li>
-<p><code>st.file_uploader(type=[...])</code> in <code>src/app.py</code></p>
-</li>
-<li>
-<p>Add mocked/fixture unit tests in <code>tests/</code> so CI passes deterministically without external services.</p>
-</li>
+<li>Accepted extensions list in <code>frontend/src/App.tsx</code></li>
+<li>Add deterministic mocked/fixture unit tests in <code>tests/</code>.</li>
 </ol>
 <hr />
-<h2 id="adding-tools-agents">Adding Tools &amp; Agents</h2>
-<ul>
-<li><strong>Adding an Agent Tool:</strong> Define a <code>@tool</code> function in <code>src/agent/tools.py</code>, append it to <code>FORENSIC_TOOLS</code>, and bind it in <code>invoke_with_tools(...)</code> for the relevant analyst node.</li>
-<li><strong>Adding an MCP Tool:</strong> Register its JSON Schema in <code>MCP_TOOLS</code> and route execution inside <code>_execute_tool()</code> in <code>src/mcp_server.py</code>.</li>
-<li><strong>Adding a Graph Node:</strong> Update <code>AgentState</code> in <code>src/agent/state.py</code>, implement the node in <code>src/agent/nodes.py</code>, wire its edges in <code>src/agent/graph.py</code>, and add state tracking in <code>src/app.py</code> and <code>src/api.py</code>.</li>
-</ul>
-<hr />
-<h2 id="running-tests-documentation-locally">Running Tests &amp; Documentation Locally</h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="c1"># Run full unit &amp; integration test suite</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>pytest<span class="w"> </span>-v
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="c1"># Run parser coverage report</span>
-<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="nv">PYTHONPATH</span><span class="o">=</span>.<span class="w"> </span>pytest<span class="w"> </span>--cov<span class="o">=</span>src.parsers<span class="w"> </span>tests/
-<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>
-<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="c1"># Validate documentation links &amp; build static MkDocs site</span>
-<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>mkdocs<span class="w"> </span>build<span class="w"> </span>--strict
-<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a>
-<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="c1"># Live-reload local docs preview</span>
-<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a>mkdocs<span class="w"> </span>serve
+<h2 id="running-tests-building-ui">Running Tests &amp; Building UI</h2>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># Run full test suite inside Docker</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>docker<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>sentinel_api<span class="w"> </span>pytest<span class="w"> </span>-v
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="c1"># Run parser coverage inside Docker</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>docker<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>sentinel_api<span class="w"> </span>pytest<span class="w"> </span>--cov<span class="o">=</span>src.parsers<span class="w"> </span>tests/
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="c1"># Rebuild &amp; verify production React bundle locally</span>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="nb">cd</span><span class="w"> </span>frontend<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>npx<span class="w"> </span>tsc<span class="w"> </span>--noEmit<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>npm<span class="w"> </span>run<span class="w"> </span>build
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a>
+<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="c1"># Validate and rebuild MkDocs documentation site</span>
+<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a>docker<span class="w"> </span>run<span class="w"> </span>--rm<span class="w"> </span>-v<span class="w"> </span><span class="s2">"</span><span class="k">$(</span><span class="nb">pwd</span><span class="k">)</span><span class="s2">:/docs"</span><span class="w"> </span>python:3.11-slim<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="w">  </span>sh<span class="w"> </span>-c<span class="w"> </span><span class="s2">"pip install -q mkdocs-material &amp;&amp; cd /docs &amp;&amp; mkdocs build --strict"</span>
 </code></pre></div>
 
 
@@ -1018,10 +958,10 @@
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.instant", "navigation.tracking", "navigation.tabs", "navigation.sections", "content.code.copy", "content.code.annotate"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.instant", "navigation.tracking", "navigation.tabs", "navigation.sections", "content.code.copy", "content.code.annotate"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

@@ -1,6 +1,6 @@
 # System Architecture
 
-SENTINEL is engineered as a modular, hybrid **deterministic-to-agentic DFIR pipeline** powered by **LangGraph**. Instead of sending unparsed log dumps to a single monolithic LLM prompt, SENTINEL isolates telemetry parsing, signature detection, payload deobfuscation, vector knowledge retrieval, domain reasoning, and automated response into discrete, schema-validated stages.
+SENTINEL is engineered as a modular **deterministic-to-agentic DFIR pipeline** powered by **LangGraph**. Rather than dumping raw log files into a single ungrounded LLM prompt, SENTINEL separates acquisition, parsing, signature detection, payload deobfuscation, local vector RAG retrieval, domain specialist reasoning, and response synthesis into discrete, schema-validated stages.
 
 ---
 
@@ -8,10 +8,10 @@ SENTINEL is engineered as a modular, hybrid **deterministic-to-agentic DFIR pipe
 
 ```mermaid
 flowchart TD
-    subgraph INGESTION["1. Ingestion, Normalization & Guardrails"]
-        RAW["Evidence Files (.evtx, .pcap/.pcapng, .log/.audit, .json, .mem, .eml)"] --> PARSER["Parser Node + Base64 Pre-Decoder"]
-        PARSER --> SIGMA["Sigma YAML Rule Engine"]
-        PARSER --> YARA["YARA Signature Engine"]
+    subgraph ACQUISITION["1. Acquisition, Normalization & Guardrails"]
+        RAW["Uploads / Remote SSH / Multi-Cloud SSO / Live Collectors"] --> PARSER["Parser Node + Base64/UTF-16LE Pre-Decoder"]
+        PARSER --> SIGMA["Sigma YAML Rule Engine (6 Rules)"]
+        PARSER --> YARA["YARA Signature Engine (3 Rule Files)"]
         PARSER --> NORM["ForensicArtifact Normalization"]
     end
 
@@ -21,8 +21,8 @@ flowchart TD
     end
 
     subgraph DOMAIN_AGENTS["3. Domain Specialist Agents (Fan-Out)"]
-        NORM --> EP["Endpoint & Cloud Analyst\n(EVTX, Linux, Cloud + Tools)"]
-        NORM --> NET["Network Analyst\n(Streaming PCAP, Entropy + Tools)"]
+        NORM --> EP["Endpoint & Cloud Analyst\n(EVTX, Linux, Multi-Cloud, SSH, Live Host)"]
+        NORM --> NET["Network Analyst\n(Streaming PCAP, DNS Entropy, Sockets)"]
         NORM --> MEM["Memory Analyst\n(Volatility 3 & YARA Hits)"]
         NORM --> EML["Email / Phishing Analyst\n(SPF/DKIM & Lure URLs)"]
     end
@@ -39,11 +39,11 @@ flowchart TD
     end
 
     subgraph STORAGE_UI["5. Persistence & Access Plane"]
-        TICKET --> UI["Streamlit SOC Console (:8501)"]
+        TICKET --> UI["React SPA Proxy (:8501)"]
         TICKET --> API["FastAPI REST Backend (:8000)"]
         PARSER -.-> MCP["MCP JSON-RPC 2.0 Server (stdio)"]
-        UI --> SQLITE[("SQLite Archive\n(data/sentinel.db)")]
-        API --> SQLITE
+        UI --> API
+        API --> SQLITE[("SQLite Archive\n(data/sentinel.db)")]
     end
 ```
 
@@ -52,38 +52,32 @@ flowchart TD
 ## Key Subsystems
 
 ### 1. Canonical Telemetry Schema (`src/schema.py`)
-All heterogeneous telemetry sources normalize into `ForensicArtifact` Pydantic models with strict ISO-8601 UTC timestamps (`YYYY-MM-DDTHH:MM:SSZ` via `utc_now_iso()` and `unix_to_iso()`):
+All heterogeneous evidence records—whether from uploaded binary logs, live OS scrapes, SSH hosts, or cloud audit APIs—normalize into `ForensicArtifact` Pydantic models with strict ISO-8601 UTC timestamps (`YYYY-MM-DDTHH:MM:SSZ` via `utc_now_iso()` and `unix_to_iso()`):
 
 ```python
 class ForensicArtifact(BaseModel):
     timestamp: str
-    source_type: str             # e.g., EVTX_4688, PCAP_DNS_TUNNEL, LINUX_AUDITD_EXECVE, CLOUD_AWS_CLOUDTRAIL
+    source_type: str             # EVTX_4688, PCAP_DNS_TUNNEL, LINUX_AUDITD_EXECVE, CLOUD_GCP_AUDIT, HOST_PROCESS, ...
     host: Optional[str] = None
     user: Optional[str] = None
     details: str
     ioc_detected: Optional[str] = None
 ```
 
-### 2. Streaming & Domain-Specific Parsers (`src/parsers/`)
+### 2. Acquisition Collectors (`src/collectors/`)
+* **Remote SSH Collector (`ssh_collector.py`):** Uses Paramiko read-only SSH sessions (`ps`, `lsof`/`ss`/`netstat`, Linux auth/`journald` logs, or macOS Unified Logs) accepting uploaded `0600` temp keys (scrubbed with null bytes and unlinked in `finally`), passwords, PEMs, or `ssh-agent`. Shares POSIX normalizers (`parse_posix_ps_output`, `parse_posix_lsof_output`, `parse_linux_log_text`) with the local scraper.
+* **Multi-Cloud Collector & SSO Engine (`cloud_collector.py`, `cloud_sso.py`):** Connects to AWS CloudTrail (`SigV4`), Azure Activity Logs (Entra OAuth2 / Bearer), GCP Cloud Logging v2 (`RS256` Service Account JWT or Bearer/ADC), and Oracle Cloud Audit (`OCI Signature v1` via API key or `ST$` session token), paired with OAuth2/OIDC Device-Code SSO flows and local CLI session auto-discovery.
+* **Live Host Scraper (`host_scraper.py`), Watch-Folder Poller (`watch_folder.py`), & Live Ingest (`live_ingest.py`):** Captures local host process/socket/auth state, SHA-256 deduplicates dropped artifacts in `watch_drop/`, and buffers incoming SIEM webhooks and UDP Syslog packets (`5140`).
+
+### 3. Domain-Specific Parsers (`src/parsers/`)
 * **Windows EVTX (`evtx_parser.py`):** Extracts high-value Security and PowerShell telemetry (`4624`, `4625`, `4688`, `4104`, `7045`).
-* **Streaming Network PCAP (`pcap_parser.py`):** Uses Scapy `PcapReader` / `PcapNgReader` for constant-memory streaming over large packet captures, computes Shannon entropy over DNS queries ($H > 4.5$ or length $> 60$) to surface DNS tunneling, extracts HTTP traffic, and flags C2 beacons based on repetitive destination flows.
-* **Linux Auditd & Syslog (`linux_parser.py`):** Decodes hex-encoded `PROCTITLE`/`EXECVE` records, tracks `sudo` privilege escalation, and aggregates SSH authentication failures ($\ge 5$) into brute-force alerts.
-* **Cloud Audit Logs (`cloud_parser.py`):** Normalizes AWS CloudTrail (`CreateAccessKey`, `StopLogging`, `AssumeRole`, `AuthorizeSecurityGroupIngress`) and Azure Activity Logs (`roleAssignments/write`, `storageAccounts/listKeys`) across JSON and JSONL inputs.
-* **Email (`eml_parser.py`) & Memory (`mem_parser.py`):** Parses RFC 5322 headers (`Authentication-Results`), URLs, and attachment MD5 hashes, and wraps Volatility 3 (`windows.pslist`, `windows.netscan`, `windows.malfind`) with `python -m volatility3` fallback.
+* **Streaming Network PCAP (`pcap_parser.py`):** Constant-memory `PcapReader` / `PcapNgReader` disassembly, Shannon entropy DNS tunneling ($H > 4.5$ or length $> 60$), HTTP payloads, and C2 beacon detection.
+* **Linux Auditd & Syslog (`linux_parser.py`):** Decodes hex-encoded `PROCTITLE`/`EXECVE` records, tracks `sudo` escalations, and detects SSH brute-force bursts ($\ge 5$ failures).
+* **Multi-Cloud Audit Logs (`cloud_parser.py`):** Normalizes AWS CloudTrail (`CLOUD_AWS_CLOUDTRAIL`), Azure Activity Logs (`CLOUD_AZURE_ACTIVITY`), GCP Cloud Audit Logs (`CLOUD_GCP_AUDIT`), and OCI Audit Events (`CLOUD_OCI_AUDIT`) across JSON arrays, wrapped envelopes (`Records`, `value`, `entries`, `data`), and JSONL.
+* **Email (`eml_parser.py`) & Memory (`mem_parser.py`):** RFC 5322 headers (`Authentication-Results`), lure URLs, attachment MD5s, and Volatility 3 plugins (`pslist`, `netscan`, `malfind`).
 
-### 3. Deterministic Guardrails & Payload Deobfuscation
-Before invoking LLMs:
-* **Automatic Command Decoding:** `parser_node()` detects `-enc` / `-EncodedCommand` PowerShell arguments and decodes UTF-16LE/Base64/Gzip/Hex payloads deterministically via `decode_base64_payload` so analysts see cleartext commands alongside raw artifacts.
-* **Sigma & YARA Scanners (`sigma_scanner.py`, `yara_scanner.py`):** Rules in `rules/sigma/` (with support for list matching, `|contains`, `|startswith`, `|endswith`, `|re`, and `1 of` / `all of` conditions) and compiled `.yar` rules in `rules/yara/` evaluate deterministically against parsed artifacts.
-* **Severity Prioritization (`_prioritize_artifacts`):** When sub-agents inspect large logs, Sigma/YARA hits, DNS tunnels, C2 beacons, SSH brute-force alerts, and IOC-bearing records are prioritized ahead of benign events to preserve high-signal context within local model token limits.
+### 4. Deterministic Guardrails & Local RAG (`sigma_scanner.py`, `yara_scanner.py`, `retriever.py`)
+Pre-LLM deterministic command decoding (`-enc` Base64/UTF-16LE), 6 Sigma YAML rules, 3 YARA rule files, and `_prioritize_artifacts` run before sub-agent analysis, backed by `@lru_cache`-cached ChromaDB HNSW search over Enterprise MITRE ATT&CK STIX 2.1 embeddings (`all-MiniLM-L6-v2`).
 
-### 4. Local MITRE ATT&CK RAG (`src/kb/retriever.py`)
-`all-MiniLM-L6-v2` sentence embeddings paired with persistent **ChromaDB** (`data/chroma_db`) index Enterprise MITRE ATT&CK STIX 2.1 attack patterns. Both the Chroma client and SentenceTransformer embedder are cached in memory via `@lru_cache` for millisecond follow-up lookups.
-
-### 5. Interactive Agent Tooling & Structured Outputs (`src/agent/tools.py`, `nodes.py`)
-* **Tool Binding (`invoke_with_tools`):** Endpoint/Cloud and Network specialists bind `lookup_mitre`, `decode_base64_payload`, `calculate_entropy`, and `whois_dns_lookup` with automatic tool-call execution loops and graceful fallback for local models without native function-calling schemas.
-* **Jira JSON Repair (`_normalize_jira_json`):** Validates and repairs LLM-generated ticket payloads so downstream REST/webhook consumers always receive valid JSON.
-* **STIX 2.1 Exporter (`src/reporting/stix_exporter.py`):** Maps deduplicated indicators cleanly to STIX `ipv4-addr`, `ipv6-addr`, `url`, `file:hashes` (MD5/SHA-1/SHA-256), and `domain-name` SCO patterns.
-
-### 6. Storage Lifecycle & Zero Raw-Artifact Bloat (`src/db/case_manager.py`)
-Uploaded evidence is written to temporary staging (`temp_uploads/` or `temp_api_uploads/`), parsed into lightweight normalized `ForensicArtifact` JSON arrays, and deleted upon completion. SQLite (`data/sentinel.db`) stores the compact artifacts, summaries, timelines, queries, and STIX inputs with automatic column migration (`PRAGMA table_info` + `ALTER TABLE`) across upgrades.
+### 5. Ephemeral Credential Hygiene & Persistence (`case_manager.py`)
+Uploaded forensic captures (`temp_uploads/`, `temp_api_uploads/`) and uploaded SSH keys (`temp_ssh_keys/`) are purged immediately after ingestion. Cloud SSO sessions remain strictly in server RAM with 30-minute TTL eviction. SQLite (`data/sentinel.db`) stores compact normalized artifacts, summaries, timelines, playbooks, hunting queries, and STIX inputs.

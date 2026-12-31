@@ -55,5 +55,10 @@ python -m src.eval.adversary_emulation
 ```
 
 Or via REST API / Web Console:
-* Web Console: **Sidebar → `🧪 Benchmark & Emulation`**
-* REST API: `GET /api/v1/benchmark` and `GET /api/v1/emulation`
+* **React Web Console:** **Sidebar → `Benchmark & Emulation`**
+* **Docker CLI:**
+  ```bash
+  docker exec sentinel_api python3 -m src.eval.benchmark
+  docker exec sentinel_api python3 -m src.eval.adversary_emulation
+  ```
+* **REST API:** `GET /api/v1/benchmark` and `GET /api/v1/emulation`

@@ -21,7 +21,7 @@
       
       
       <link rel="icon" href="../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -29,10 +29,10 @@
       
     
     
-      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -51,7 +51,7 @@
       
     
     
-    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -498,38 +498,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#step-1-install-prepare-ollama-on-the-host" class="md-nav__link">
+  <a href="#step-1-prepare-ollama-on-the-host" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Step 1: Install &amp; Prepare Ollama on the Host
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Step 1: Install &amp; Prepare Ollama on the Host">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#linux-host-networking-configuration" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Linux Host Networking Configuration
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#step-2-clone-and-start-the-stack" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Step 2: Clone and Start the Stack
+        Step 1: Prepare Ollama on the Host
       
     </span>
   </a>
@@ -537,10 +509,32 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#step-3-open-the-console" class="md-nav__link">
+  <a href="#step-2-automated-cross-device-installer" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Step 3: Open the Console
+        Step 2: Automated Cross-Device Installer
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#step-3-manual-docker-compose-launch" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Step 3: Manual Docker Compose Launch
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#step-4-access-the-platform" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Step 4: Access the Platform
       
     </span>
   </a>
@@ -586,63 +580,13 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#option-2-bare-metal-python-installation" class="md-nav__link">
+  <a href="#option-2-bare-metal-local-setup-development" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Option 2: Bare-Metal Python Installation
+        Option 2: Bare-Metal Local Setup (Development)
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="Option 2: Bare-Metal Python Installation">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#1-system-dependencies-optional-tools" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        1. System Dependencies (Optional Tools)
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#2-python-virtual-environment-setup" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        2. Python Virtual Environment Setup
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#3-pull-local-llm-model" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        3. Pull Local LLM Model
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#4-start-services" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        4. Start Services
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -658,10 +602,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#refreshing-the-mitre-attck-vector-store" class="md-nav__link">
+  <a href="#running-tests-utilities-inside-docker" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Refreshing the MITRE ATT&amp;CK Vector Store
+        Running Tests &amp; Utilities Inside Docker
       
     </span>
   </a>
@@ -681,10 +625,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#containers-cannot-reach-ollama-connection-refused-on-port-11434" class="md-nav__link">
+  <a href="#containers-cannot-reach-ollama-on-11434" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Containers Cannot Reach Ollama (Connection refused on port 11434)
+        Containers Cannot Reach Ollama on 11434
       
     </span>
   </a>
@@ -692,21 +636,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#yara-python-build-failure-on-bare-metal-linuxmacos" class="md-nav__link">
+  <a href="#shell-proxy-interferes-with-local-containerhost-traffic" class="md-nav__link">
     <span class="md-ellipsis">
       
-        yara-python Build Failure on Bare-Metal Linux/macOS
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#memory-image-analysis-volatility3" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Memory Image Analysis (volatility3)
+        Shell Proxy Interferes with Local Container/Host Traffic
       
     </span>
   </a>
@@ -911,38 +844,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#step-1-install-prepare-ollama-on-the-host" class="md-nav__link">
+  <a href="#step-1-prepare-ollama-on-the-host" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Step 1: Install &amp; Prepare Ollama on the Host
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Step 1: Install &amp; Prepare Ollama on the Host">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#linux-host-networking-configuration" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Linux Host Networking Configuration
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#step-2-clone-and-start-the-stack" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Step 2: Clone and Start the Stack
+        Step 1: Prepare Ollama on the Host
       
     </span>
   </a>
@@ -950,10 +855,32 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#step-3-open-the-console" class="md-nav__link">
+  <a href="#step-2-automated-cross-device-installer" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Step 3: Open the Console
+        Step 2: Automated Cross-Device Installer
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#step-3-manual-docker-compose-launch" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Step 3: Manual Docker Compose Launch
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#step-4-access-the-platform" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Step 4: Access the Platform
       
     </span>
   </a>
@@ -999,63 +926,13 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#option-2-bare-metal-python-installation" class="md-nav__link">
+  <a href="#option-2-bare-metal-local-setup-development" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Option 2: Bare-Metal Python Installation
+        Option 2: Bare-Metal Local Setup (Development)
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="Option 2: Bare-Metal Python Installation">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#1-system-dependencies-optional-tools" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        1. System Dependencies (Optional Tools)
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#2-python-virtual-environment-setup" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        2. Python Virtual Environment Setup
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#3-pull-local-llm-model" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        3. Pull Local LLM Model
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#4-start-services" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        4. Start Services
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -1071,10 +948,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#refreshing-the-mitre-attck-vector-store" class="md-nav__link">
+  <a href="#running-tests-utilities-inside-docker" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Refreshing the MITRE ATT&amp;CK Vector Store
+        Running Tests &amp; Utilities Inside Docker
       
     </span>
   </a>
@@ -1094,10 +971,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#containers-cannot-reach-ollama-connection-refused-on-port-11434" class="md-nav__link">
+  <a href="#containers-cannot-reach-ollama-on-11434" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Containers Cannot Reach Ollama (Connection refused on port 11434)
+        Containers Cannot Reach Ollama on 11434
       
     </span>
   </a>
@@ -1105,21 +982,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#yara-python-build-failure-on-bare-metal-linuxmacos" class="md-nav__link">
+  <a href="#shell-proxy-interferes-with-local-containerhost-traffic" class="md-nav__link">
     <span class="md-ellipsis">
       
-        yara-python Build Failure on Bare-Metal Linux/macOS
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#memory-image-analysis-volatility3" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Memory Image Analysis (volatility3)
+        Shell Proxy Interferes with Local Container/Host Traffic
       
     </span>
   </a>
@@ -1152,7 +1018,7 @@
 
 
 <h1 id="installation-deployment-guide">Installation &amp; Deployment Guide</h1>
-<p>SENTINEL supports both <strong>containerized deployment via Docker Compose</strong> (recommended for production SOC workstations and shared team servers) and <strong>bare-metal Python execution</strong> (recommended for native Apple Silicon Metal acceleration and active plugin development).</p>
+<p>SENTINEL is engineered primarily for <strong>containerized deployment via Docker Compose</strong> (with an automated cross-device bootstrap script for macOS, Linux, and Windows), while still supporting bare-metal Python/Node execution for local development.</p>
 <hr />
 <h2 id="system-requirements">System Requirements</h2>
 <table>
@@ -1177,97 +1043,85 @@
 <tr>
 <td style="text-align: left;"><strong>Disk</strong></td>
 <td style="text-align: left;">15 GB free</td>
-<td style="text-align: left;">50 GB+ SSD (for Ollama model weights and case archives)</td>
+<td style="text-align: left;">50 GB+ SSD (for Ollama weights, Docker image, and case archives)</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>OS</strong></td>
-<td style="text-align: left;">Linux, macOS, Windows (WSL2)</td>
-<td style="text-align: left;">Linux (Ubuntu 22.04+) or macOS</td>
+<td style="text-align: left;">macOS, Linux, Windows</td>
+<td style="text-align: left;">macOS, Ubuntu 22.04+, or Windows 11 with Docker Desktop</td>
 </tr>
 </tbody>
 </table>
 <hr />
 <h2 id="option-1-docker-compose-deployment-recommended">Option 1: Docker Compose Deployment (Recommended)</h2>
-<p>Docker packaging bundles Python 3.11 along with native OS forensic dependencies (<code>libpcap-dev</code>, <code>tshark</code>, <code>libssl-dev</code>, <code>build-essential</code>, <code>yara-python</code>) and orchestrates two isolated microservices:</p>
+<p>Docker Compose builds one shared multi-stage <code>sentinel:latest</code> image (Node 20 React UI builder + Python 3.11 runtime with <code>libpcap-dev</code>, <code>tshark</code>, <code>procps</code>, <code>lsof</code>, <code>iproute2</code>, <code>yara-python</code>, <code>paramiko</code>, and CPU-only PyTorch) and orchestrates two isolated microservices:</p>
 <ul>
-<li><strong><code>sentinel-api</code></strong> — FastAPI ingestion and analysis backend on port <code>8000</code> (with built-in health checks)</li>
-<li><strong><code>sentinel-ui</code></strong> — Streamlit analyst web console on port <code>8501</code></li>
+<li><strong><code>sentinel-api</code></strong> (<code>sentinel_api</code>) — FastAPI ingestion, collector, and LangGraph backend on port <code>8000</code> (with <code>/health</code> readiness check)</li>
+<li><strong><code>sentinel-ui</code></strong> (<code>sentinel_ui</code>) — Production React SPA static server and <code>/api/*</code> reverse proxy on port <code>8501</code></li>
 </ul>
-<h3 id="step-1-install-prepare-ollama-on-the-host">Step 1: Install &amp; Prepare Ollama on the Host</h3>
-<p>Docker containers connect to Ollama running on the host (or a remote inference server) so your LLM gains direct host GPU/Metal acceleration without complex container GPU pass-through setup.</p>
-<p>Install <a href="https://ollama.com/">Ollama</a>, verify it is running, and pull the default model:
+<h3 id="step-1-prepare-ollama-on-the-host">Step 1: Prepare Ollama on the Host</h3>
+<p>Containers reach Ollama via <code>http://host.docker.internal:11434</code> so inference runs natively on your host GPU / Apple Silicon Metal engine.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>ollama<span class="w"> </span>pull<span class="w"> </span>llama3.1
-</code></pre></div></p>
-<h4 id="linux-host-networking-configuration">Linux Host Networking Configuration</h4>
-<p>On macOS and Windows (Docker Desktop), <code>host.docker.internal</code> automatically resolves to the host. On Linux Docker Engine, <code>docker-compose.yml</code> sets <code>extra_hosts: ["host.docker.internal:host-gateway"]</code>. Make sure Ollama binds to <code>0.0.0.0</code> instead of <code>127.0.0.1</code> so containers can reach port <code>11434</code>:
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nv">OLLAMA_HOST</span><span class="o">=</span><span class="m">0</span>.0.0.0:11434<span class="w"> </span>ollama<span class="w"> </span>serve
-</code></pre></div></p>
-<h3 id="step-2-clone-and-start-the-stack">Step 2: Clone and Start the Stack</h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/udaygr0ver/SENTINEL.git
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="nb">cd</span><span class="w"> </span>SENTINEL
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>-d<span class="w"> </span>--build
 </code></pre></div>
-<p>Verify both services are healthy:
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>docker<span class="w"> </span>compose<span class="w"> </span>ps
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>curl<span class="w"> </span>http://localhost:8000/health
+<blockquote>
+<p><strong>Linux Docker Engine Note:</strong> Ensure Ollama binds to <code>0.0.0.0</code> rather than <code>127.0.0.1</code> (e.g., <code>OLLAMA_HOST=0.0.0.0:11434 ollama serve</code>), or export <code>OLLAMA_BASE_URL</code> pointing to your inference host IP.</p>
+</blockquote>
+<h3 id="step-2-automated-cross-device-installer">Step 2: Automated Cross-Device Installer</h3>
+<p>The included installers configure the <code>sentinel</code> hostname (<code>127.0.0.1</code> / <code>::1</code>) in the host OS, flush DNS caches, ensure Docker Desktop is running (on macOS), and run <code>docker compose up -d --build</code>:</p>
+<p><strong>macOS / Linux:</strong>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/udaygr0ver/SENTINEL.git
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="nb">cd</span><span class="w"> </span>SENTINEL
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>./scripts/install.sh
 </code></pre></div></p>
-<p>Expected response:
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="p">{</span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"ok"</span><span class="p">,</span><span class="w"> </span><span class="nt">"version"</span><span class="p">:</span><span class="w"> </span><span class="s2">"3.0.0"</span><span class="p">}</span>
+<p><strong>Windows (Administrator PowerShell):</strong>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="n">git</span> <span class="n">clone</span> <span class="n">https</span><span class="p">://</span><span class="n">github</span><span class="p">.</span><span class="n">com</span><span class="p">/</span><span class="n">udaygr0ver</span><span class="p">/</span><span class="n">SENTINEL</span><span class="p">.</span><span class="n">git</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="nb">cd </span><span class="n">SENTINEL</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="p">.\</span><span class="n">scripts</span><span class="p">\</span><span class="n">install</span><span class="p">.</span><span class="n">ps1</span>
 </code></pre></div></p>
-<h3 id="step-3-open-the-console">Step 3: Open the Console</h3>
+<p>Installer flags:
+* <code>--hosts-only</code> (<code>-HostsOnly</code>): Only configure the <code>sentinel</code> host mapping without running Docker Compose.
+* <code>--skip-hosts</code> (<code>-SkipHosts</code>): Skip editing <code>/etc/hosts</code> and access SENTINEL via the zero-config RFC 6761 hostname <code>http://sentinel.localhost:8501</code>.</p>
+<h3 id="step-3-manual-docker-compose-launch">Step 3: Manual Docker Compose Launch</h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>-d<span class="w"> </span>--build
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>docker<span class="w"> </span>compose<span class="w"> </span>ps
+</code></pre></div>
+<h3 id="step-4-access-the-platform">Step 4: Access the Platform</h3>
 <ul>
-<li><strong>SOC Web Console:</strong> <code>http://localhost:8501</code></li>
-<li><strong>Interactive REST API (Swagger UI):</strong> <code>http://localhost:8000/docs</code></li>
+<li><strong>SOC Web Console:</strong> <code>http://sentinel.localhost:8501</code> <em>(zero-config everywhere)</em> or <code>http://sentinel:8501</code> <em>(after running <code>install.sh</code> / <code>install.ps1</code>)</em></li>
+<li><strong>Interactive REST API (Swagger UI):</strong> <code>http://sentinel.localhost:8000/docs</code></li>
 </ul>
 <h3 id="volumes-data-persistence">Volumes &amp; Data Persistence</h3>
 <p><code>docker-compose.yml</code> mounts two host paths into both containers:
-* <code>./data:/app/data</code> — Persists <code>sentinel.db</code> (SQLite case archive) and <code>chroma_db/</code> (MITRE ATT&amp;CK embeddings) across container restarts and image rebuilds.
-* <code>./rules:/app/rules:ro</code> — Mounts your custom Sigma YAML and YARA signatures read-only. Restart services after modifying rules:
-  <div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>docker<span class="w"> </span>compose<span class="w"> </span>restart<span class="w"> </span>sentinel-api<span class="w"> </span>sentinel-ui
+* <code>./data:/app/data</code> — Persists <code>sentinel.db</code> (SQLite case archive) and <code>chroma_db/</code> (MITRE ATT&amp;CK embeddings) across container rebuilds.
+* <code>./rules:/app/rules:ro</code> — Mounts Sigma YAML and YARA rules read-only. Restart after editing rules:
+  <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>docker<span class="w"> </span>compose<span class="w"> </span>restart<span class="w"> </span>sentinel-api<span class="w"> </span>sentinel-ui
 </code></pre></div></p>
 <h3 id="customizing-runtime-environment">Customizing Runtime Environment</h3>
-<p>Override defaults directly from your shell or a <code>.env</code> file alongside <code>docker-compose.yml</code>:
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="c1"># Point to a remote GPU inference server and allow optional DNS lookups</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="nv">OLLAMA_BASE_URL</span><span class="o">=</span>http://10.10.20.15:11434<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="nv">SENTINEL_AIRGAPPED</span><span class="o">=</span><span class="m">0</span><span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>-d
-</code></pre></div></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nv">OLLAMA_BASE_URL</span><span class="o">=</span>http://10.10.20.15:11434<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="nv">SENTINEL_AIRGAPPED</span><span class="o">=</span><span class="m">0</span><span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>-d
+</code></pre></div>
 <h3 id="stopping-upgrading">Stopping &amp; Upgrading</h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="c1"># Stop containers while preserving ./data</span>
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>docker<span class="w"> </span>compose<span class="w"> </span>down
-<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>
-<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="c1"># Pull latest updates and rebuild images</span>
-<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a>git<span class="w"> </span>pull<span class="w"> </span>origin<span class="w"> </span>main
-<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a>docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>-d<span class="w"> </span>--build
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>docker<span class="w"> </span>compose<span class="w"> </span>down
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>git<span class="w"> </span>pull<span class="w"> </span>origin<span class="w"> </span>main
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>-d<span class="w"> </span>--build
 </code></pre></div>
 <hr />
-<h2 id="option-2-bare-metal-python-installation">Option 2: Bare-Metal Python Installation</h2>
-<p>Ideal for macOS Apple Silicon setups or environments where Docker is not permitted.</p>
-<h3 id="1-system-dependencies-optional-tools">1. System Dependencies (Optional Tools)</h3>
-<ul>
-<li><strong>Wireshark/TShark</strong> (optional for <code>pyshark</code> utilities):</li>
-<li>macOS: <code>brew install wireshark</code></li>
-<li>Debian/Ubuntu: <code>sudo apt-get install -y tshark libpcap-dev libssl-dev</code></li>
-</ul>
-<h3 id="2-python-virtual-environment-setup">2. Python Virtual Environment Setup</h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/udaygr0ver/SENTINEL.git
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="nb">cd</span><span class="w"> </span>SENTINEL
-<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>
-<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>python3<span class="w"> </span>-m<span class="w"> </span>venv<span class="w"> </span>venv
-<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="nb">source</span><span class="w"> </span>venv/bin/activate<span class="w">        </span><span class="c1"># Windows: venv\Scripts\activate</span>
-<a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a>pip<span class="w"> </span>install<span class="w"> </span>--upgrade<span class="w"> </span>pip
-<a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a>pip<span class="w"> </span>install<span class="w"> </span>-r<span class="w"> </span>requirements.txt
+<h2 id="option-2-bare-metal-local-setup-development">Option 2: Bare-Metal Local Setup (Development)</h2>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/udaygr0ver/SENTINEL.git
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="nb">cd</span><span class="w"> </span>SENTINEL
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>python3<span class="w"> </span>-m<span class="w"> </span>venv<span class="w"> </span>venv
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="nb">source</span><span class="w"> </span>venv/bin/activate
+<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a>pip<span class="w"> </span>install<span class="w"> </span>--upgrade<span class="w"> </span>pip
+<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a>pip<span class="w"> </span>install<span class="w"> </span>-r<span class="w"> </span>requirements.txt
+<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a>
+<a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a><span class="nb">cd</span><span class="w"> </span>frontend<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>npm<span class="w"> </span>ci<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>npm<span class="w"> </span>run<span class="w"> </span>build<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">cd</span><span class="w"> </span>..
+<a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a>
+<a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a>uvicorn<span class="w"> </span>src.api:app<span class="w"> </span>--host<span class="w"> </span><span class="m">0</span>.0.0.0<span class="w"> </span>--port<span class="w"> </span><span class="m">8000</span>
+<a id="__codelineno-7-12" name="__codelineno-7-12" href="#__codelineno-7-12"></a>uvicorn<span class="w"> </span>src.ui_server:ui_app<span class="w"> </span>--host<span class="w"> </span><span class="m">0</span>.0.0.0<span class="w"> </span>--port<span class="w"> </span><span class="m">8501</span>
 </code></pre></div>
-<h3 id="3-pull-local-llm-model">3. Pull Local LLM Model</h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>ollama<span class="w"> </span>pull<span class="w"> </span>llama3.1
-</code></pre></div>
-<h3 id="4-start-services">4. Start Services</h3>
-<p>Run the web console:
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>streamlit<span class="w"> </span>run<span class="w"> </span>src/app.py
-</code></pre></div></p>
-<p>Or run the REST API backend:
-<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>uvicorn<span class="w"> </span>src.api:app<span class="w"> </span>--host<span class="w"> </span><span class="m">0</span>.0.0.0<span class="w"> </span>--port<span class="w"> </span><span class="m">8000</span>
-</code></pre></div></p>
+<p><em>Legacy fallback UI (optional): <code>streamlit run src/app.py</code></em></p>
 <hr />
 <h2 id="configuration-environment-variables">Configuration &amp; Environment Variables</h2>
 <table>
@@ -1285,6 +1139,11 @@
 <td style="text-align: left;">HTTP base URL of the Ollama server. Compose defaults to <code>http://host.docker.internal:11434</code>.</td>
 </tr>
 <tr>
+<td style="text-align: left;"><code>API_URL</code></td>
+<td style="text-align: left;"><code>http://localhost:8000</code></td>
+<td style="text-align: left;">Upstream FastAPI URL used by <code>ui_server.py</code>. Compose sets <code>http://sentinel-api:8000</code>.</td>
+</tr>
+<tr>
 <td style="text-align: left;"><code>SENTINEL_AIRGAPPED</code></td>
 <td style="text-align: left;"><code>1</code></td>
 <td style="text-align: left;">Strict air-gap toggle (<code>1</code> disables live forward/reverse DNS lookups in <code>whois_dns_lookup</code>).</td>
@@ -1292,30 +1151,37 @@
 <tr>
 <td style="text-align: left;"><code>SENTINEL_CHROMA_DIR</code></td>
 <td style="text-align: left;"><code>&lt;repo&gt;/data/chroma_db</code></td>
-<td style="text-align: left;">Custom filesystem location for the persistent ChromaDB MITRE ATT&amp;CK store.</td>
+<td style="text-align: left;">Persistent ChromaDB directory for MITRE ATT&amp;CK embeddings.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>SENTINEL_GCP_OAUTH_CLIENT_ID</code></td>
+<td style="text-align: left;">unset</td>
+<td style="text-align: left;">Optional Google Desktop OAuth Client ID for interactive GCP Device-Code SSO.</td>
 </tr>
 </tbody>
 </table>
 <hr />
-<h2 id="refreshing-the-mitre-attck-vector-store">Refreshing the MITRE ATT&amp;CK Vector Store</h2>
-<p>SENTINEL ships with a pre-indexed MITRE ATT&amp;CK Enterprise vector store in <code>data/chroma_db/</code>. Whenever new ATT&amp;CK techniques are published, re-ingest on an internet-connected staging host and copy <code>data/chroma_db/</code> to air-gapped deployments:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>python<span class="w"> </span>-m<span class="w"> </span>src.kb.ingest_mitre
+<h2 id="running-tests-utilities-inside-docker">Running Tests &amp; Utilities Inside Docker</h2>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="c1"># Execute full automated test suite (34 tests)</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>docker<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>sentinel_api<span class="w"> </span>pytest<span class="w"> </span>-v
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="c1"># Run quantitative detection benchmark &amp; adversary emulation</span>
+<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a>docker<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>sentinel_api<span class="w"> </span>python3<span class="w"> </span>-m<span class="w"> </span>src.eval.benchmark
+<a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a>docker<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>sentinel_api<span class="w"> </span>python3<span class="w"> </span>-m<span class="w"> </span>src.eval.adversary_emulation
+<a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a>
+<a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a><span class="c1"># Refresh MITRE ATT&amp;CK STIX 2.1 embeddings (requires one-time internet access)</span>
+<a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a>docker<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>sentinel_api<span class="w"> </span>python3<span class="w"> </span>-m<span class="w"> </span>src.kb.ingest_mitre
 </code></pre></div>
-<p><em>(Note: When running inside Docker, either exec into the container <code>docker compose exec sentinel-api python -m src.kb.ingest_mitre</code> or run locally with <code>./data</code> mounted).</em></p>
 <hr />
 <h2 id="troubleshooting">Troubleshooting</h2>
-<h3 id="containers-cannot-reach-ollama-connection-refused-on-port-11434">Containers Cannot Reach Ollama (<code>Connection refused</code> on port <code>11434</code>)</h3>
+<h3 id="containers-cannot-reach-ollama-on-11434">Containers Cannot Reach Ollama on <code>11434</code></h3>
 <ol>
-<li>Confirm Ollama is running on the host: <code>curl http://localhost:11434/api/tags</code>.</li>
-<li>On Linux, verify Ollama is bound to <code>0.0.0.0</code> rather than loopback <code>127.0.0.1</code> (e.g., set <code>Environment="OLLAMA_HOST=0.0.0.0"</code> in the Ollama systemd unit).</li>
-<li>If Ollama runs on another host on your LAN/VPC, export <code>OLLAMA_BASE_URL=http://&lt;GPU_HOST_IP&gt;:11434</code> before running <code>docker compose up -d</code>.</li>
+<li>Verify Ollama is running on the host: <code>curl http://localhost:11434/api/tags</code>.</li>
+<li>On Linux, bind Ollama to <code>0.0.0.0</code> (<code>Environment="OLLAMA_HOST=0.0.0.0"</code> in the systemd unit).</li>
+<li>Verify connectivity from inside the API container: <code>docker exec sentinel_api curl -s http://host.docker.internal:11434/api/tags</code>.</li>
 </ol>
-<h3 id="yara-python-build-failure-on-bare-metal-linuxmacos"><code>yara-python</code> Build Failure on Bare-Metal Linux/macOS</h3>
-<p>Ensure C compilation tools and OpenSSL headers are installed before <code>pip install -r requirements.txt</code>:
-* Ubuntu/Debian: <code>sudo apt-get install -y build-essential libssl-dev python3-dev</code>
-* macOS: <code>xcode-select --install</code></p>
-<h3 id="memory-image-analysis-volatility3">Memory Image Analysis (<code>volatility3</code>)</h3>
-<p>If <code>vol</code> is not directly on <code>PATH</code>, SENTINEL automatically falls back to <code>python -m volatility3</code>. Symbol tables (ISF files) for target Windows/Linux kernel builds may need to be placed in Volatility's symbol cache for offline memory dumps.</p>
+<h3 id="shell-proxy-interferes-with-local-containerhost-traffic">Shell Proxy Interferes with Local Container/Host Traffic</h3>
+<p>Both <code>src/api.py</code>, <code>src/ui_server.py</code>, and <code>src/agent/nodes.py</code> automatically bypass <code>HTTP_PROXY</code>/<code>HTTPS_PROXY</code> for <code>localhost</code>, <code>127.0.0.1</code>, <code>0.0.0.0</code>, <code>::1</code>, <code>sentinel</code>, <code>sentinel.local</code>, and <code>sentinel.localhost</code>. If running CLI <code>curl</code> in a proxied terminal, pass <code>--noproxy '*'</code>.</p>
 
 
 
@@ -1365,10 +1231,10 @@
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.instant", "navigation.tracking", "navigation.tabs", "navigation.sections", "content.code.copy", "content.code.annotate"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.instant", "navigation.tracking", "navigation.tabs", "navigation.sections", "content.code.copy", "content.code.annotate"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

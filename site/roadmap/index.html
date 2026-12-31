@@ -21,7 +21,7 @@
       
       
       <link rel="icon" href="../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -29,10 +29,10 @@
       
     
     
-      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -51,7 +51,7 @@
       
     
     
-    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -594,17 +594,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#where-each-paradigm-fits" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Where Each Paradigm Fits
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#engineering-roadmap" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -716,17 +705,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#where-each-paradigm-fits" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Where Each Paradigm Fits
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#engineering-roadmap" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -786,7 +764,7 @@
 
 
 <h1 id="platform-comparison-product-roadmap">Platform Comparison &amp; Product Roadmap</h1>
-<p>SENTINEL bridges the gap between passive rule-based log collectors, cloud-bound AI copilots, and manual forensic toolkits by running a full multi-agent investigation stack completely locally.</p>
+<p>SENTINEL bridges the gap between passive log forwarders, cloud-bound AI copilots, and standalone manual DFIR toolkits by running acquisition, deterministic detection, multi-agent correlation, and response generation on self-hosted infrastructure.</p>
 <hr />
 <h2 id="comparison-with-existing-platforms">Comparison with Existing Platforms</h2>
 <table>
@@ -815,18 +793,25 @@
 <td style="text-align: left;"><strong>100% Local (<code>Ollama</code> + <code>ChromaDB</code> + <code>SQLite</code>)</strong></td>
 </tr>
 <tr>
-<td style="text-align: left;"><strong>Native Telemetry</strong></td>
+<td style="text-align: left;"><strong>Remote &amp; Multi-Cloud Pull</strong></td>
+<td style="text-align: left;">Agent shippers &amp; static secrets</td>
+<td style="text-align: left;">Vendor-locked cloud APIs</td>
+<td style="text-align: left;">Manual dump/export first</td>
+<td style="text-align: left;"><strong>Read-Only SSH Key Upload + 4-Cloud SSO (AWS, Azure, GCP, OCI)</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Native File Parsing</strong></td>
 <td style="text-align: left;">Log forwarding only</td>
-<td style="text-align: left;">Proprietary EDR/SIEM telemetry</td>
+<td style="text-align: left;">Proprietary telemetry</td>
 <td style="text-align: left;">Disk / RAM / PCAP files</td>
-<td style="text-align: left;"><strong>EVTX, Streaming PCAP/NG, Linux Auditd, CloudTrail/Azure, RAM, EML</strong></td>
+<td style="text-align: left;"><strong>EVTX, Streaming PCAP/NG, Linux Auditd, Cloud JSON, RAM, EML</strong></td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Cross-Domain Correlation</strong></td>
 <td style="text-align: left;">Manual rules &amp; analyst pivoting</td>
 <td style="text-align: left;">Natural-language Q&amp;A</td>
 <td style="text-align: left;">None</td>
-<td style="text-align: left;"><strong>Autonomous LangGraph Fan-Out / Fan-In</strong></td>
+<td style="text-align: left;"><strong>10-Node LangGraph Fan-Out / Fan-In</strong></td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Hallucination Mitigations</strong></td>
@@ -866,27 +851,19 @@
 </tbody>
 </table>
 <hr />
-<h2 id="where-each-paradigm-fits">Where Each Paradigm Fits</h2>
-<ul>
-<li><strong>vs. SIEM / SOAR (Splunk, Microsoft Sentinel, Cortex XSOAR):</strong> Traditional SIEMs excel at long-term log retention and static alerting, but still rely heavily on human analysts to investigate cross-domain alerts or maintain brittle playbooks. SENTINEL acts as an autonomous triage layer that consumes exported evidence (or receives uploads via REST API) and returns unified attack timelines, threat hunts, and actionable firewall/Sigma remediations.</li>
-<li><strong>vs. Cloud Security Copilots (Security Copilot, Charlotte AI):</strong> Cloud copilots provide strong natural-language query translation inside single-vendor cloud suites, but require external telemetry egress and vendor lock-in. SENTINEL works completely offline on open-standard raw forensic captures across heterogeneous OS and cloud sources.</li>
-<li><strong>vs. Standalone DFIR Suites (Volatility, Wireshark, Autopsy):</strong> Low-level forensic tools extract raw tables of processes, sockets, and packets, leaving correlation and reporting to the responder. SENTINEL wraps raw parsers and adds multi-agent causality reasoning, MITRE ATT&amp;CK mapping, and SOAR output generation on top.</li>
-</ul>
-<hr />
 <h2 id="engineering-roadmap">Engineering Roadmap</h2>
 <h3 id="current-release-v300">Current Release (<code>v3.0.0</code>)</h3>
 <ul>
-<li>Docker + Compose production stack (<code>sentinel-api</code>, <code>sentinel-ui</code>, host Ollama bridge)</li>
-<li>Automated live host telemetry scraper (<code>ps</code>, <code>lsof</code>/<code>netstat</code>, Unified Log/Linux auth/Windows Security), SHA-256 watch-folder daemon, and SIEM/Syslog webhook ingestion</li>
-<li>Streaming $O(1)$ PCAP/PCAPNG engine and Linux <code>auditd</code>/<code>syslog</code> + AWS CloudTrail/Azure parsers</li>
-<li>Tool-calling forensic sub-agents + zero-dependency JSON-RPC 2.0 MCP stdio server (9 tools)</li>
-<li>Automated quantitative benchmark (<code>src/eval/benchmark.py</code>) and closed-loop containment verifier (<code>src/eval/adversary_emulation.py</code>)</li>
+<li><strong>Containerized React + FastAPI Architecture:</strong> Multi-stage Docker Compose deployment (<code>sentinel_api</code>, <code>sentinel_ui</code>) with CPU PyTorch, host Ollama bridge, <code>sentinel.localhost</code> zero-config DNS, and <code>scripts/install.sh</code> / <code>install.ps1</code> cross-device installers.</li>
+<li><strong>Investigation Desk Acquisition Suite:</strong> Drag-and-drop capture uploads, Remote SSH Device Collector (ephemeral <code>0600</code> key upload, PEM paste, password, SSH agent), and Multi-Cloud SSO Collector across AWS CloudTrail, Microsoft Azure, Google Cloud (GCP), and Oracle Cloud (OCI).</li>
+<li><strong>Live Collection &amp; Streaming Parsers:</strong> Live OS scraper (<code>ps</code>, <code>lsof</code>/<code>ss</code>/<code>netstat</code>, Unified Log/Linux/Windows auth), SHA-256 watch-folder daemon, webhook/Syslog buffer, $O(1)$ PCAP/PCAPNG, Linux <code>auditd</code>, and Volatility 3.</li>
+<li><strong>MCP &amp; Evaluation Suite:</strong> 9-tool JSON-RPC 2.0 stdio MCP server, deterministic multi-domain benchmark harness (<code>src/eval/benchmark.py</code>), and 5-technique Sigma containment verifier (<code>src/eval/adversary_emulation.py</code>).</li>
 </ul>
 <h3 id="planned-enhancements">Planned Enhancements</h3>
 <ul>
-<li><strong>v3.1 — Asynchronous Worker Queue &amp; Kubernetes Helm Chart:</strong> Decouple heavy multi-GB forensic jobs into Celery/Redis background workers with Prometheus metrics and Helm deployment manifests.</li>
-<li><strong>v3.2 — SIEM Webhook Listeners &amp; Zeek Ingestion:</strong> Add native alert webhooks from Wazuh/Elastic/Splunk forwarders plus Zeek HTTP/DNS/SSL log and Kubernetes Audit parsers.</li>
-<li><strong>v3.3 — Dynamic Live Sandboxing &amp; Direct SOAR Execution:</strong> Optional integration with isolated Cuckoo/CAPE sandboxes for binary detonation and human-in-the-loop (HITL) approval gates before pushing firewall/EDR isolation commands directly to hosts.</li>
+<li><strong>v3.1 — Distributed Worker Queue &amp; Kubernetes Helm Chart:</strong> Offload multi-GB memory images and packet captures into background Celery/Redis workers with Prometheus metrics and Helm charts.</li>
+<li><strong>v3.2 — Native Log Shipper Connectors &amp; Zeek Ingestion:</strong> Add native alert parsers for Wazuh/Elastic/Splunk forwarders plus Zeek HTTP/DNS/SSL logs and Kubernetes Audit logs.</li>
+<li><strong>v3.3 — Dynamic Sandboxing &amp; Human-in-the-Loop SOAR:</strong> Optional isolated Cuckoo/CAPE detonation hooks and explicit approval workflows before pushing firewall or EDR containment actions.</li>
 </ul>
 
 
@@ -937,10 +914,10 @@
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.instant", "navigation.tracking", "navigation.tabs", "navigation.sections", "content.code.copy", "content.code.annotate"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.instant", "navigation.tracking", "navigation.tabs", "navigation.sections", "content.code.copy", "content.code.annotate"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>
