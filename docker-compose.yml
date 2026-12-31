@@ -20,7 +20,9 @@ services:
       timeout: 5s
       retries: 3
     networks:
-      - sentinel_net
+      sentinel_net:
+        aliases:
+          - sentinel-api
 
   sentinel-ui:
     build: .
@@ -42,7 +44,10 @@ services:
       sentinel-api:
         condition: service_healthy
     networks:
-      - sentinel_net
+      sentinel_net:
+        aliases:
+          - sentinel
+          - sentinel.localhost
 
 networks:
   sentinel_net:

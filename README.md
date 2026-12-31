@@ -42,21 +42,30 @@ Docker Compose deploys the isolated **REST API (`:8000`)** and **Web Console (`:
   > **Linux host networking note:** If running Ollama natively on Linux, ensure Ollama listens for bridge traffic (`OLLAMA_HOST=0.0.0.0:11434 ollama serve`) or set `OLLAMA_BASE_URL` to your Ollama server address.
 
 ### 2. Clone & Launch the Stack
+
+**One-command install on a new device** (automatically registers the `sentinel` hostname in the host OS and launches Docker Compose):
+
 ```bash
 git clone https://github.com/udaygr0ver/SENTINEL.git
 cd SENTINEL
+./scripts/install.sh        # Windows (Admin PowerShell): .\scripts\install.ps1
+```
+
+Or launch with Docker Compose directly (Docker containers use internal `sentinel` / `sentinel-api` aliases, while the host browser can always use the zero-config RFC 6761 subdomain `http://sentinel.localhost:8501` without editing `/etc/hosts`):
+
+```bash
 docker compose up -d --build
 ```
 
 Verify containers and API health:
 ```bash
 docker compose ps
-curl http://localhost:8000/health
+curl http://sentinel:8000/health   # or http://sentinel.localhost:8000/health
 ```
 
 ### 3. Access the Platform
-* **SOC Web Console:** [`http://localhost:8501`](http://localhost:8501)
-* **REST API & Swagger Docs:** [`http://localhost:8000/docs`](http://localhost:8000/docs)
+* **SOC Web Console:** [`http://sentinel:8501`](http://sentinel:8501) *(or zero-config [`http://sentinel.localhost:8501`](http://sentinel.localhost:8501))*
+* **REST API & Swagger Docs:** [`http://sentinel:8000/docs`](http://sentinel:8000/docs)
 
 ### 4. Persistent Volumes & Custom Rules
 The default [`docker-compose.yml`](docker-compose.yml) mounts two local directories into both containers:
