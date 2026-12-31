@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Cloud, Key, Lock, ShieldAlert, Terminal } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { Cloud, FileKey2, Key, Lock, ShieldAlert, Terminal, Trash2, UploadCloud } from 'lucide-react';
 import { api } from '../api';
 import type { CaseDetail } from '../types';
 
@@ -20,10 +20,13 @@ export const RemoteAcquisitionPanel: React.FC<RemoteAcquisitionPanelProps> = ({
   const [sshHost, setSshHost] = useState('');
   const [sshPort, setSshPort] = useState(22);
   const [sshUser, setSshUser] = useState('ubuntu');
-  const [sshAuthType, setSshAuthType] = useState<'key_path' | 'password' | 'private_key' | 'agent'>('key_path');
-  const [sshKeyPath, setSshKeyPath] = useState('~/.ssh/id_ed25519');
+  const [sshAuthType, setSshAuthType] = useState<'upload_key' | 'password' | 'private_key' | 'agent'>('upload_key');
+  const [sshKeyFile, setSshKeyFile] = useState<File | null>(null);
+  const [sshKeyDragOver, setSshKeyDragOver] = useState(false);
+  const [sshKeyPassphrase, setSshKeyPassphrase] = useState('');
   const [sshPassword, setSshPassword] = useState('');
   const [sshPrivateKey, setSshPrivateKey] = useState('');
+  const keyFileInputRef = useRef<HTMLInputElement | null>(null);
   const [sshProcs, setSshProcs] = useState(true);
   const [sshSockets, setSshSockets] = useState(true);
   const [sshLogs, setSshLogs] = useState(true);
@@ -53,25 +56,45 @@ export const RemoteAcquisitionPanel: React.FC<RemoteAcquisitionPanelProps> = ({
 
   const handleSshCollect = async (e: React.FormEvent) => {
     e.preventDefault();
-    setBusy(true);
     setErrMsg('');
     setStatusMsg('');
+    if (sshAuthType === 'upload_key' && !sshKeyFile) {
+      setErrMsg('Please upload an SSH private key file (or switch Auth Method).');
+      return;
+    }
+    setBusy(true);
     try {
-      const res = await api.collectRemoteSsh({
-        host: sshHost,
-        port: sshPort,
-        username: sshUser,
-        password: sshAuthType === 'password' ? sshPassword : undefined,
-        key_path: sshAuthType === 'key_path' ? sshKeyPath : undefined,
-        private_key_pem: sshAuthType === 'private_key' ? sshPrivateKey : undefined,
-        include_processes: sshProcs,
-        include_sockets: sshSockets,
-        include_logs: sshLogs,
-        log_minutes: sshLogMinutes,
-        custom_log_path: sshCustomLog.trim() || undefined,
-        auto_investigate: sshAi,
-        llm_model: llmModel,
-      });
+      const res =
+        sshAuthType === 'upload_key' && sshKeyFile
+          ? await api.collectRemoteSshWithKeyFile({
+              host: sshHost,
+              port: sshPort,
+              username: sshUser,
+              keyFile: sshKeyFile,
+              keyPassphrase: sshKeyPassphrase || undefined,
+              includeProcesses: sshProcs,
+              includeSockets: sshSockets,
+              includeLogs: sshLogs,
+              logMinutes: sshLogMinutes,
+              customLogPath: sshCustomLog.trim() || undefined,
+              autoInvestigate: sshAi,
+              llmModel,
+            })
+          : await api.collectRemoteSsh({
+              host: sshHost,
+              port: sshPort,
+              username: sshUser,
+              password: sshAuthType === 'password' ? sshPassword : undefined,
+              private_key_pem: sshAuthType === 'private_key' ? sshPrivateKey : undefined,
+              key_passphrase: sshAuthType === 'private_key' ? (sshKeyPassphrase || undefined) : undefined,
+              include_processes: sshProcs,
+              include_sockets: sshSockets,
+              include_logs: sshLogs,
+              log_minutes: sshLogMinutes,
+              custom_log_path: sshCustomLog.trim() || undefined,
+              auto_investigate: sshAi,
+              llm_model: llmModel,
+            });
       setStatusMsg(
         `Collected ${res.artifacts_count} artifacts from ${res.hostname} (${res.remote_os}) — Processes: ${res.sources.processes}, Sockets: ${res.sources.network_sockets}, Auth Logs: ${res.sources.auth_security_logs}, Sigma Hits: ${res.sources.sigma_matches}` +
           (res.warnings.length ? ` | Notes: ${res.warnings.join('; ')}` : ''),
@@ -167,7 +190,7 @@ export const RemoteAcquisitionPanel: React.FC<RemoteAcquisitionPanelProps> = ({
             Remote Host SSH Acquisition (Read-Only)
           </div>
           <span className="status-pill online">
-            <Lock size={11} /> Credentials Kept Strictly In-Memory
+            <Lock size={11} /> Temporary Keys Scrubbed &amp; Deleted Immediately After Collection
           </span>
         </div>
 
@@ -187,7 +210,7 @@ export const RemoteAcquisitionPanel: React.FC<RemoteAcquisitionPanelProps> = ({
           <div>
             <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Auth Method</label>
             <select className="select" value={sshAuthType} onChange={(e) => setSshAuthType(e.target.value as typeof sshAuthType)}>
-              <option value="key_path">SSH Key Path</option>
+              <option value="upload_key">Upload SSH Key</option>
               <option value="password">Password</option>
               <option value="private_key">Paste PEM Key</option>
               <option value="agent">Local SSH Agent</option>
@@ -195,10 +218,76 @@ export const RemoteAcquisitionPanel: React.FC<RemoteAcquisitionPanelProps> = ({
           </div>
         </div>
 
-        {sshAuthType === 'key_path' && (
-          <div>
-            <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Private Key File Path</label>
-            <input className="input mono" placeholder="~/.ssh/id_ed25519" value={sshKeyPath} onChange={(e) => setSshKeyPath(e.target.value)} />
+        {sshAuthType === 'upload_key' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <input
+              ref={keyFileInputRef}
+              type="file"
+              style={{ display: 'none' }}
+              onChange={(e) => {
+                const file = e.target.files?.[0] || null;
+                if (file) setSshKeyFile(file);
+              }}
+            />
+            <div
+              className={`dropzone ${sshKeyDragOver ? 'drag-over' : ''}`}
+              style={{ padding: '14px 16px' }}
+              onClick={() => keyFileInputRef.current?.click()}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setSshKeyDragOver(true);
+              }}
+              onDragLeave={() => setSshKeyDragOver(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setSshKeyDragOver(false);
+                const file = e.dataTransfer.files?.[0] || null;
+                if (file) setSshKeyFile(file);
+              }}
+            >
+              {sshKeyFile ? (
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', textAlign: 'left' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <FileKey2 size={18} color="#34d399" />
+                    <div>
+                      <div className="mono" style={{ fontWeight: 700, fontSize: '0.84rem', color: '#6ee7b7' }}>
+                        {sshKeyFile.name} ({Math.max(1, sshKeyFile.size)} B)
+                      </div>
+                      <div style={{ fontSize: '0.73rem', color: 'var(--text-secondary)' }}>
+                        Stored temporarily with 0600 permissions and overwritten/deleted immediately after SSH disconnect
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-danger"
+                    onClick={(ev) => {
+                      ev.stopPropagation();
+                      setSshKeyFile(null);
+                      if (keyFileInputRef.current) keyFileInputRef.current.value = '';
+                    }}
+                  >
+                    <Trash2 size={12} /> Remove
+                  </button>
+                </div>
+              ) : (
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px' }}>
+                  <UploadCloud size={20} color="#38bdf8" />
+                  <div style={{ textAlign: 'left' }}>
+                    <div style={{ fontWeight: 700, fontSize: '0.86rem' }}>
+                      Drop SSH private key file here or click to upload
+                    </div>
+                    <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
+                      Supports .pem, .key, id_ed25519, id_rsa, id_ecdsa (stored temporarily &amp; auto-purged after scrape)
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Key Passphrase (Optional)</label>
+              <input className="input" type="password" placeholder="Leave blank if the private key is unencrypted" value={sshKeyPassphrase} onChange={(e) => setSshKeyPassphrase(e.target.value)} />
+            </div>
           </div>
         )}
         {sshAuthType === 'password' && (
@@ -208,16 +297,22 @@ export const RemoteAcquisitionPanel: React.FC<RemoteAcquisitionPanelProps> = ({
           </div>
         )}
         {sshAuthType === 'private_key' && (
-          <div>
-            <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Private Key (PEM)</label>
-            <textarea
-              className="input mono"
-              rows={3}
-              required
-              placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
-              value={sshPrivateKey}
-              onChange={(e) => setSshPrivateKey(e.target.value)}
-            />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Private Key (PEM)</label>
+              <textarea
+                className="input mono"
+                rows={3}
+                required
+                placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
+                value={sshPrivateKey}
+                onChange={(e) => setSshPrivateKey(e.target.value)}
+              />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Key Passphrase (Optional)</label>
+              <input className="input" type="password" placeholder="Leave blank if unencrypted" value={sshKeyPassphrase} onChange={(e) => setSshKeyPassphrase(e.target.value)} />
+            </div>
           </div>
         )}
 

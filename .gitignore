@@ -5,6 +5,7 @@ __pycache__/
 data/
 temp_uploads/
 temp_api_uploads/
+temp_ssh_keys/
 watch_drop/
 .DS_Store
 frontend/node_modules/

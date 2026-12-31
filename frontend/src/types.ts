@@ -171,6 +171,7 @@ export interface SSHCollectPayload {
   password?: string;
   key_path?: string;
   private_key_pem?: string;
+  key_passphrase?: string;
   include_processes: boolean;
   include_sockets: boolean;
   include_logs: boolean;

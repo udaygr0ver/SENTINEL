@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import sys
+import tempfile
 import threading
 import time
 from typing import Any, Optional
@@ -314,6 +315,7 @@ class SSHCollectRequest(BaseModel):
     password: Optional[str] = None
     key_path: Optional[str] = None
     private_key_pem: Optional[str] = None
+    key_passphrase: Optional[str] = None
     include_processes: bool = True
     include_sockets: bool = True
     include_logs: bool = True
@@ -342,31 +344,15 @@ class CloudCollectRequest(BaseModel):
     azure_client_secret: Optional[str] = None
 
 
-@app.post("/api/v1/collect/ssh")
-async def collect_ssh_endpoint(background_tasks: BackgroundTasks, req: SSHCollectRequest):
-    """Establish a read-only SSH connection to another device and collect processes, sockets, and auth logs."""
-    try:
-        res = collect_remote_ssh_telemetry(
-            host=req.host,
-            username=req.username,
-            port=req.port,
-            password=req.password,
-            key_path=req.key_path,
-            private_key_pem=req.private_key_pem,
-            include_processes=req.include_processes,
-            include_sockets=req.include_sockets,
-            include_logs=req.include_logs,
-            log_minutes=req.log_minutes,
-            custom_log_path=req.custom_log_path,
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-    except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"SSH collection failed: {exc}")
-
+def _finalize_ssh_collection(
+    background_tasks: BackgroundTasks,
+    res: dict[str, Any],
+    auto_investigate: bool,
+    llm_model: str,
+) -> dict[str, Any]:
     case_id = None
-    if req.auto_investigate and res["artifacts"]:
-        case_id = create_case(req.llm_model)
+    if auto_investigate and res["artifacts"]:
+        case_id = create_case(llm_model)
         _set_progress(
             case_id,
             status="IN_PROGRESS",
@@ -375,7 +361,7 @@ async def collect_ssh_endpoint(background_tasks: BackgroundTasks, req: SSHCollec
             completed_nodes=[],
             logs=[],
         )
-        background_tasks.add_task(run_analysis_task, case_id, [], req.llm_model, "", "", res["artifacts"])
+        background_tasks.add_task(run_analysis_task, case_id, [], llm_model, "", "", res["artifacts"])
 
     return {
         "target_host": res["target_host"],
@@ -388,6 +374,104 @@ async def collect_ssh_endpoint(background_tasks: BackgroundTasks, req: SSHCollec
         "artifacts": [a.model_dump() for a in res["artifacts"]],
         "case_id": case_id,
     }
+
+
+@app.post("/api/v1/collect/ssh")
+async def collect_ssh_endpoint(background_tasks: BackgroundTasks, req: SSHCollectRequest):
+    """Establish a read-only SSH connection to another device and collect processes, sockets, and auth logs."""
+    try:
+        res = collect_remote_ssh_telemetry(
+            host=req.host,
+            username=req.username,
+            port=req.port,
+            password=req.password,
+            key_path=req.key_path,
+            private_key_pem=req.private_key_pem,
+            key_passphrase=req.key_passphrase,
+            include_processes=req.include_processes,
+            include_sockets=req.include_sockets,
+            include_logs=req.include_logs,
+            log_minutes=req.log_minutes,
+            custom_log_path=req.custom_log_path,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"SSH collection failed: {exc}")
+
+    return _finalize_ssh_collection(background_tasks, res, req.auto_investigate, req.llm_model)
+
+
+@app.post("/api/v1/collect/ssh/upload")
+async def collect_ssh_with_uploaded_key(
+    background_tasks: BackgroundTasks,
+    key_file: UploadFile = File(...),
+    host: str = Form(...),
+    username: str = Form(...),
+    port: int = Form(22),
+    key_passphrase: Optional[str] = Form(None),
+    include_processes: bool = Form(True),
+    include_sockets: bool = Form(True),
+    include_logs: bool = Form(True),
+    log_minutes: int = Form(15),
+    custom_log_path: Optional[str] = Form(None),
+    auto_investigate: bool = Form(True),
+    llm_model: str = Form("llama3.1"),
+):
+    """Store an uploaded SSH private key in a restricted 0600 temp file, collect telemetry, and purge the key."""
+    key_bytes = await key_file.read()
+    if not key_bytes or not key_bytes.strip():
+        raise HTTPException(status_code=400, detail="Uploaded SSH key file is empty.")
+    if len(key_bytes) > 256 * 1024:
+        raise HTTPException(status_code=400, detail="SSH key file exceeds 256 KB limit.")
+
+    ssh_tmp_dir = os.path.join(ROOT_DIR, "temp_ssh_keys")
+    os.makedirs(ssh_tmp_dir, exist_ok=True)
+    tmp_key_path: Optional[str] = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            dir=ssh_tmp_dir,
+            prefix="sentinel_ssh_",
+            suffix=".key",
+            delete=False,
+        ) as tmp_fd:
+            tmp_key_path = tmp_fd.name
+            tmp_fd.write(key_bytes)
+            tmp_fd.flush()
+        os.chmod(tmp_key_path, 0o600)
+
+        res = collect_remote_ssh_telemetry(
+            host=host,
+            username=username,
+            port=port,
+            key_path=tmp_key_path,
+            key_passphrase=key_passphrase,
+            include_processes=include_processes,
+            include_sockets=include_sockets,
+            include_logs=include_logs,
+            log_minutes=log_minutes,
+            custom_log_path=custom_log_path,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"SSH collection failed: {exc}")
+    finally:
+        if tmp_key_path and os.path.exists(tmp_key_path):
+            try:
+                size = os.path.getsize(tmp_key_path)
+                if size > 0:
+                    with open(tmp_key_path, "r+b") as wipe_fd:
+                        wipe_fd.write(b"\x00" * size)
+                        wipe_fd.flush()
+            except OSError:
+                pass
+            try:
+                os.remove(tmp_key_path)
+            except OSError:
+                pass
+
+    return _finalize_ssh_collection(background_tasks, res, auto_investigate, llm_model)
 
 
 @app.post("/api/v1/collect/cloud")

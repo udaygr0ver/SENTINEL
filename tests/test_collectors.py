@@ -1,5 +1,7 @@
 import json
+import os
 import socket
+import stat
 import time
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -235,6 +237,44 @@ def test_ssh_collector_mocked_and_api():
     assert body["case_id"] is None
     assert body["artifacts_count"] == len(res["artifacts"])
     assert "supersecret-ssh-password" not in ok.text
+
+    # Verify uploaded key is written with 0600 temp storage and scrubbed/deleted on both success and failure
+    seen_key_paths: list[str] = []
+
+    def fake_upload_collect(**kwargs):
+        kp = kwargs.get("key_path")
+        assert kp and os.path.isfile(kp)
+        mode = stat.S_IMODE(os.stat(kp).st_mode)
+        assert mode == 0o600
+        seen_key_paths.append(kp)
+        return res
+
+    with patch("src.api.collect_remote_ssh_telemetry", side_effect=fake_upload_collect):
+        up_ok = client.post(
+            "/api/v1/collect/ssh/upload",
+            files={"key_file": ("id_ed25519", b"-----BEGIN OPENSSH PRIVATE KEY-----\nTEMPSECRET\n", "application/octet-stream")},
+            data={"host": "10.0.1.5", "username": "ubuntu", "key_passphrase": "key-pass-secret", "auto_investigate": "false"},
+        )
+    assert up_ok.status_code == 200
+    assert up_ok.json()["hostname"] == "prod-web-02"
+    assert len(seen_key_paths) == 1
+    assert not os.path.exists(seen_key_paths[0])
+    assert "TEMPSECRET" not in up_ok.text
+    assert "key-pass-secret" not in up_ok.text
+
+    def fake_upload_fail(**kwargs):
+        seen_key_paths.append(kwargs["key_path"])
+        raise RuntimeError("Simulated SSH connection failure")
+
+    with patch("src.api.collect_remote_ssh_telemetry", side_effect=fake_upload_fail):
+        up_err = client.post(
+            "/api/v1/collect/ssh/upload",
+            files={"key_file": ("id_rsa", b"-----BEGIN RSA PRIVATE KEY-----\nTEMPFAIL\n", "application/octet-stream")},
+            data={"host": "10.0.1.5", "username": "ubuntu", "auto_investigate": "false"},
+        )
+    assert up_err.status_code == 502
+    assert len(seen_key_paths) == 2
+    assert not os.path.exists(seen_key_paths[1])
 
 
 def test_cloud_collector_aws_and_azure_mocked_and_api():

@@ -103,6 +103,39 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  collectRemoteSshWithKeyFile: (payload: {
+    host: string;
+    username: string;
+    port: number;
+    keyFile: File;
+    keyPassphrase?: string;
+    includeProcesses: boolean;
+    includeSockets: boolean;
+    includeLogs: boolean;
+    logMinutes: number;
+    customLogPath?: string;
+    autoInvestigate: boolean;
+    llmModel: string;
+  }) => {
+    const form = new FormData();
+    form.append('key_file', payload.keyFile);
+    form.append('host', payload.host);
+    form.append('username', payload.username);
+    form.append('port', String(payload.port));
+    if (payload.keyPassphrase) form.append('key_passphrase', payload.keyPassphrase);
+    form.append('include_processes', String(payload.includeProcesses));
+    form.append('include_sockets', String(payload.includeSockets));
+    form.append('include_logs', String(payload.includeLogs));
+    form.append('log_minutes', String(payload.logMinutes));
+    if (payload.customLogPath) form.append('custom_log_path', payload.customLogPath);
+    form.append('auto_investigate', String(payload.autoInvestigate));
+    form.append('llm_model', payload.llmModel);
+    return jsonFetch<SSHCollectResponse>('/api/v1/collect/ssh/upload', {
+      method: 'POST',
+      body: form,
+    });
+  },
+
   collectCloudLogs: (payload: CloudCollectPayload) =>
     jsonFetch<CloudCollectResponse>('/api/v1/collect/cloud', {
       method: 'POST',

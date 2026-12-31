@@ -25,12 +25,13 @@ _HOST_RE = re.compile(r"^[A-Za-z0-9._:\-]+$")
 _USER_RE = re.compile(r"^[A-Za-z0-9._\-]+$")
 
 
-def _load_inline_pkey(private_key_pem: str) -> paramiko.PKey:
+def _load_inline_pkey(private_key_pem: str, passphrase: str | None = None) -> paramiko.PKey:
     buf = io.StringIO(private_key_pem.strip())
+    pw = passphrase or None
     for key_cls in (paramiko.Ed25519Key, paramiko.ECDSAKey, paramiko.RSAKey):
         try:
             buf.seek(0)
-            return key_cls.from_private_key(buf)
+            return key_cls.from_private_key(buf, password=pw)
         except Exception:
             continue
     raise ValueError("Unsupported or invalid private key format (expected PEM Ed25519/ECDSA/RSA).")
@@ -86,6 +87,7 @@ def collect_remote_ssh_telemetry(
     password: str | None = None,
     key_path: str | None = None,
     private_key_pem: str | None = None,
+    key_passphrase: str | None = None,
     include_processes: bool = True,
     include_sockets: bool = True,
     include_logs: bool = True,
@@ -115,7 +117,7 @@ def collect_remote_ssh_telemetry(
         "auth_timeout": timeout,
     }
     if private_key_pem and private_key_pem.strip():
-        connect_kwargs["pkey"] = _load_inline_pkey(private_key_pem)
+        connect_kwargs["pkey"] = _load_inline_pkey(private_key_pem, passphrase=key_passphrase)
         connect_kwargs["look_for_keys"] = False
         connect_kwargs["allow_agent"] = False
     elif key_path and key_path.strip():
@@ -123,6 +125,10 @@ def collect_remote_ssh_telemetry(
         if not os.path.isfile(resolved_key):
             raise ValueError(f"SSH key file not found: {resolved_key}")
         connect_kwargs["key_filename"] = resolved_key
+        connect_kwargs["look_for_keys"] = False
+        connect_kwargs["allow_agent"] = False
+        if key_passphrase:
+            connect_kwargs["passphrase"] = key_passphrase
     if password:
         connect_kwargs["password"] = password
 
