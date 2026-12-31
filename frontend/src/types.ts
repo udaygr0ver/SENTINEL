@@ -12,20 +12,30 @@ export interface CaseSummary {
   timestamp: string;
   status: string;
   llm_model: string;
+  severity?: string;
+  severity_score?: number;
 }
 
 export interface ThreatIntelEntry {
+  offline_feeds?: Array<{
+    indicator: string;
+    feed_name: string;
+    threat_type?: string;
+    confidence?: number;
+  }> | null;
   virustotal?: {
     malicious?: number;
     suspicious?: number;
     harmless?: number;
     link?: string;
+    cached?: boolean;
     error?: string;
   };
   abuseipdb?: {
     confidence_score?: number;
     total_reports?: number;
     link?: string;
+    cached?: boolean;
     error?: string;
   };
 }
@@ -35,6 +45,8 @@ export interface CaseDetail {
   timestamp: string;
   llm_model: string;
   status: string;
+  severity?: string;
+  severity_score?: number;
   endpoint_summary?: string | null;
   network_summary?: string | null;
   memory_summary?: string | null;
@@ -73,12 +85,14 @@ export interface SigmaRuleMeta {
   level: string;
   product: string;
   tags: string[];
+  custom?: boolean;
 }
 
 export interface YaraFileMeta {
   file: string;
   rules: string[];
   count: number;
+  custom?: boolean;
 }
 
 export interface SystemStatus {
@@ -92,8 +106,12 @@ export interface SystemStatus {
   yara_total_rules: number;
   syslog_receiver_active?: boolean;
   syslog_port?: number;
+  syslog_tcp_active?: boolean;
+  syslog_tcp_port?: number;
   auth_enabled?: boolean;
   worker_mode?: string;
+  allowlist_count?: number;
+  offline_feed_count?: number;
 }
 
 export interface BenchmarkScenarioResult {
@@ -377,4 +395,42 @@ export interface WorkerJobEntry {
   started_at?: string | null;
   completed_at?: string | null;
   error?: string | null;
+}
+
+export interface AllowlistEntry {
+  id: string;
+  pattern: string;
+  kind: string;
+  note?: string;
+  created_at: string;
+}
+
+export interface OfflineFeedSummary {
+  feed_name: string;
+  indicator_count: number;
+  last_added: string;
+}
+
+export interface CustomRuleItem {
+  rule_type: 'sigma' | 'yara';
+  filename: string;
+  content: string;
+}
+
+export interface CustomRuleTestResult {
+  valid: boolean;
+  matches_count: number;
+  matches: ForensicArtifact[];
+}
+
+export interface CaseDiffReport {
+  base_id: string;
+  target_id: string;
+  base_count: number;
+  target_count: number;
+  added_artifacts: ForensicArtifact[];
+  removed_artifacts: ForensicArtifact[];
+  added_iocs: string[];
+  removed_iocs: string[];
+  new_ttps: string[];
 }

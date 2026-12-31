@@ -30,10 +30,10 @@ SENTINEL solves both by executing the entire forensic pipeline **on your own har
 | **Email & Phishing** | `.eml` | SPF/DKIM authentication header checks, URL extraction, MD5 attachment hashing |
 
 ### Multi-Agent Triage, Interactive Copilot & Closed-Loop Response
-* **Deterministic Pre-Screening:** Compiled YARA signatures (`rules/yara/`), 8 multi-domain Sigma YAML rules (`rules/sigma/`), and automatic Base64/UTF-16LE/Gzip/Hex command deobfuscation execute prior to LLM inference.
+* **Deterministic Pre-Screening & Governance:** File and in-memory **YARA** signatures (`rules/yara/` + `data/custom_rules/yara/`), 8+ **Sigma** YAML rules (`rules/sigma/` + `data/custom_rules/sigma/`), Base64/UTF-16LE/Gzip/Hex command decoding, **Organization Allowlist** suppression, and **Air-Gapped Offline Threat Feeds** + cached VT/AbuseIPDB lookups execute cleanly with local persistence.
 * **Local MITRE ATT&CK Knowledge Base & Matrix:** Semantic vector retrieval against Enterprise ATT&CK STIX 2.1 embeddings stored in local **ChromaDB** (`all-MiniLM-L6-v2`) plus an interactive **ATT&CK Matrix** coverage heatmap in the UI.
-* **10-Node LangGraph Pipeline & Case Copilot:** Isolated specialists analyze Endpoint/Cloud, Network, Memory, and Email artifacts with live tool bindings before converging on a Lead Correlation Analyst; **Ask SENTINEL** answers grounded follow-up questions per case.
-* **Actionable Response & RBAC Auditability:** Firewall blocking commands (`netsh`, `iptables`), EDR isolation payloads, custom Sigma/YARA signatures, Splunk SPL / Microsoft Sentinel KQL / Elastic EQL threat hunts, Jira JSON tickets, OASIS STIX 2.1 bundles, printable HTML reports, and **Human-in-the-Loop SOAR dispatch** backed by optional token RBAC and immutable SQLite audit logs.
+* **10-Node Map-Reduce LangGraph Pipeline & Multi-Turn Copilot:** Specialists analyze large captures via chunked map-reduce batching before converging on a Lead Correlation Analyst; multi-turn **Ask SENTINEL** answers grounded follow-up questions per case.
+* **Actionable Response, TAXII 2.1 & RBAC Auditability:** Firewall blocking commands (`netsh`, `iptables`), EDR isolation payloads, custom rules, SPL/KQL/EQL threat hunts, Jira JSON tickets, CSV/JSONL/Printable HTML/STIX 2.1 exports, **TAXII 2.1** collections (`/taxii2/`), and **Human-in-the-Loop SOAR dispatch** backed by optional token RBAC and immutable SQLite audit logs.
 
 ---
 

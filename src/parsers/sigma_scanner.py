@@ -6,27 +6,46 @@ from typing import Any
 
 import yaml
 
-from src.schema import ForensicArtifact, utc_now_iso
+from src.schema import ForensicArtifact, get_custom_rules_dir, utc_now_iso
 
 RULES_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "rules", "sigma")
 
 
-def load_sigma_rules(rules_dir: str | None = None) -> list[dict[str, Any]]:
-    """Loads all YAML files from the specified Sigma rules directory."""
-    target_dir = rules_dir or RULES_DIR
-    rules: list[dict[str, Any]] = []
-    if not os.path.exists(target_dir):
-        return rules
+def validate_sigma_yaml(yaml_text: str) -> dict[str, Any]:
+    """Validate Sigma YAML structure cleanly before saving or dry-run rule testing."""
+    try:
+        doc = yaml.safe_load(yaml_text)
+    except yaml.YAMLError as exc:
+        raise ValueError(f"Invalid YAML syntax: {exc}") from exc
+    if not isinstance(doc, dict) or not doc.get("title"):
+        raise ValueError("Sigma rule must be a YAML mapping with a non-empty 'title'.")
+    detection = doc.get("detection")
+    if not isinstance(detection, dict) or not any(k != "condition" and isinstance(v, (dict, list)) for k, v in detection.items()):
+        raise ValueError("Sigma rule must define a 'detection' block with at least one selection.")
+    return doc
 
-    for filename in sorted(os.listdir(target_dir)):
-        if filename.endswith((".yml", ".yaml")):
-            try:
-                with open(os.path.join(target_dir, filename), "r", encoding="utf-8") as f:
-                    rule = yaml.safe_load(f)
-                    if isinstance(rule, dict):
-                        rules.append(rule)
-            except Exception as e:
-                print(f"Error loading Sigma rule {filename}: {e}")
+
+def load_sigma_rules(rules_dir: str | None = None, include_custom: bool = True) -> list[dict[str, Any]]:
+    """Loads all YAML files from built-in Sigma rules directory and writable custom_rules/sigma."""
+    dirs = [rules_dir] if rules_dir else [RULES_DIR]
+    if rules_dir is None and include_custom:
+        custom_dir = get_custom_rules_dir("sigma")
+        if custom_dir not in dirs:
+            dirs.append(custom_dir)
+
+    rules: list[dict[str, Any]] = []
+    for target_dir in dirs:
+        if not target_dir or not os.path.exists(target_dir):
+            continue
+        for filename in sorted(os.listdir(target_dir)):
+            if filename.endswith((".yml", ".yaml")):
+                try:
+                    with open(os.path.join(target_dir, filename), "r", encoding="utf-8") as f:
+                        rule = yaml.safe_load(f)
+                        if isinstance(rule, dict):
+                            rules.append(rule)
+                except Exception as e:
+                    print(f"Error loading Sigma rule {filename}: {e}")
     return rules
 
 

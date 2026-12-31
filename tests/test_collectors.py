@@ -827,3 +827,216 @@ def test_winrm_ssh_pinning_soar_auth_audit_and_worker(tmp_path):
         assert claimed is not None and claimed["id"] == jid
         worker.update_job_status(jid, "COMPLETED")
         assert client.get("/api/v1/jobs", headers={"X-API-Key": "tok-view"}).status_code == 200
+
+
+def test_offline_threat_feeds_cache_allowlist_and_in_memory_yara(tmp_path):
+    from src.db import allowlist, case_manager
+    from src.enrichment import threat_intel
+    from src.parsers.sigma_scanner import validate_sigma_yaml
+    from src.parsers.yara_scanner import scan_data_with_yara, validate_yara_source
+    from src.reporting.soar_dispatcher import dispatch_soar_action
+    from src.schema import ForensicArtifact
+
+    test_db = str(tmp_path / "intel_allow.db")
+    with patch.object(case_manager, "DB_PATH", test_db):
+        case_manager.init_db()
+        imp = threat_intel.import_offline_feed(
+            "Feodo-C2",
+            "indicator,threat_type,confidence\n198.51.100.77,QakBot C2,95\n203.0.113.88,TrickBot,90\n",
+            fmt="csv",
+        )
+        assert imp["imported"] == 2
+        assert len(threat_intel.list_offline_feeds()) == 1
+
+        # Air-gapped enrichment works with empty API keys
+        enriched = threat_intel.enrich_iocs(["198.51.100.77"], vt_key="", abuse_key="")
+        assert enriched["198.51.100.77"]["offline_feeds"][0]["feed_name"] == "Feodo-C2"
+
+        # Remote VT cache deduplicates repeated queries
+        calls = 0
+
+        def fake_vt_get(*args, **kwargs):
+            nonlocal calls
+            calls += 1
+            return SimpleNamespace(
+                status_code=200,
+                json=lambda: {"data": {"attributes": {"last_analysis_stats": {"malicious": 9, "suspicious": 1, "harmless": 50}}}},
+            )
+
+        with patch("src.enrichment.threat_intel.requests.get", side_effect=fake_vt_get):
+            first = threat_intel.query_virustotal("198.51.100.77", "vt-key")
+            second = threat_intel.query_virustotal("198.51.100.77", "vt-key")
+        assert calls == 1
+        assert first["malicious"] == 9
+        assert second["cached"] is True
+
+        # Allowlist suppresses benign CIDR & blocks containment targeting corporate IPs
+        allowlist.add_allowlist_entry("10.10.0.0/16", "cidr", "Internal Subnet")
+        filtered, sup = allowlist.filter_allowlisted_artifacts([
+            ForensicArtifact(timestamp="2026-10-12T00:00:00Z", source_type="HOST_NETSTAT", details="corp", ioc_detected="10.10.5.9"),
+            ForensicArtifact(timestamp="2026-10-12T00:00:01Z", source_type="SIGMA_MATCH", details="hit 10.10.5.9", ioc_detected="Test"),
+            ForensicArtifact(timestamp="2026-10-12T00:00:02Z", source_type="PCAP_C2_BEACON", details="ext", ioc_detected="198.51.100.77"),
+        ])
+        assert sup == 2
+        assert len(filtered) == 2 and filtered[0].ioc_detected is None and filtered[1].ioc_detected == "198.51.100.77"
+        try:
+            dispatch_soar_action({"id": "c1"}, "containment_preview", command="iptables -A INPUT -s 10.10.5.9 -j DROP", dry_run=True)
+            assert False, "Expected allowlist guard error"
+        except ValueError:
+            pass
+
+    # In-memory YARA scanning & custom validators
+    ym = scan_data_with_yara("cmd.exe /c powershell -enc SQBFAFgA", host="WS01")
+    assert any(a.ioc_detected == "Suspicious_PowerShell_Encoded" for a in ym)
+    assert validate_yara_source('rule Demo { strings: $a = "evil" condition: $a }') == ["Demo"]
+    assert validate_sigma_yaml("title: T\ndetection:\n  selection:\n    Details|contains: x\n  condition: selection\n")["title"] == "T"
+
+
+def test_cef_leef_syslog_tcp_diff_taxii_and_custom_rules(tmp_path):
+    from src.collectors.live_ingest import SyslogTCPReceiver, parse_syslog_datagram
+    from src.db import case_manager
+
+    clear_live_buffer()
+    cef = parse_syslog_datagram(
+        "<134>CEF:0|PaloAlto|PAN-OS|11.0|THREAT|C2 Beacon|8|shost=fw01 suser=alice src=203.0.113.50 dst=10.0.0.5",
+        peer_ip="10.0.0.1",
+    )
+    assert cef.source_type == "SYSLOG_CEF"
+    assert cef.ioc_detected == "203.0.113.50"
+
+    leef = parse_syslog_datagram(
+        "LEEF:1.0|IBM|QRadar|7.5|AuthFail|identHostName=idp01\tusrName=bob\tsrc=198.51.100.66",
+        peer_ip="10.0.0.2",
+    )
+    assert leef.source_type == "SYSLOG_LEEF"
+    assert leef.ioc_detected == "198.51.100.66"
+
+    rx = SyslogTCPReceiver(host="127.0.0.1", port=0)
+    port = rx.start()
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=2) as sock:
+            sock.sendall(b"CEF:0|Vendor|FW|1.0|100|PowerShell Alert|9|shost=pc02 src=185.220.101.9 msg=powershell -enc AAAA\n")
+        time.sleep(0.3)
+        buf = get_live_buffer(10)
+        assert any(e.get("source_type") == "SYSLOG_CEF" and e.get("ioc_detected") == "185.220.101.9" for e in buf)
+    finally:
+        rx.stop()
+        clear_live_buffer()
+
+    test_db = str(tmp_path / "full_gov.db")
+    custom_dir = str(tmp_path / "custom_rules")
+    with patch.object(case_manager, "DB_PATH", test_db), \
+         patch.dict("os.environ", {"SENTINEL_CUSTOM_RULES_DIR": custom_dir}):
+        case_manager.init_db()
+        c1 = case_manager.create_case("llama3.1")
+        case_manager.update_case(
+            c1,
+            {
+                "artifacts": [
+                    {"timestamp": "2026-10-12T00:00:00Z", "source_type": "LINUX_SSH", "host": "h1", "user": "root", "details": "ok", "ioc_detected": "1.1.1.1"},
+                ],
+                "report": "Base",
+            },
+        )
+        c2 = case_manager.create_case("llama3.1")
+        case_manager.update_case(
+            c2,
+            {
+                "artifacts": [
+                    {"timestamp": "2026-10-12T00:00:00Z", "source_type": "LINUX_SSH", "host": "h1", "user": "root", "details": "ok", "ioc_detected": "1.1.1.1"},
+                    {"timestamp": "2026-10-12T01:00:00Z", "source_type": "SIGMA_MATCH", "host": "h1", "user": "root", "details": "Critical MITRE: T1490", "ioc_detected": "vssadmin"},
+                    {"timestamp": "2026-10-12T01:01:00Z", "source_type": "PCAP_HTTP", "host": "h1", "user": "root", "details": "beacon", "ioc_detected": "198.51.100.44"},
+                ],
+                "report": "Escalated T1490",
+            },
+        )
+        client = TestClient(app)
+        diff = client.get(f"/api/v1/cases/diff?base={c1}&target={c2}")
+        assert diff.status_code == 200
+        djson = diff.json()
+        assert "198.51.100.44" in djson["added_iocs"]
+        assert "T1490" in djson["new_ttps"]
+
+        # SSE stream returns completed event frame
+        sse = client.get(f"/api/v1/cases/{c2}/stream")
+        assert sse.status_code == 200
+        assert "COMPLETED" in sse.text
+
+        # Custom rule save, test, list, delete + system status reflection
+        save = client.post(
+            "/api/v1/rules/custom",
+            json={
+                "rule_type": "sigma",
+                "filename": "custom_test.yml",
+                "content": "title: Custom Rule Hit\nstatus: experimental\ndescription: Test hit\nlogsource:\n  product: windows\ndetection:\n  selection:\n    Details|contains: evil_marker_xyz\n  condition: selection\ntags:\n  - attack.t1059\n",
+            },
+        )
+        assert save.status_code == 200
+        tested = client.post(
+            "/api/v1/rules/test",
+            json={
+                "rule_type": "sigma",
+                "content": "title: Dry\ndetection:\n  selection:\n    Details|contains: evil_marker_xyz\n  condition: selection\n",
+                "sample_text": "cmd /c evil_marker_xyz",
+            },
+        )
+        assert tested.status_code == 200 and tested.json()["matches_count"] == 1
+        assert client.delete("/api/v1/rules/custom/sigma/custom_test.yml").status_code == 200
+
+        # TAXII 2.1 feeds expose deduplicated indicators
+        disc = client.get("/taxii2/")
+        assert disc.status_code == 200 and "/taxii2/sentinel/" in disc.json()["api_roots"]
+        objs = client.get("/taxii2/sentinel/collections/indicators/objects/")
+        assert objs.status_code == 200
+        patterns = [o["pattern"] for o in objs.json()["objects"]]
+        assert "[ipv4-addr:value = '198.51.100.44']" in patterns
+
+
+def test_map_reduce_copilot_history_and_rate_limit(tmp_path):
+    from langchain_core.messages import AIMessage
+    from src.agent import copilot, nodes
+    from src.db import case_manager
+    from src.schema import ForensicArtifact
+
+    captured_calls = []
+
+    class FakeLLM:
+        def bind_tools(self, tools):
+            return self
+
+        def invoke(self, messages):
+            captured_calls.append(messages)
+            return AIMessage(content="Summarized batch cleanly.")
+
+    # Map-reduce triggers across >25 artifacts
+    many_arts = [
+        ForensicArtifact(timestamp="2026-10-12T00:00:00Z", source_type="EVTX_4688", host="PC1", details=f"proc_{i}")
+        for i in range(30)
+    ]
+    with patch("src.agent.nodes.get_llm", return_value=FakeLLM()):
+        out = nodes.endpoint_analyst_node({"artifacts": many_arts, "llm_model": "llama3.1"})
+    assert "Summarized batch cleanly." in out["endpoint_summary"]
+    assert len(captured_calls) == 3  # 2 batches (25 + 5) + 1 reduce synthesis
+
+    # Multi-turn Copilot forwards history turns
+    captured_calls.clear()
+    with patch("src.agent.copilot.get_llm", return_value=FakeLLM()):
+        ans = copilot.answer_case_question(
+            {"id": "c-hist", "llm_model": "llama3.1", "artifacts": []},
+            question="And which user?",
+            history=[{"question": "What IP attacked?", "answer": "185.220.101.5"}],
+        )
+    assert ans["answer"] == "Summarized batch cleanly."
+    joined_hist = " ".join(str(m.content) for m in captured_calls[0])
+    assert "185.220.101.5" in joined_hist
+
+    # Rate limit enforcement (SENTINEL_RATE_LIMIT_PER_MIN=1)
+    test_db = str(tmp_path / "rate.db")
+    with patch.object(case_manager, "DB_PATH", test_db), \
+         patch("src.api._enqueue_analysis", return_value="j1"), \
+         patch("src.api._RATE_BUCKETS", new_callable=lambda: __import__("collections").defaultdict(lambda: __import__("collections").deque())), \
+         patch.dict("os.environ", {"SENTINEL_RATE_LIMIT_PER_MIN": "1"}):
+        case_manager.init_db()
+        client = TestClient(app)
+        assert client.post("/api/v1/demo").status_code == 200
+        assert client.post("/api/v1/demo").status_code == 429

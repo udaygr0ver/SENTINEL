@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ipaddress
+import json
 import re
 import socket
 import threading
@@ -8,10 +9,12 @@ from collections import deque
 from typing import Any
 
 from src.parsers.sigma_scanner import scan_artifacts_with_sigma
+from src.parsers.yara_scanner import scan_data_with_yara
 from src.schema import ForensicArtifact, utc_now_iso
 
 _IP_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 _PRI_RE = re.compile(r"^<\d+>(?:\d+\s+)?")
+_KV_RE = re.compile(r"([A-Za-z0-9_.-]+)=([^\s]+(?:\s+(?![A-Za-z0-9_.-]+=)[^\s]+)*)")
 
 # In-memory ring buffer storing recent webhook/syslog artifacts for instant dashboard & API visibility
 _LIVE_BUFFER: deque[dict[str, Any]] = deque(maxlen=500)
@@ -22,7 +25,7 @@ def normalize_webhook_event(event: dict[str, Any]) -> ForensicArtifact:
     """Convert an external SIEM/EDR/Cloud webhook JSON payload into a canonical ForensicArtifact."""
     ts = str(event.get("timestamp") or event.get("@timestamp") or utc_now_iso())
     source = str(event.get("source_type") or event.get("source") or "WEBHOOK_EVENT").upper()
-    if not source.startswith(("WEBHOOK_", "SYSLOG_", "EVTX_", "LINUX_", "CLOUD_", "HOST_")):
+    if not source.startswith(("WEBHOOK_", "SYSLOG_", "EVTX_", "LINUX_", "CLOUD_", "HOST_", "K8S_", "ZEEK_", "IDP_")):
         source = f"WEBHOOK_{source}"
 
     host = str(event.get("host") or event.get("hostname") or event.get("agent") or "REMOTE_HOST")
@@ -50,15 +53,19 @@ def normalize_webhook_event(event: dict[str, Any]) -> ForensicArtifact:
 
 
 def json_fallback(data: dict[str, Any]) -> str:
-    import json
     return json.dumps(data, ensure_ascii=False)[:400]
 
 
 def ingest_webhook_events(events: list[dict[str, Any]]) -> dict[str, Any]:
-    """Normalize webhook events, evaluate Sigma rules, and push into live telemetry ring buffer."""
+    """Normalize webhook events, evaluate Sigma + in-memory YARA rules, and push into ring buffer."""
     artifacts = [normalize_webhook_event(ev) for ev in events]
     sigma_hits = scan_artifacts_with_sigma(artifacts)
-    combined = artifacts + sigma_hits
+    yara_hits: list[ForensicArtifact] = []
+    for art in artifacts:
+        yara_hits.extend(
+            scan_data_with_yara(art.details, host=art.host or "WEBHOOK", user=art.user or "SYSTEM", source_hint=art.source_type)
+        )
+    combined = artifacts + sigma_hits + yara_hits
 
     with _BUFFER_LOCK:
         for art in combined:
@@ -67,17 +74,87 @@ def ingest_webhook_events(events: list[dict[str, Any]]) -> dict[str, Any]:
     return {
         "ingested_events": len(artifacts),
         "sigma_alerts": len(sigma_hits),
+        "yara_alerts": len(yara_hits),
         "artifacts": [a.model_dump() for a in combined],
     }
 
 
+def _extract_non_loopback_ip(text: str) -> str | None:
+    for ip_cand in _IP_RE.findall(text):
+        try:
+            ip_obj = ipaddress.ip_address(ip_cand)
+            if not ip_obj.is_loopback:
+                return ip_cand
+        except ValueError:
+            continue
+    return None
+
+
+def _parse_cef_or_leef(clean: str, peer_ip: str) -> ForensicArtifact | None:
+    """Parse ArcSight CEF or QRadar LEEF structured syslog messages."""
+    if clean.startswith("CEF:"):
+        parts = clean.split("|", 7)
+        if len(parts) < 7:
+            return None
+        vendor, product, sig_id, name, sev = parts[1], parts[2], parts[4], parts[5], parts[6]
+        ext_str = parts[7] if len(parts) > 7 else ""
+        kv = {k: v.strip() for k, v in _KV_RE.findall(ext_str)}
+        host = kv.get("shost") or kv.get("dhost") or kv.get("dvchost") or peer_ip
+        user = kv.get("suser") or kv.get("duser") or "SYSLOG"
+        src = kv.get("src") or kv.get("c6a2")
+        dst = kv.get("dst")
+        sev_high = sev.lower() in ("high", "very-high", "critical") or (sev.isdigit() and int(sev) >= 7)
+        ioc = src or dst or (sig_id if sev_high else None)
+        details = f"[CEF {vendor}/{product}] {name} (Sig={sig_id}, Sev={sev}) {ext_str}".strip()
+        return ForensicArtifact(
+            timestamp=utc_now_iso(),
+            source_type="SYSLOG_CEF",
+            host=host,
+            user=user,
+            details=details[:500],
+            ioc_detected=ioc,
+        )
+
+    if clean.startswith("LEEF:"):
+        parts = clean.split("|", 5)
+        if len(parts) < 5:
+            return None
+        vendor, product, event_id = parts[1], parts[2], parts[4]
+        ext_str = parts[5] if len(parts) > 5 else ""
+        norm_ext = ext_str.replace("\t", " ")
+        kv = {k: v.strip() for k, v in _KV_RE.findall(norm_ext)}
+        host = kv.get("identHostName") or kv.get("devName") or peer_ip
+        user = kv.get("usrName") or "SYSLOG"
+        ioc = kv.get("src") or kv.get("dst")
+        details = f"[LEEF {vendor}/{product}] Event={event_id} {norm_ext}".strip()
+        return ForensicArtifact(
+            timestamp=utc_now_iso(),
+            source_type="SYSLOG_LEEF",
+            host=host,
+            user=user,
+            details=details[:500],
+            ioc_detected=ioc,
+        )
+    return None
+
+
 def parse_syslog_datagram(raw_msg: str, peer_ip: str = "127.0.0.1") -> ForensicArtifact:
-    """Parse an RFC 3164/5424 syslog UDP datagram into a ForensicArtifact."""
+    """Parse RFC 3164/5424, CEF, or LEEF syslog messages into a normalized ForensicArtifact."""
     clean = _PRI_RE.sub("", raw_msg.strip())
+    # Handle syslog timestamp/host header preceding embedded CEF:/LEEF:
+    for marker in ("CEF:", "LEEF:"):
+        pos = clean.find(marker)
+        if pos >= 0:
+            structured = _parse_cef_or_leef(clean[pos:], peer_ip=peer_ip)
+            if structured is not None:
+                return structured
+
     low = clean.lower()
-    ip_match = _IP_RE.search(clean)
-    suspicious = any(k in low for k in ("failed password", "invalid user", "authentication failure", "sudo:", "bash -i", "powershell -enc"))
-    ioc = ip_match.group(0) if ip_match and suspicious else ("auth_anomaly" if suspicious else None)
+    ip_match = _extract_non_loopback_ip(clean) or (_IP_RE.search(clean).group(0) if _IP_RE.search(clean) else None)
+    suspicious = any(
+        k in low for k in ("failed password", "invalid user", "authentication failure", "sudo:", "bash -i", "powershell -enc")
+    )
+    ioc = ip_match if (ip_match and suspicious) else ("auth_anomaly" if suspicious else None)
 
     return ForensicArtifact(
         timestamp=utc_now_iso(),
@@ -87,6 +164,17 @@ def parse_syslog_datagram(raw_msg: str, peer_ip: str = "127.0.0.1") -> ForensicA
         details=clean[:500],
         ioc_detected=ioc,
     )
+
+
+def _record_raw_syslog_message(raw_msg: str, peer_ip: str) -> None:
+    if not raw_msg.strip():
+        return
+    art = parse_syslog_datagram(raw_msg, peer_ip=peer_ip)
+    hits = scan_artifacts_with_sigma([art])
+    yhits = scan_data_with_yara(art.details, host=art.host or peer_ip, user=art.user or "SYSLOG", source_hint=art.source_type)
+    with _BUFFER_LOCK:
+        for item in [art, *hits, *yhits]:
+            _LIVE_BUFFER.appendleft(item.model_dump())
 
 
 def get_live_buffer(limit: int = 100) -> list[dict[str, Any]]:
@@ -112,9 +200,7 @@ class SyslogUDPReceiver:
 
     @property
     def bound_port(self) -> int:
-        if self._sock is None:
-            return self.port
-        return self._sock.getsockname()[1]
+        return self._sock.getsockname()[1] if self._sock is not None else self.port
 
     def is_alive(self) -> bool:
         return bool(self._thread and self._thread.is_alive())
@@ -137,12 +223,84 @@ class SyslogUDPReceiver:
                 continue
             except OSError:
                 break
-            msg = data.decode("utf-8", errors="ignore")
-            art = parse_syslog_datagram(msg, peer_ip=addr[0])
-            hits = scan_artifacts_with_sigma([art])
-            with _BUFFER_LOCK:
-                for item in [art, *hits]:
-                    _LIVE_BUFFER.appendleft(item.model_dump())
+            _record_raw_syslog_message(data.decode("utf-8", errors="ignore"), peer_ip=addr[0])
+
+    def stop(self) -> None:
+        self._stop_event.set()
+        if self._sock is not None:
+            try:
+                self._sock.close()
+            except OSError:
+                pass
+            self._sock = None
+        if self._thread is not None:
+            self._thread.join(timeout=1.0)
+            self._thread = None
+
+
+class SyslogTCPReceiver:
+    """Non-blocking TCP Syslog receiver supporting newline-delimited RFC 5424, CEF, and LEEF streams."""
+
+    def __init__(self, host: str = "127.0.0.1", port: int = 5141):
+        self.host = host
+        self.port = port
+        self._sock: socket.socket | None = None
+        self._thread: threading.Thread | None = None
+        self._stop_event = threading.Event()
+
+    @property
+    def bound_port(self) -> int:
+        return self._sock.getsockname()[1] if self._sock is not None else self.port
+
+    def is_alive(self) -> bool:
+        return bool(self._thread and self._thread.is_alive())
+
+    def start(self) -> int:
+        self._stop_event.clear()
+        self._sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self._sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self._sock.bind((self.host, self.port))
+        self._sock.listen(16)
+        self._sock.settimeout(0.2)
+        self._thread = threading.Thread(target=self._accept_loop, daemon=True)
+        self._thread.start()
+        return self.bound_port
+
+    def _accept_loop(self) -> None:
+        assert self._sock is not None
+        while not self._stop_event.is_set():
+            try:
+                conn, addr = self._sock.accept()
+            except socket.timeout:
+                continue
+            except OSError:
+                break
+            threading.Thread(target=self._client_loop, args=(conn, addr[0]), daemon=True).start()
+
+    def _client_loop(self, conn: socket.socket, peer_ip: str) -> None:
+        buf = b""
+        try:
+            conn.settimeout(1.0)
+            while not self._stop_event.is_set():
+                try:
+                    chunk = conn.recv(8192)
+                except socket.timeout:
+                    continue
+                if not chunk:
+                    break
+                buf += chunk
+                while b"\n" in buf:
+                    line, buf = buf.split(b"\n", 1)
+                    _record_raw_syslog_message(line.decode("utf-8", errors="ignore"), peer_ip=peer_ip)
+            if buf.strip():
+                _record_raw_syslog_message(buf.decode("utf-8", errors="ignore"), peer_ip=peer_ip)
+        except OSError:
+            pass
+        finally:
+            try:
+                conn.close()
+            except OSError:
+                pass
 
     def stop(self) -> None:
         self._stop_event.set()

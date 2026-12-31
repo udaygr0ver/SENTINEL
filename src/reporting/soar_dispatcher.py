@@ -9,6 +9,7 @@ from urllib.parse import urlparse
 
 import requests
 
+from src.db.allowlist import match_allowlist_text
 from src.db.audit_auth import record_audit_event
 
 _DANGEROUS_SHELL_RE = re.compile(r"[;&|`$<>]")
@@ -102,6 +103,11 @@ def dispatch_soar_action(
         if _DANGEROUS_SHELL_RE.search(cmd) or not cmd.startswith(_ALLOWED_CONTAINMENT_PREFIXES):
             raise ValueError(
                 "Only single validated firewall containment commands (iptables -A/-I, ufw deny, netsh advfirewall) are allowed."
+            )
+        allow_hit = match_allowlist_text(cmd)
+        if allow_hit:
+            raise ValueError(
+                f"Containment target matches organization allowlist ({allow_hit['pattern']} / {allow_hit['kind']})."
             )
         record_audit_event(actor, "SOAR_CONTAINMENT_APPROVAL", cid, "DRY_RUN" if dry_run else "APPROVED", cmd[:200])
         return {

@@ -4,7 +4,7 @@ import json
 import re
 from typing import Any
 
-from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
 from src.agent.nodes import get_llm
 
@@ -38,8 +38,9 @@ def answer_case_question(
     case: dict[str, Any],
     question: str,
     llm_model: str | None = None,
+    history: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Answer an interactive analyst follow-up question strictly grounded in the case's forensic artifacts."""
+    """Answer an interactive analyst follow-up question grounded in case evidence and prior turns."""
     q = (question or "").strip()
     if not q:
         raise ValueError("Question cannot be empty.")
@@ -70,12 +71,30 @@ def answer_case_question(
             "If the context does not contain enough evidence to answer part of the question, state that gap clearly."
         )
     )
-    human_msg = HumanMessage(
-        content=f"Case Forensic Context (JSON):\n{json.dumps(context_payload, indent=2)}\n\nAnalyst Question: {q}"
-    )
+    messages: list[Any] = [
+        system_msg,
+        HumanMessage(content=f"Case Forensic Context (JSON):\n{json.dumps(context_payload, indent=2)}"),
+        AIMessage(content="I have loaded the case forensic artifacts and summaries. Ask your investigation question."),
+    ]
+    for turn in (history or [])[-6:]:
+        if isinstance(turn, dict):
+            prev_q = str(turn.get("question") or "").strip()
+            prev_a = str(turn.get("answer") or "").strip()
+            if prev_q and prev_a:
+                messages.append(HumanMessage(content=prev_q[:600]))
+                messages.append(AIMessage(content=prev_a[:1200]))
+                continue
+            role = str(turn.get("role") or "").lower()
+            content = str(turn.get("content") or "").strip()
+            if role == "user" and content:
+                messages.append(HumanMessage(content=content[:600]))
+            elif role == "assistant" and content:
+                messages.append(AIMessage(content=content[:1200]))
+
+    messages.append(HumanMessage(content=f"Analyst Question: {q}"))
 
     chat = get_llm({"llm_model": model})
-    reply = chat.invoke([system_msg, human_msg])
+    reply = chat.invoke(messages)
     answer_text = reply.content if hasattr(reply, "content") else str(reply)
 
     return {

@@ -41,13 +41,13 @@ Connect to cloud audit APIs cleanly without hardcoding long-lived secrets:
 | **Attack Graph** | Interactive pan/zoom canvas graph linking compromised hosts, users, processes, IOCs, and Sigma/YARA alerts with edge filters. |
 | **ATT&CK Matrix** | Responsive interactive MITRE ATT&CK Enterprise grid across 9 tactics with technique evidence drawer and unmapped TTP chips. |
 | **Agent Summaries** | Dedicated domain reports from Endpoint/Cloud, Network, Memory, and Email analysts. |
-| **IOCs & Evidence** | Extracted indicator chips, MITRE ATT&CK technique tags, search filter, and IOC-only toggle. |
-| **Threat Intel** | Optional VirusTotal and AbuseIPDB enrichment scores when API keys are supplied in the sidebar. |
+| **IOCs & Evidence** | Extracted indicator chips, MITRE ATT&CK technique tags, search filter, IOC-only toggle, and **CSV / JSONL raw artifact exports**. |
+| **Threat Intel** | Matches from **Air-Gapped Offline Threat Feeds** alongside SQLite-cached opt-in VirusTotal and AbuseIPDB scores. |
 | **SOAR Remediation** | Downloadable Markdown playbook with `netsh`/`iptables` block commands, CrowdStrike/Defender isolation payloads, and custom Sigma/YARA rules. |
 | **Threat Hunting** | Ready-to-run detection queries in **Splunk SPL**, **Microsoft Sentinel KQL**, and **Elastic EQL**. |
 | **SOC Ticket** | Schema-validated Jira REST JSON ticket payload plus **Human-in-the-Loop SOAR Action Dispatch** (Dry-Run preview, SSRF-validated webhook push, and explicit confirmation). |
 | **Report & STIX 2.1** | Complete incident report, **Printable `.html` Report** export (print-ready CSS for PDF archival), and downloadable OASIS **STIX 2.1 JSON bundle**. |
-| **Ask SENTINEL** | Interactive per-case DFIR Copilot (`POST /api/v1/cases/{id}/ask`) grounded strictly in that investigation's ranked evidence and summaries. |
+| **Ask SENTINEL** | Multi-turn interactive DFIR Copilot (`POST /api/v1/cases/{id}/ask`) grounded strictly in ranked case evidence with starter prompt chips. |
 
 ---
 
@@ -57,15 +57,15 @@ Connect to cloud audit APIs cleanly without hardcoding long-lived secrets:
   ```bash
   python3 -m src.collectors.watch_folder --dir watch_drop --interval 10 --auto-investigate
   ```
-* **Webhook & Syslog Ring Buffer (`POST /api/v1/ingest/webhook`):** Bounded 500-event ring buffer combining SIEM/EDR HTTP webhooks and the auto-started `SyslogUDPReceiver` listening on UDP port `5140`.
-* **Scheduled Polls (`GET` / `POST /api/v1/schedules`):** Persistent SQLite recurring watch-folder or host-scrape schedules with manual **Run Now** triggers and automatic background execution via `ScheduleMonitor`.
+* **Webhook & Syslog Ring Buffer (`POST /api/v1/ingest/webhook`):** Bounded 500-event ring buffer combining SIEM/EDR HTTP webhooks and auto-started `SyslogUDPReceiver` (`5140/udp`) + `SyslogTCPReceiver` (`5141/tcp`) with RFC 3164/5424, **CEF**, and **LEEF** parsing plus Sigma & in-memory YARA scanning.
+* **Scheduled Polls (`GET` / `POST` / `DELETE /api/v1/schedules`):** Persistent SQLite recurring watch-folder or host-scrape schedules with manual **Run Now** triggers and automatic background execution via `ScheduleMonitor`.
 
 ---
 
 ### 4. Case History, Benchmarks & Rules Views
-* **Case History:** Instant replay and safe deletion (`DELETE /api/v1/cases/{id}`) of persisted SQLite investigations (`data/sentinel.db`), with automatic startup recovery of interrupted `IN_PROGRESS` runs.
-* **Benchmark & Emulation:** Executes deterministic multi-domain precision/recall/latency benchmarks (`GET /api/v1/benchmark`) and 5-technique Sigma closed-loop containment tests (`GET /api/v1/emulation`).
-* **Rules & Stack:** Displays loaded Sigma YAML rules (`rules/sigma/`, 8 rules), YARA rules (`rules/yara/`), Ollama model status, air-gap state, **SOAR & RBAC Audit Log**, and **Worker Job Queue** (`GET /api/v1/audit`, `GET /api/v1/jobs`).
+* **Case History:** Searchable, severity-triaged (`CRITICAL`–`LOW`) archive of persisted SQLite investigations (`data/sentinel.db`) with safe deletion (`DELETE /api/v1/cases/{id}`), startup cleanup of interrupted runs, and **Case & Snapshot Diff Comparison** (`GET /api/v1/cases/diff`).
+* **Benchmark & Emulation:** Executes deterministic 6-scenario multi-domain precision/recall/latency benchmarks (`GET /api/v1/benchmark`) and 5-technique Sigma closed-loop containment tests (`GET /api/v1/emulation`).
+* **Rules & Stack:** Displays loaded Sigma YAML & YARA rules, **Custom Detection Rule Studio & Dry-Run Tester** (`data/custom_rules/`), **Organization Allowlist Manager**, **Air-Gapped Offline Threat Feeds Importer**, Ollama/Syslog/worker state, and **Immutable Analyst Audit Log**.
 
 ---
 
@@ -90,15 +90,22 @@ Interactive Swagger UI is available at http://sentinel.localhost:8000/docs.
 | `GET` / `DELETE` | `/api/v1/live/telemetry` | Read or clear the live webhook & syslog ring buffer |
 | `GET` / `POST` / `DELETE` | `/api/v1/schedules` | Create, list, or remove recurring scheduled telemetry polls |
 | `POST` | `/api/v1/schedules/{id}/run` | Immediately trigger a scheduled poll on demand |
-| `GET` / `DELETE` | `/api/v1/cases` | List archived investigations or delete a specific case (`DELETE /api/v1/cases/{case_id}`) |
+| `GET` / `DELETE` | `/api/v1/cases` | List archived investigations (with severity scores) or delete a case (`DELETE /api/v1/cases/{case_id}`) |
+| `GET` | `/api/v1/cases/diff` | Compare two cases (`?base=&target=`) for added/removed artifacts, IOCs & new TTPs |
 | `POST` | `/api/v1/cases/cleanup` | Mark stale `IN_PROGRESS` investigations as `INTERRUPTED` |
 | `GET` | `/api/v1/cases/{case_id}` | Fetch full case artifacts, summaries, playbooks, hunts, and report |
 | `GET` | `/api/v1/cases/{case_id}/status` | Poll real-time LangGraph node progress |
-| `POST` | `/api/v1/cases/{case_id}/ask` | Query grounded **Ask SENTINEL** Copilot against case evidence |
+| `GET` | `/api/v1/cases/{case_id}/stream` | Stream real-time LangGraph node progress via Server-Sent Events (`text/event-stream`) |
+| `POST` | `/api/v1/cases/{case_id}/ask` | Query multi-turn grounded **Ask SENTINEL** Copilot against case evidence |
 | `POST` | `/api/v1/cases/{case_id}/dispatch` | Execute Human-in-the-Loop SOAR webhook dispatch or containment preview |
 | `GET` | `/api/v1/cases/{case_id}/stix` | Export OASIS STIX 2.1 bundle for a case |
 | `POST` | `/api/v1/stix` | Export ad-hoc STIX 2.1 bundle from arbitrary artifacts |
-| `GET` | `/api/v1/system/status` | Report Ollama, Syslog UDP receiver, Sigma/YARA counts, RBAC & air-gap status |
+| `GET` / `POST` / `DELETE` | `/api/v1/allowlist` | Manage organization false-positive allowlist patterns (IP, CIDR, domain, process, substring) |
+| `GET` / `POST` / `DELETE` | `/api/v1/intel/feeds` | Import/list/delete air-gapped offline JSON/STIX/CSV threat-intel feeds |
+| `GET` / `POST` / `DELETE` | `/api/v1/rules/custom` | Author, list, and delete validated custom Sigma YAML and YARA rules |
+| `POST` | `/api/v1/rules/test` | Dry-run test a candidate Sigma YAML or YARA rule against sample telemetry or a case |
+| `GET` | `/taxii2/*` | OASIS **TAXII 2.1** Discovery, Collections & STIX 2.1 indicator feed |
+| `GET` | `/api/v1/system/status` | Report Ollama, Syslog UDP/TCP receivers, Sigma/YARA/Allowlist/Feed counts, RBAC & worker mode |
 | `GET` | `/api/v1/audit` | Query immutable SOAR & RBAC SQLite audit trail |
 | `GET` | `/api/v1/jobs` | Inspect background & external worker job queue status |
 | `GET` | `/api/v1/benchmark` | Execute deterministic multi-domain precision/recall/causality benchmark |

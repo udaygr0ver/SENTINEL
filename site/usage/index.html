@@ -959,11 +959,11 @@
 </tr>
 <tr>
 <td style="text-align: left;"><strong>IOCs &amp; Evidence</strong></td>
-<td style="text-align: left;">Extracted indicator chips, MITRE ATT&amp;CK technique tags, search filter, and IOC-only toggle.</td>
+<td style="text-align: left;">Extracted indicator chips, MITRE ATT&amp;CK technique tags, search filter, IOC-only toggle, and <strong>CSV / JSONL raw artifact exports</strong>.</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Threat Intel</strong></td>
-<td style="text-align: left;">Optional VirusTotal and AbuseIPDB enrichment scores when API keys are supplied in the sidebar.</td>
+<td style="text-align: left;">Matches from <strong>Air-Gapped Offline Threat Feeds</strong> alongside SQLite-cached opt-in VirusTotal and AbuseIPDB scores.</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>SOAR Remediation</strong></td>
@@ -983,7 +983,7 @@
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Ask SENTINEL</strong></td>
-<td style="text-align: left;">Interactive per-case DFIR Copilot (<code>POST /api/v1/cases/{id}/ask</code>) grounded strictly in that investigation's ranked evidence and summaries.</td>
+<td style="text-align: left;">Multi-turn interactive DFIR Copilot (<code>POST /api/v1/cases/{id}/ask</code>) grounded strictly in ranked case evidence with starter prompt chips.</td>
 </tr>
 </tbody>
 </table>
@@ -994,15 +994,15 @@
 <li><strong>Watch-Folder Poller (<code>watch_drop/</code>, <code>POST /api/v1/live/watch-scan</code>):</strong> Tracks SHA-256 hashes in <code>.sentinel_watch_state.json</code> to ingest dropped evidence files once:
   <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>python3<span class="w"> </span>-m<span class="w"> </span>src.collectors.watch_folder<span class="w"> </span>--dir<span class="w"> </span>watch_drop<span class="w"> </span>--interval<span class="w"> </span><span class="m">10</span><span class="w"> </span>--auto-investigate
 </code></pre></div></li>
-<li><strong>Webhook &amp; Syslog Ring Buffer (<code>POST /api/v1/ingest/webhook</code>):</strong> Bounded 500-event ring buffer combining SIEM/EDR HTTP webhooks and the auto-started <code>SyslogUDPReceiver</code> listening on UDP port <code>5140</code>.</li>
-<li><strong>Scheduled Polls (<code>GET</code> / <code>POST /api/v1/schedules</code>):</strong> Persistent SQLite recurring watch-folder or host-scrape schedules with manual <strong>Run Now</strong> triggers and automatic background execution via <code>ScheduleMonitor</code>.</li>
+<li><strong>Webhook &amp; Syslog Ring Buffer (<code>POST /api/v1/ingest/webhook</code>):</strong> Bounded 500-event ring buffer combining SIEM/EDR HTTP webhooks and auto-started <code>SyslogUDPReceiver</code> (<code>5140/udp</code>) + <code>SyslogTCPReceiver</code> (<code>5141/tcp</code>) with RFC 3164/5424, <strong>CEF</strong>, and <strong>LEEF</strong> parsing plus Sigma &amp; in-memory YARA scanning.</li>
+<li><strong>Scheduled Polls (<code>GET</code> / <code>POST</code> / <code>DELETE /api/v1/schedules</code>):</strong> Persistent SQLite recurring watch-folder or host-scrape schedules with manual <strong>Run Now</strong> triggers and automatic background execution via <code>ScheduleMonitor</code>.</li>
 </ul>
 <hr />
 <h3 id="4-case-history-benchmarks-rules-views">4. Case History, Benchmarks &amp; Rules Views</h3>
 <ul>
-<li><strong>Case History:</strong> Instant replay and safe deletion (<code>DELETE /api/v1/cases/{id}</code>) of persisted SQLite investigations (<code>data/sentinel.db</code>), with automatic startup recovery of interrupted <code>IN_PROGRESS</code> runs.</li>
-<li><strong>Benchmark &amp; Emulation:</strong> Executes deterministic multi-domain precision/recall/latency benchmarks (<code>GET /api/v1/benchmark</code>) and 5-technique Sigma closed-loop containment tests (<code>GET /api/v1/emulation</code>).</li>
-<li><strong>Rules &amp; Stack:</strong> Displays loaded Sigma YAML rules (<code>rules/sigma/</code>, 8 rules), YARA rules (<code>rules/yara/</code>), Ollama model status, air-gap state, <strong>SOAR &amp; RBAC Audit Log</strong>, and <strong>Worker Job Queue</strong> (<code>GET /api/v1/audit</code>, <code>GET /api/v1/jobs</code>).</li>
+<li><strong>Case History:</strong> Searchable, severity-triaged (<code>CRITICAL</code>–<code>LOW</code>) archive of persisted SQLite investigations (<code>data/sentinel.db</code>) with safe deletion (<code>DELETE /api/v1/cases/{id}</code>), startup cleanup of interrupted runs, and <strong>Case &amp; Snapshot Diff Comparison</strong> (<code>GET /api/v1/cases/diff</code>).</li>
+<li><strong>Benchmark &amp; Emulation:</strong> Executes deterministic 6-scenario multi-domain precision/recall/latency benchmarks (<code>GET /api/v1/benchmark</code>) and 5-technique Sigma closed-loop containment tests (<code>GET /api/v1/emulation</code>).</li>
+<li><strong>Rules &amp; Stack:</strong> Displays loaded Sigma YAML &amp; YARA rules, <strong>Custom Detection Rule Studio &amp; Dry-Run Tester</strong> (<code>data/custom_rules/</code>), <strong>Organization Allowlist Manager</strong>, <strong>Air-Gapped Offline Threat Feeds Importer</strong>, Ollama/Syslog/worker state, and <strong>Immutable Analyst Audit Log</strong>.</li>
 </ul>
 <hr />
 <h2 id="rest-api-reference-httpsentinellocalhost8000">REST API Reference (http://sentinel.localhost:8000)</h2>
@@ -1094,7 +1094,12 @@
 <tr>
 <td style="text-align: left;"><code>GET</code> / <code>DELETE</code></td>
 <td style="text-align: left;"><code>/api/v1/cases</code></td>
-<td style="text-align: left;">List archived investigations or delete a specific case (<code>DELETE /api/v1/cases/{case_id}</code>)</td>
+<td style="text-align: left;">List archived investigations (with severity scores) or delete a case (<code>DELETE /api/v1/cases/{case_id}</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>GET</code></td>
+<td style="text-align: left;"><code>/api/v1/cases/diff</code></td>
+<td style="text-align: left;">Compare two cases (<code>?base=&amp;target=</code>) for added/removed artifacts, IOCs &amp; new TTPs</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>POST</code></td>
@@ -1112,9 +1117,14 @@
 <td style="text-align: left;">Poll real-time LangGraph node progress</td>
 </tr>
 <tr>
+<td style="text-align: left;"><code>GET</code></td>
+<td style="text-align: left;"><code>/api/v1/cases/{case_id}/stream</code></td>
+<td style="text-align: left;">Stream real-time LangGraph node progress via Server-Sent Events (<code>text/event-stream</code>)</td>
+</tr>
+<tr>
 <td style="text-align: left;"><code>POST</code></td>
 <td style="text-align: left;"><code>/api/v1/cases/{case_id}/ask</code></td>
-<td style="text-align: left;">Query grounded <strong>Ask SENTINEL</strong> Copilot against case evidence</td>
+<td style="text-align: left;">Query multi-turn grounded <strong>Ask SENTINEL</strong> Copilot against case evidence</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>POST</code></td>
@@ -1132,9 +1142,34 @@
 <td style="text-align: left;">Export ad-hoc STIX 2.1 bundle from arbitrary artifacts</td>
 </tr>
 <tr>
+<td style="text-align: left;"><code>GET</code> / <code>POST</code> / <code>DELETE</code></td>
+<td style="text-align: left;"><code>/api/v1/allowlist</code></td>
+<td style="text-align: left;">Manage organization false-positive allowlist patterns (IP, CIDR, domain, process, substring)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>GET</code> / <code>POST</code> / <code>DELETE</code></td>
+<td style="text-align: left;"><code>/api/v1/intel/feeds</code></td>
+<td style="text-align: left;">Import/list/delete air-gapped offline JSON/STIX/CSV threat-intel feeds</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>GET</code> / <code>POST</code> / <code>DELETE</code></td>
+<td style="text-align: left;"><code>/api/v1/rules/custom</code></td>
+<td style="text-align: left;">Author, list, and delete validated custom Sigma YAML and YARA rules</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>POST</code></td>
+<td style="text-align: left;"><code>/api/v1/rules/test</code></td>
+<td style="text-align: left;">Dry-run test a candidate Sigma YAML or YARA rule against sample telemetry or a case</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>GET</code></td>
+<td style="text-align: left;"><code>/taxii2/*</code></td>
+<td style="text-align: left;">OASIS <strong>TAXII 2.1</strong> Discovery, Collections &amp; STIX 2.1 indicator feed</td>
+</tr>
+<tr>
 <td style="text-align: left;"><code>GET</code></td>
 <td style="text-align: left;"><code>/api/v1/system/status</code></td>
-<td style="text-align: left;">Report Ollama, Syslog UDP receiver, Sigma/YARA counts, RBAC &amp; air-gap status</td>
+<td style="text-align: left;">Report Ollama, Syslog UDP/TCP receivers, Sigma/YARA/Allowlist/Feed counts, RBAC &amp; worker mode</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>GET</code></td>

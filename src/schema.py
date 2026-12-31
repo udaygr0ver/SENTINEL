@@ -1,7 +1,15 @@
+import os
 from datetime import datetime, timezone
 from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field
+
+
+def get_custom_rules_dir(kind: str) -> str:
+    """Return writable custom rules subdirectory (sigma or yara) under data/custom_rules."""
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    base = os.environ.get("SENTINEL_CUSTOM_RULES_DIR", os.path.join(root, "data", "custom_rules"))
+    return os.path.join(base, kind)
 
 
 def utc_now_iso() -> str:

@@ -19,6 +19,7 @@ from src.agent.tools import (
     lookup_mitre,
     whois_dns_lookup,
 )
+from src.db.allowlist import filter_allowlisted_artifacts
 from src.kb.retriever import get_mitre_mapping
 from src.parsers.cloud_parser import parse_cloud_logs
 from src.parsers.eml_parser import parse_eml
@@ -28,7 +29,7 @@ from src.parsers.linux_parser import parse_linux_logs
 from src.parsers.mem_parser import parse_memory
 from src.parsers.pcap_parser import parse_pcap
 from src.parsers.sigma_scanner import scan_artifacts_with_sigma
-from src.parsers.yara_scanner import scan_file
+from src.parsers.yara_scanner import scan_data_with_yara, scan_file
 
 _B64_PS_RE = re.compile(r"(?:-enc|-encodedcommand)\s+([A-Za-z0-9+/=]{12,})", re.IGNORECASE)
 
@@ -43,16 +44,44 @@ def _enrich_encoded_commands(artifacts: list) -> None:
                 art.details = f"{art.details} | [Decoded Payload: {decoded[:300]}]"
 
 
-def _prioritize_artifacts(artifacts: list, limit: int = 25) -> list:
-    """Keep high-severity detections (Sigma/YARA/IOC/Tunnel/Beacon/BruteForce) before filling remaining slots."""
+def _prioritize_artifacts(artifacts: list, limit: int = 100) -> list:
+    """Order high-severity detections first before truncation/batching."""
     priority_prefixes = ("SIGMA_", "YARA_", "PCAP_DNS_TUNNEL", "PCAP_C2_BEACON", "LINUX_SSH_BRUTEFORCE")
     high = [a for a in artifacts if a.source_type.startswith(priority_prefixes) or a.ioc_detected]
     low = [a for a in artifacts if a not in high]
     return (high + low)[:limit]
 
 
+def _summarize_with_map_reduce(
+    chat,
+    sys_msg: SystemMessage,
+    items: list,
+    label: str,
+    tools: list | None = None,
+    batch_size: int = 25,
+) -> str:
+    """Analyze up to batch_size items in a single turn or map-reduce across chunks for large captures."""
+    if len(items) <= batch_size:
+        user_msg = HumanMessage(content=f"Analyze these {label} artifacts:\n{items!s}")
+        resp = invoke_with_tools(chat, [sys_msg, user_msg], tools=tools) if tools else chat.invoke([sys_msg, user_msg])
+        return resp.content
+
+    partials: list[str] = []
+    for idx in range(0, len(items), batch_size):
+        chunk = items[idx : idx + batch_size]
+        chunk_msg = HumanMessage(content=f"Analyze {label} batch {(idx // batch_size) + 1}:\n{chunk!s}")
+        resp = invoke_with_tools(chat, [sys_msg, chunk_msg], tools=tools) if tools else chat.invoke([sys_msg, chunk_msg])
+        partials.append(resp.content)
+
+    reduce_msg = HumanMessage(
+        content=f"Synthesize these {len(partials)} {label} batch analyses concisely without duplicating findings:\n\n"
+        + "\n\n---\n\n".join(partials)
+    )
+    return chat.invoke([sys_msg, reduce_msg]).content
+
+
 def parser_node(state: AgentState):
-    """Ingests and normalizes uploaded artifacts across Windows, Network, Memory, Email, Linux, and Cloud."""
+    """Ingests and normalizes uploaded/collected artifacts, decodes payloads, runs YARA/Sigma, and applies allowlists."""
     print("--- PARSER NODE ---")
     file_paths = state.get("file_paths", [])
     artifacts = list(state.get("artifacts", []))
@@ -77,8 +106,26 @@ def parser_node(state: AgentState):
         artifacts.extend(scan_file(fp))
 
     _enrich_encoded_commands(artifacts)
+
+    # Scan decoded command payloads and non-file live/remote telemetry in memory with YARA.
+    existing_yara = {a.ioc_detected for a in artifacts if a.source_type == "YARA_MATCH"}
+    for art in list(artifacts):
+        if art.source_type in ("SIGMA_MATCH", "YARA_MATCH"):
+            continue
+        if not file_paths or "[Decoded Payload:" in (art.details or ""):
+            for ym in scan_data_with_yara(
+                art.details or "",
+                host=art.host or "MEM_PAYLOAD",
+                user=art.user or "SYSTEM",
+                source_hint=art.source_type,
+            ):
+                if ym.ioc_detected not in existing_yara or "[Decoded Payload:" in (art.details or ""):
+                    artifacts.append(ym)
+                    existing_yara.add(ym.ioc_detected)
+
     sigma_matches = scan_artifacts_with_sigma(artifacts)
     artifacts.extend(sigma_matches)
+    artifacts, _ = filter_allowlisted_artifacts(artifacts)
 
     return {"artifacts": artifacts}
 
@@ -107,7 +154,7 @@ def endpoint_analyst_node(state: AgentState):
     if not endpoint_arts:
         return {"endpoint_summary": "No endpoint, Linux, cloud, or live host artifacts provided."}
 
-    prioritized = _prioritize_artifacts(endpoint_arts, limit=25)
+    prioritized = _prioritize_artifacts(endpoint_arts, limit=100)
     enriched = []
     for art in prioritized:
         if (
@@ -129,10 +176,7 @@ def endpoint_analyst_node(state: AgentState):
             "Base64 payloads or look up MITRE ATT&CK techniques. Be concise."
         )
     )
-    user_msg = HumanMessage(content=f"Analyze these endpoint/host/cloud artifacts:\n{enriched!s}")
-
-    response = invoke_with_tools(chat, [sys_msg, user_msg], tools=[lookup_mitre, decode_base64_payload])
-    return {"endpoint_summary": response.content}
+    return {"endpoint_summary": _summarize_with_map_reduce(chat, sys_msg, enriched, "endpoint/host/cloud", tools=[lookup_mitre, decode_base64_payload])}
 
 
 def network_analyst_node(state: AgentState):
@@ -147,7 +191,7 @@ def network_analyst_node(state: AgentState):
     if not net_arts:
         return {"network_summary": "No network artifacts provided."}
 
-    prioritized = _prioritize_artifacts(net_arts, limit=25)
+    prioritized = _prioritize_artifacts(net_arts, limit=100)
     chat = get_llm(state)
     sys_msg = SystemMessage(
         content=(
@@ -156,10 +200,8 @@ def network_analyst_node(state: AgentState):
             "You may use tools to check entropy or classify IPs. Be concise."
         )
     )
-    user_msg = HumanMessage(content=f"Analyze these network artifacts:\n{[a.model_dump() for a in prioritized]!s}")
-
-    response = invoke_with_tools(chat, [sys_msg, user_msg], tools=[calculate_entropy, whois_dns_lookup])
-    return {"network_summary": response.content}
+    items = [a.model_dump() for a in prioritized]
+    return {"network_summary": _summarize_with_map_reduce(chat, sys_msg, items, "network", tools=[calculate_entropy, whois_dns_lookup])}
 
 
 def memory_analyst_node(state: AgentState):
@@ -171,15 +213,13 @@ def memory_analyst_node(state: AgentState):
     if not mem_arts:
         return {"memory_summary": "No memory artifacts provided."}
 
-    prioritized = _prioritize_artifacts(mem_arts, limit=25)
+    prioritized = _prioritize_artifacts(mem_arts, limit=100)
     chat = get_llm(state)
     sys_msg = SystemMessage(
         content="You are the Memory Forensics Expert. Summarize the running processes, network connections, and YARA malware signatures found in RAM. Be concise."
     )
-    user_msg = HumanMessage(content=f"Analyze these memory artifacts:\n{[a.model_dump() for a in prioritized]!s}")
-
-    response = chat.invoke([sys_msg, user_msg])
-    return {"memory_summary": response.content}
+    items = [a.model_dump() for a in prioritized]
+    return {"memory_summary": _summarize_with_map_reduce(chat, sys_msg, items, "memory/YARA", tools=None)}
 
 
 def correlation_agent_node(state: AgentState):

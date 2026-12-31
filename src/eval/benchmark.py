@@ -191,6 +191,99 @@ def _build_scenarios(tmpdir: str) -> list[tuple[BenchmarkScenario, list[str]]]:
         [],
     ))
 
+    # ── Scenario 5: Kubernetes Secrets Access + Okta MFA Tampering + Zeek HTTP C2 ──
+    ent_path = os.path.join(tmpdir, "enterprise_k8s_zeek_idp.jsonl")
+    ent_records = [
+        {
+            "kind": "Event",
+            "verb": "get",
+            "requestReceivedTimestamp": "2026-10-12T13:00:00Z",
+            "user": {"username": "ci-deployer"},
+            "sourceIPs": ["198.51.100.44"],
+            "requestURI": "/api/v1/namespaces/prod/secrets",
+            "objectRef": {"resource": "secrets", "namespace": "prod"},
+            "responseStatus": {"code": 200},
+        },
+        {
+            "eventType": "user.mfa.factor.deactivate",
+            "published": "2026-10-12T13:01:00Z",
+            "actor": {"alternateId": "secadmin@corp.local"},
+            "client": {"ipAddress": "198.51.100.44"},
+            "outcome": {"result": "SUCCESS"},
+            "displayMessage": "Deactivated MFA factor for secadmin",
+        },
+        {
+            "ts": "2026-10-12T13:02:00Z",
+            "id.orig_h": "10.20.1.15",
+            "id.resp_h": "198.51.100.99",
+            "id.resp_p": 80,
+            "method": "GET",
+            "host": "198.51.100.99",
+            "uri": "/stage2.ps1",
+            "user_agent": "powershell/7.4",
+        },
+    ]
+    with open(ent_path, "w", encoding="utf-8") as f:
+        f.write("\n".join(json.dumps(r) for r in ent_records))
+
+    scenarios.append((
+        BenchmarkScenario(
+            name="Kubernetes Secrets + Okta MFA Tampering + Zeek C2",
+            category="Container, Network & IdP",
+            ground_truth_iocs={"198.51.100.44", "198.51.100.99"},
+            ground_truth_ttps={"T1609", "T1098"},
+            expected_stages=[
+                ["secrets/-"],
+                ["factor.deactivate"],
+                ["zeek http"],
+            ],
+            extra_artifacts=[],
+        ),
+        [ent_path],
+    ))
+
+    # ── Scenario 6: Multi-Cloud Azure RBAC Persistence & GCP Logging Sink Evasion ──
+    mcloud_path = os.path.join(tmpdir, "multicloud_audit.jsonl")
+    mcloud_records = [
+        {
+            "eventTimestamp": "2026-10-12T14:00:00Z",
+            "operationName": {"value": "Microsoft.Authorization/roleAssignments/write"},
+            "caller": "intruder@contoso.onmicrosoft.com",
+            "callerIpAddress": "45.33.32.156",
+            "status": {"value": "Succeeded"},
+            "resourceId": "/subscriptions/000/providers/Microsoft.Authorization/roleAssignments/abc",
+        },
+        {
+            "timestamp": "2026-10-12T14:02:00Z",
+            "logName": "projects/sec-prod/logs/cloudaudit.googleapis.com%2Factivity",
+            "resource": {"type": "project"},
+            "protoPayload": {
+                "serviceName": "logging.googleapis.com",
+                "methodName": "DeleteSink",
+                "authenticationInfo": {"principalEmail": "intruder@external.org"},
+                "requestMetadata": {"callerIp": "198.51.100.88"},
+                "resourceName": "projects/sec-prod/sinks/siem-export",
+            },
+        },
+    ]
+    with open(mcloud_path, "w", encoding="utf-8") as f:
+        f.write("\n".join(json.dumps(r) for r in mcloud_records))
+
+    scenarios.append((
+        BenchmarkScenario(
+            name="Multi-Cloud Azure RBAC & GCP Logging Evasion",
+            category="Multi-Cloud Security",
+            ground_truth_iocs={"45.33.32.156", "198.51.100.88"},
+            ground_truth_ttps={"T1098.001", "T1562.008"},
+            expected_stages=[
+                ["roleassignments/write"],
+                ["deletesink"],
+            ],
+            extra_artifacts=[],
+        ),
+        [mcloud_path],
+    ))
+
     return scenarios
 
 
@@ -216,11 +309,11 @@ def _evaluate_scenario(scenario: BenchmarkScenario, file_paths: list[str], use_r
 
     elapsed = round(time.perf_counter() - t0, 4)
 
-    # IOC Metrics (evaluate against ground-truth malicious IOCs; exclude deterministic Sigma rule titles)
+    # IOC Metrics (evaluate against ground-truth malicious IOCs; exclude deterministic rule titles)
     extracted_iocs = {
         a.ioc_detected
         for a in artifacts
-        if a.ioc_detected and a.source_type != "SIGMA_MATCH"
+        if a.ioc_detected and a.source_type not in ("SIGMA_MATCH", "YARA_MATCH")
     }
     ioc_scores = compute_prf(extracted_iocs, scenario.ground_truth_iocs)
 

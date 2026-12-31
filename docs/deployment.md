@@ -26,9 +26,12 @@ Docker Compose builds one shared multi-stage `sentinel:latest` image (Node 20 Re
 
   # Start external dedicated worker container for heavy PCAP/Volatility jobs
   docker compose --profile worker up -d
+
+  # Enable HTTPS reverse proxy (`https://sentinel.localhost:8443`) using internal Caddy TLS
+  docker compose --profile tls up -d
   ```
-* **`sentinel-api`** (`sentinel_api`) — FastAPI ingestion, collectors, Syslog UDP `:5140/udp`, scheduler daemon, and LangGraph backend on port `8000`
-* **`sentinel-ui`** (`sentinel_ui`) — Production React SPA static server and `/api/*` reverse proxy on port `8501`
+* **`sentinel-api`** (`sentinel_api`) — FastAPI ingestion, collectors, Syslog UDP (`:5140/udp`) & TCP (`:5141`) CEF/LEEF listeners, TAXII 2.1 server, scheduler daemon, and LangGraph backend on port `8000`
+* **`sentinel-ui`** (`sentinel_ui`) — Production React SPA static server and streaming SSE/API/TAXII reverse proxy on port `8501`
 
 ### Step 1: Prepare Ollama on the Host
 Containers reach Ollama via `http://host.docker.internal:11434` so inference runs natively on your host GPU / Apple Silicon Metal engine.
@@ -129,13 +132,19 @@ uvicorn src.ui_server:ui_app --host 0.0.0.0 --port 8501
 | `SENTINEL_AUTH_TOKENS` | unset | JSON map `{token: {user, role}}` enabling `admin`, `analyst`, and `viewer` RBAC roles. |
 | `SENTINEL_WORKER_MODE` | `embedded` | `embedded` runs a 4-thread worker pool; `external` queues jobs in SQLite for `sentinel_worker`. |
 | `SENTINEL_SYSLOG_PORT` | `5140` | UDP Syslog ingestion listener port bound at API startup. |
+| `SENTINEL_SYSLOG_TCP_PORT` | `5141` | TCP Syslog / CEF / LEEF ingestion listener port bound at API startup. |
+| `SENTINEL_CORS_ORIGINS` | local sentinel origins | Comma-separated CORS origin allowlist (`*` disables credentials). |
+| `SENTINEL_MAX_UPLOAD_MB` | `100` | Maximum individual uploaded forensic artifact size in MiB (`413` on exceed). |
+| `SENTINEL_RATE_LIMIT_PER_MIN` | `120` | Sliding-window POST rate limit per client IP on compute/inference routes (`0` disables). |
+| `SENTINEL_INTEL_CACHE_TTL` | `86400` | SQLite cache TTL (seconds) for VirusTotal / AbuseIPDB lookups. |
+| `SENTINEL_CUSTOM_RULES_DIR` | `./data/custom_rules` | Writable directory storing analyst-authored Sigma YAML & YARA rules. |
 
 ---
 
 ## Running Tests & Utilities Inside Docker
 
 ```bash
-# Execute full automated test suite (38 tests)
+# Execute full automated test suite (41 tests)
 docker exec sentinel_api pytest -v
 
 # Run quantitative detection benchmark & adversary emulation

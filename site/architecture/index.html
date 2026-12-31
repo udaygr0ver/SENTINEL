@@ -585,10 +585,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#4-deterministic-guardrails-local-rag-sigma_scannerpy-yara_scannerpy-retrieverpy" class="md-nav__link">
+  <a href="#4-deterministic-guardrails-allowlists-local-rag-sigma_scannerpy-yara_scannerpy-allowlistpy-threat_intelpy-retrieverpy" class="md-nav__link">
     <span class="md-ellipsis">
       
-        4. Deterministic Guardrails &amp; Local RAG (sigma_scanner.py, yara_scanner.py, retriever.py)
+        4. Deterministic Guardrails, Allowlists &amp; Local RAG (sigma_scanner.py, yara_scanner.py, allowlist.py, threat_intel.py, retriever.py)
       
     </span>
   </a>
@@ -783,10 +783,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#4-deterministic-guardrails-local-rag-sigma_scannerpy-yara_scannerpy-retrieverpy" class="md-nav__link">
+  <a href="#4-deterministic-guardrails-allowlists-local-rag-sigma_scannerpy-yara_scannerpy-allowlistpy-threat_intelpy-retrieverpy" class="md-nav__link">
     <span class="md-ellipsis">
       
-        4. Deterministic Guardrails &amp; Local RAG (sigma_scanner.py, yara_scanner.py, retriever.py)
+        4. Deterministic Guardrails, Allowlists &amp; Local RAG (sigma_scanner.py, yara_scanner.py, allowlist.py, threat_intel.py, retriever.py)
       
     </span>
   </a>
@@ -889,7 +889,7 @@
 <li><strong>Enterprise Parsers (<code>enterprise_parser.py</code>):</strong> Normalizes Kubernetes Audit (<code>K8S_AUDIT</code>), Zeek JSON (<code>ZEEK_CONN</code>, <code>ZEEK_DNS</code>, <code>ZEEK_HTTP</code>), and Okta / Microsoft 365 / GitHub IdP audit logs (<code>IDP_OKTA</code>, <code>IDP_M365</code>, <code>IDP_GITHUB</code>).</li>
 <li><strong>Scheduler, Auth, Audit &amp; Worker Queue (<code>scheduler.py</code>, <code>audit_auth.py</code>, <code>worker.py</code>, <code>soar_dispatcher.py</code>, <code>copilot.py</code>):</strong> Recurring scheduled polls, optional RBAC token authentication, immutable SQLite <code>audit_logs</code>, SSRF-safe HitL SOAR dispatch, per-case interactive RAG/artifact Copilot Q&amp;A, and SQLite-backed distributed job queue (<code>--profile worker</code>).</li>
 <li><strong>Multi-Cloud Collector &amp; SSO Engine (<code>cloud_collector.py</code>, <code>cloud_sso.py</code>):</strong> Connects to AWS CloudTrail (<code>SigV4</code>), Azure Activity Logs (Entra OAuth2 / Bearer), GCP Cloud Logging v2 (<code>RS256</code> Service Account JWT or Bearer/ADC), and Oracle Cloud Audit (<code>OCI Signature v1</code> via API key or <code>ST$</code> session token), paired with OAuth2/OIDC Device-Code SSO flows and local CLI session auto-discovery.</li>
-<li><strong>Live Host Scraper (<code>host_scraper.py</code>), Watch-Folder Poller (<code>watch_folder.py</code>), &amp; Live Ingest (<code>live_ingest.py</code>):</strong> Captures local host process/socket/auth state, SHA-256 deduplicates dropped artifacts in <code>watch_drop/</code>, and buffers incoming SIEM webhooks and UDP Syslog packets (<code>5140</code>).</li>
+<li><strong>Live Host Scraper (<code>host_scraper.py</code>), Watch-Folder Poller (<code>watch_folder.py</code>), &amp; Live Ingest (<code>live_ingest.py</code>):</strong> Captures local host process/socket/auth state, SHA-256 deduplicates dropped artifacts in <code>watch_drop/</code>, and buffers incoming SIEM webhooks alongside <code>SyslogUDPReceiver</code> (<code>5140</code>) and <code>SyslogTCPReceiver</code> (<code>5141</code>) supporting RFC 3164/5424, <strong>CEF</strong>, and <strong>LEEF</strong>.</li>
 </ul>
 <h3 id="3-domain-specific-parsers-srcparsers">3. Domain-Specific Parsers (<code>src/parsers/</code>)</h3>
 <ul>
@@ -900,10 +900,10 @@
 <li><strong>Kubernetes, Zeek &amp; IdP Logs (<code>enterprise_parser.py</code>):</strong> Parses Kubernetes API Audit (<code>K8S_AUDIT</code>), Zeek JSON logs (<code>ZEEK_DNS</code>, <code>ZEEK_HTTP</code>, <code>ZEEK_CONN</code>), and Identity Provider audit streams (<code>IDP_OKTA</code>, <code>IDP_M365</code>, <code>IDP_GITHUB</code>).</li>
 <li><strong>Email (<code>eml_parser.py</code>) &amp; Memory (<code>mem_parser.py</code>):</strong> RFC 5322 headers (<code>Authentication-Results</code>), lure URLs, attachment MD5s, and Volatility 3 plugins (<code>pslist</code>, <code>netscan</code>, <code>malfind</code>).</li>
 </ul>
-<h3 id="4-deterministic-guardrails-local-rag-sigma_scannerpy-yara_scannerpy-retrieverpy">4. Deterministic Guardrails &amp; Local RAG (<code>sigma_scanner.py</code>, <code>yara_scanner.py</code>, <code>retriever.py</code>)</h3>
-<p>Pre-LLM deterministic command decoding (<code>-enc</code> Base64/UTF-16LE), 8 Sigma YAML rules, 3 YARA rule files, and <code>_prioritize_artifacts</code> run before sub-agent analysis, backed by <code>@lru_cache</code>-cached ChromaDB HNSW search over Enterprise MITRE ATT&amp;CK STIX 2.1 embeddings (<code>all-MiniLM-L6-v2</code>).</p>
+<h3 id="4-deterministic-guardrails-allowlists-local-rag-sigma_scannerpy-yara_scannerpy-allowlistpy-threat_intelpy-retrieverpy">4. Deterministic Guardrails, Allowlists &amp; Local RAG (<code>sigma_scanner.py</code>, <code>yara_scanner.py</code>, <code>allowlist.py</code>, <code>threat_intel.py</code>, <code>retriever.py</code>)</h3>
+<p>Pre-LLM deterministic command decoding (<code>-enc</code> Base64/UTF-16LE), built-in + writable custom Sigma YAML &amp; YARA rules (executed on both uploaded files and decoded in-memory telemetry), SQLite organization allowlist suppression (<code>allowlist.py</code>), cached VirusTotal/AbuseIPDB + offline threat-feed lookups (<code>threat_intel.py</code>), and map-reduce batching for large captures (<code>nodes.py</code>) back local ChromaDB HNSW search (<code>all-MiniLM-L6-v2</code>).</p>
 <h3 id="5-ephemeral-credential-hygiene-persistence-case_managerpy-audit_authpy">5. Ephemeral Credential Hygiene &amp; Persistence (<code>case_manager.py</code>, <code>audit_auth.py</code>)</h3>
-<p>Uploaded forensic captures (<code>temp_uploads/</code>, <code>temp_api_uploads/</code>) and uploaded SSH keys (<code>temp_ssh_keys/</code>) are purged immediately after ingestion. Cloud SSO sessions remain strictly in server RAM with 30-minute TTL eviction. SQLite (<code>data/sentinel.db</code>) persists cases, artifacts, recurring schedules (<code>schedules</code>), worker queue jobs (<code>jobs</code>), and immutable SOAR/RBAC audit logs (<code>audit_logs</code>).</p>
+<p>Uploaded forensic captures (<code>temp_uploads/</code>, <code>temp_api_uploads/</code>) and uploaded SSH keys (<code>temp_ssh_keys/</code>) are purged immediately after ingestion. Cloud SSO sessions remain strictly in server RAM with 30-minute TTL eviction. SQLite (<code>data/sentinel.db</code>) persists cases (with computed severity ratings and snapshot diffing), artifacts, recurring schedules (<code>schedules</code>), worker queue jobs (<code>jobs</code>), organization allowlists (<code>allowlist_entries</code>), offline/cached intel (<code>offline_iocs</code>, <code>ioc_intel_cache</code>), and immutable SOAR/RBAC audit logs (<code>audit_logs</code>).</p>
 
 
 

@@ -1,4 +1,4 @@
-"""Lightweight static SPA + API reverse-proxy server for port 8501."""
+"""Lightweight static SPA + API/TAXII reverse-proxy server for port 8501."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import requests
 from fastapi import FastAPI, Request, Response
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -22,9 +22,7 @@ if any(h in API_BASE for h in ("localhost", "127.0.0.1", "0.0.0.0", "sentinel", 
     _SESSION.trust_env = False
 
 
-@ui_app.api_route("/api/{path:path}", methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"])
-async def proxy_api(path: str, request: Request):
-    target_url = f"{API_BASE}/api/{path}"
+async def _proxy_request(target_url: str, request: Request):
     body = await request.body()
     headers = {
         k: v
@@ -37,11 +35,35 @@ async def proxy_api(path: str, request: Request):
         params=request.query_params,
         headers=headers,
         data=body,
+        stream=True,
         timeout=300,
     )
     excluded = {"content-encoding", "transfer-encoding", "connection", "content-length"}
     resp_headers = {k: v for k, v in resp.headers.items() if k.lower() not in excluded}
-    return Response(content=resp.content, status_code=resp.status_code, headers=resp_headers)
+    content_type = resp.headers.get("content-type", "")
+    if "text/event-stream" in content_type.lower():
+        def _stream_sse():
+            try:
+                for chunk in resp.iter_content(chunk_size=None):
+                    if chunk:
+                        yield chunk
+            finally:
+                resp.close()
+
+        return StreamingResponse(_stream_sse(), status_code=resp.status_code, headers=resp_headers, media_type="text/event-stream")
+    data = resp.content
+    resp.close()
+    return Response(content=data, status_code=resp.status_code, headers=resp_headers)
+
+
+@ui_app.api_route("/api/{path:path}", methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"])
+async def proxy_api(path: str, request: Request):
+    return await _proxy_request(f"{API_BASE}/api/{path}", request)
+
+
+@ui_app.api_route("/taxii2/{path:path}", methods=["GET", "POST", "OPTIONS"])
+async def proxy_taxii(path: str, request: Request):
+    return await _proxy_request(f"{API_BASE}/taxii2/{path}", request)
 
 
 @ui_app.get("/health")

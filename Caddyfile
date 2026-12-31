@@ -1,0 +1,4 @@
+sentinel.localhost, sentinel, localhost {
+    tls internal
+    reverse_proxy sentinel-ui:8501
+}

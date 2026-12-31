@@ -24,7 +24,19 @@ import { BenchmarkEmulationView } from './components/BenchmarkEmulationView';
 import { InvestigationResults } from './components/InvestigationResults';
 import { LiveCollectorView } from './components/LiveCollectorView';
 import { RemoteAcquisitionPanel } from './components/RemoteAcquisitionPanel';
-import type { AuditLogEntry, CaseDetail, CaseProgress, CaseSummary, SystemStatus, WorkerJobEntry } from './types';
+import type {
+  AllowlistEntry,
+  AuditLogEntry,
+  CaseDetail,
+  CaseDiffReport,
+  CaseProgress,
+  CaseSummary,
+  CustomRuleItem,
+  CustomRuleTestResult,
+  OfflineFeedSummary,
+  SystemStatus,
+  WorkerJobEntry,
+} from './types';
 
 type NavMode = 'investigate' | 'collector' | 'cases' | 'benchmark' | 'rules';
 
@@ -64,21 +76,53 @@ export default function App() {
   const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  // Case History list
+  // Case History list, filtering & snapshot diffing
   const [cases, setCases] = useState<CaseSummary[]>([]);
   const [loadingCases, setLoadingCases] = useState(false);
+  const [caseSearch, setCaseSearch] = useState('');
+  const [severityFilter, setSeverityFilter] = useState('ALL');
+  const [diffBaseId, setDiffBaseId] = useState('');
+  const [diffTargetId, setDiffTargetId] = useState('');
+  const [diffReport, setDiffReport] = useState<CaseDiffReport | null>(null);
+  const [diffErr, setDiffErr] = useState('');
+
+  // Rules & Stack interactive governance (Allowlist, Offline Feeds, Custom Rules Studio)
+  const [allowlist, setAllowlist] = useState<AllowlistEntry[]>([]);
+  const [allowPattern, setAllowPattern] = useState('');
+  const [allowKind, setAllowKind] = useState('auto');
+  const [allowNote, setAllowNote] = useState('');
+  const [offlineFeeds, setOfflineFeeds] = useState<OfflineFeedSummary[]>([]);
+  const [feedName, setFeedName] = useState('Feodo-C2');
+  const [feedContent, setFeedContent] = useState('');
+  const [customRules, setCustomRules] = useState<CustomRuleItem[]>([]);
+  const [ruleType, setRuleType] = useState<'sigma' | 'yara'>('sigma');
+  const [ruleFilename, setRuleFilename] = useState('custom_hunt.yml');
+  const [ruleContent, setRuleContent] = useState(
+    'title: Custom Suspicious Command\nstatus: experimental\ndescription: Detects test trigger\nlogsource:\n    product: windows\ndetection:\n    selection:\n        Details|contains: "mimikatz"\n    condition: selection\nlevel: high\ntags:\n    - attack.t1003',
+  );
+  const [ruleSampleText, setRuleSampleText] = useState('Process: powershell.exe | Cmdline: invoke-mimikatz');
+  const [ruleTestResult, setRuleTestResult] = useState<CustomRuleTestResult | null>(null);
+  const [govMsg, setGovMsg] = useState('');
+  const [govErr, setGovErr] = useState('');
+
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const loadSystemStatus = async () => {
     try {
-      const [st, auditRes, jobRes] = await Promise.all([
+      const [st, auditRes, jobRes, allowRes, feedsRes, crRes] = await Promise.all([
         api.getSystemStatus(),
         api.listAuditLogs(25).catch(() => ({ events: [] })),
         api.listWorkerJobs(15).catch(() => ({ jobs: [], worker_mode: 'embedded' })),
+        api.listAllowlist().catch(() => ({ entries: [] })),
+        api.listOfflineFeeds().catch(() => ({ feeds: [] })),
+        api.listCustomRules().catch(() => ({ rules: [] })),
       ]);
       setSysStatus(st);
       setAuditLogs(auditRes.events);
       setWorkerJobs(jobRes.jobs);
+      setAllowlist(allowRes.entries);
+      setOfflineFeeds(feedsRes.feeds);
+      setCustomRules(crRes.rules);
       if (st.ollama_models.length > 0 && !st.ollama_models.some((m) => m.startsWith(llmModel))) {
         setLlmModel(st.ollama_models[0]);
       }
@@ -92,6 +136,10 @@ export default function App() {
     try {
       const rows = await api.listCases();
       setCases(rows);
+      if (rows.length >= 2) {
+        setDiffBaseId((prev) => prev || rows[1].id);
+        setDiffTargetId((prev) => prev || rows[0].id);
+      }
     } finally {
       setLoadingCases(false);
     }
@@ -102,46 +150,71 @@ export default function App() {
     refreshCases().catch(() => {});
   }, []);
 
-  // Poll live pipeline progress when an active background case is running
+  // Stream live pipeline progress via SSE with automatic polling fallback
   useEffect(() => {
     if (!activeCaseId) return;
     let cancelled = false;
+    const ctrl = new AbortController();
+    let fallbackTimer: number | undefined;
 
-    const poll = async () => {
-      try {
-        const st = await api.getCaseStatus(activeCaseId);
-        if (cancelled) return;
-        setProgress(st);
-        if (st.status === 'COMPLETED') {
-          const detail = await api.getCase(activeCaseId);
-          if (!cancelled) {
-            setActiveCase({ ...detail, elapsed_label: st.elapsed_seconds ? `${st.elapsed_seconds}s` : 'Completed' });
-            refreshCases().catch(() => {});
-          }
-          return true;
-        }
-        if (st.status === 'FAILED') {
-          setSubmitError(st.error || 'Analysis pipeline failed.');
+    const handleSnapshot = async (st: CaseProgress): Promise<boolean> => {
+      if (cancelled) return true;
+      setProgress(st);
+      if (st.status === 'COMPLETED') {
+        const detail = await api.getCase(activeCaseId);
+        if (!cancelled) {
+          setActiveCase({ ...detail, elapsed_label: st.elapsed_seconds ? `${st.elapsed_seconds}s` : 'Completed' });
           refreshCases().catch(() => {});
-          return true;
         }
-      } catch {
-        // Keep polling briefly on transient hiccup
+        return true;
+      }
+      if (st.status === 'FAILED' || st.status === 'INTERRUPTED') {
+        setSubmitError(st.error || `Analysis ended with status ${st.status}.`);
+        refreshCases().catch(() => {});
+        return true;
       }
       return false;
     };
 
-    const timer = window.setInterval(async () => {
-      const done = await poll();
-      if (done) {
-        window.clearInterval(timer);
-      }
-    }, 1000);
-    poll();
+    const startPollingFallback = () => {
+      if (cancelled || fallbackTimer !== undefined) return;
+      const poll = async () => {
+        try {
+          const st = await api.getCaseStatus(activeCaseId);
+          const finished = await handleSnapshot(st);
+          if (finished && fallbackTimer !== undefined) {
+            window.clearInterval(fallbackTimer);
+          }
+        } catch {
+          // retry briefly
+        }
+      };
+      fallbackTimer = window.setInterval(poll, 1000);
+      poll();
+    };
+
+    api.streamCaseProgress(
+      activeCaseId,
+      (st) => {
+        handleSnapshot(st).catch(() => {});
+      },
+      async () => {
+        if (cancelled) return;
+        try {
+          const st = await api.getCaseStatus(activeCaseId);
+          const done = await handleSnapshot(st);
+          if (!done) startPollingFallback();
+        } catch {
+          startPollingFallback();
+        }
+      },
+      ctrl.signal,
+    );
 
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      ctrl.abort();
+      if (fallbackTimer !== undefined) window.clearInterval(fallbackTimer);
     };
   }, [activeCaseId]);
 
@@ -493,13 +566,25 @@ export default function App() {
           </div>
         )}
 
-        {nav === 'cases' && (
+        {nav === 'cases' && (() => {
+          const filteredCases = cases.filter((c) => {
+            if (severityFilter !== 'ALL' && (c.severity || 'LOW') !== severityFilter) return false;
+            const q = caseSearch.trim().toLowerCase();
+            if (!q) return true;
+            return (
+              c.id.toLowerCase().includes(q) ||
+              c.timestamp.toLowerCase().includes(q) ||
+              c.llm_model.toLowerCase().includes(q) ||
+              c.status.toLowerCase().includes(q)
+            );
+          });
+          return (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
             <div className="hero-header">
               <div>
                 <h1 className="hero-h1">SQLite Forensic Case Archive</h1>
                 <p className="hero-desc">
-                  Inspect archived multi-agent investigations instantaneously with zero model recomputation.
+                  Inspect, triage, search, and diff archived multi-agent investigations with zero model recomputation.
                 </p>
               </div>
               <button type="button" className="btn btn-sm" onClick={() => refreshCases().catch(() => {})} disabled={loadingCases}>
@@ -507,7 +592,29 @@ export default function App() {
               </button>
             </div>
 
-            <div className="panel-card">
+            <div className="panel-card" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
+                <input
+                  className="input"
+                  style={{ flex: '1 1 240px' }}
+                  placeholder="Search Case ID, UTC date, status, model..."
+                  value={caseSearch}
+                  onChange={(e) => setCaseSearch(e.target.value)}
+                />
+                <select
+                  className="select"
+                  style={{ width: '180px' }}
+                  value={severityFilter}
+                  onChange={(e) => setSeverityFilter(e.target.value)}
+                >
+                  <option value="ALL">All Severities</option>
+                  <option value="CRITICAL">CRITICAL</option>
+                  <option value="HIGH">HIGH</option>
+                  <option value="MEDIUM">MEDIUM</option>
+                  <option value="LOW">LOW</option>
+                </select>
+              </div>
+
               <div style={{ overflowX: 'auto' }}>
                 <table className="data-table">
                   <thead>
@@ -515,16 +622,22 @@ export default function App() {
                       <th>Case ID</th>
                       <th>UTC Timestamp</th>
                       <th>Model</th>
+                      <th>Severity</th>
                       <th>Status</th>
                       <th style={{ textAlign: 'right' }}>Action</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {cases.map((c) => (
+                    {filteredCases.map((c) => (
                       <tr key={c.id}>
                         <td className="mono" style={{ color: '#38bdf8', fontWeight: 700 }}>{c.id.slice(0, 8)}</td>
                         <td className="mono">{c.timestamp.slice(0, 19).replace('T', ' ')}Z</td>
                         <td className="mono">{c.llm_model}</td>
+                        <td>
+                          <span className={`chip ${c.severity === 'CRITICAL' || c.severity === 'HIGH' ? 'chip-ioc' : ''}`}>
+                            {c.severity || 'LOW'} ({c.severity_score ?? 0})
+                          </span>
+                        </td>
                         <td>
                           <span className={`status-pill ${c.status === 'COMPLETED' ? 'online' : c.status === 'FAILED' ? 'offline' : 'warn'}`}>
                             {c.status}
@@ -547,9 +660,9 @@ export default function App() {
                         </td>
                       </tr>
                     ))}
-                    {cases.length === 0 && (
+                    {filteredCases.length === 0 && (
                       <tr>
-                        <td colSpan={5} style={{ color: 'var(--text-muted)' }}>No investigations recorded yet.</td>
+                        <td colSpan={6} style={{ color: 'var(--text-muted)' }}>No matching investigations found.</td>
                       </tr>
                     )}
                   </tbody>
@@ -557,9 +670,65 @@ export default function App() {
               </div>
             </div>
 
+            {cases.length >= 2 && (
+              <div className="panel-card" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                <div className="panel-card-header">
+                  <h3 className="panel-title">Case &amp; Snapshot Diff Comparison</h3>
+                </div>
+                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
+                  <select className="select mono" style={{ flex: 1 }} value={diffBaseId} onChange={(e) => setDiffBaseId(e.target.value)}>
+                    {cases.map((c) => (
+                      <option key={`base-${c.id}`} value={c.id}>
+                        Base: {c.id.slice(0, 8)} ({c.timestamp.slice(0, 19)})
+                      </option>
+                    ))}
+                  </select>
+                  <select className="select mono" style={{ flex: 1 }} value={diffTargetId} onChange={(e) => setDiffTargetId(e.target.value)}>
+                    {cases.map((c) => (
+                      <option key={`tgt-${c.id}`} value={c.id}>
+                        Target: {c.id.slice(0, 8)} ({c.timestamp.slice(0, 19)})
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={async () => {
+                      setDiffErr('');
+                      try {
+                        setDiffReport(await api.diffCases(diffBaseId, diffTargetId));
+                      } catch (e) {
+                        setDiffErr(e instanceof Error ? e.message : String(e));
+                      }
+                    }}
+                  >
+                    Compare Snapshots
+                  </button>
+                </div>
+                {diffErr && <p style={{ color: '#fda4af', fontSize: '0.82rem' }}>{diffErr}</p>}
+                {diffReport && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '0.82rem' }}>
+                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                      <span className="chip">Base: {diffReport.base_count} artifacts</span>
+                      <span className="chip">Target: {diffReport.target_count} artifacts</span>
+                      <span className="chip chip-ioc">+{diffReport.added_artifacts.length} Added</span>
+                      <span className="chip">-{diffReport.removed_artifacts.length} Removed</span>
+                      {diffReport.new_ttps.map((t) => <span key={t} className="chip chip-ttp">New TTP: {t}</span>)}
+                    </div>
+                    {diffReport.added_iocs.length > 0 && (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                        {diffReport.added_iocs.map((ioc) => <span key={ioc} className="chip chip-ioc">New IOC: {ioc}</span>)}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
             {archivedCase && <InvestigationResults activeCase={archivedCase} />}
           </div>
-        )}
+          );
+        })()}
 
         {nav === 'benchmark' && <BenchmarkEmulationView />}
 
@@ -655,6 +824,233 @@ export default function App() {
                 </tbody>
               </table>
             </div>
+
+            <div className="panel-card" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <div className="panel-card-header" style={{ flexWrap: 'wrap' }}>
+                <h3 className="panel-title">Custom Detection Rule Studio &amp; Tester (data/custom_rules/)</h3>
+                <span className="status-pill online">
+                  Syslog UDP:{sysStatus?.syslog_port ?? 5140} {sysStatus?.syslog_receiver_active ? 'ON' : 'OFF'} • TCP:{sysStatus?.syslog_tcp_port ?? 5141} {sysStatus?.syslog_tcp_active ? 'ON' : 'OFF'}
+                </span>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '140px 1fr auto auto', gap: '8px', alignItems: 'center' }}>
+                <select
+                  className="select"
+                  value={ruleType}
+                  onChange={(e) => {
+                    const next = e.target.value as 'sigma' | 'yara';
+                    setRuleType(next);
+                    setRuleFilename(next === 'sigma' ? 'custom_hunt.yml' : 'custom_sig.yar');
+                    setRuleContent(
+                      next === 'sigma'
+                        ? 'title: Custom Suspicious Command\nstatus: experimental\ndescription: Detects test trigger\nlogsource:\n    product: windows\ndetection:\n    selection:\n        Details|contains: "mimikatz"\n    condition: selection\nlevel: high\ntags:\n    - attack.t1003'
+                        : 'rule Custom_Test_Sig {\n    meta:\n        description = "Detects test payload"\n        mitre = "T1059"\n    strings:\n        $a = "mimikatz" nocase\n    condition:\n        $a\n}',
+                    );
+                  }}
+                >
+                  <option value="sigma">Sigma YAML</option>
+                  <option value="yara">YARA Rule</option>
+                </select>
+                <input
+                  className="input mono"
+                  value={ruleFilename}
+                  onChange={(e) => setRuleFilename(e.target.value)}
+                  placeholder="custom_rule.yml"
+                />
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={async () => {
+                    setGovErr('');
+                    setGovMsg('');
+                    try {
+                      const res = await api.testCustomRule(ruleType, ruleContent, ruleSampleText);
+                      setRuleTestResult(res);
+                    } catch (e) {
+                      setGovErr(e instanceof Error ? e.message : String(e));
+                    }
+                  }}
+                >
+                  Test Rule
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={async () => {
+                    setGovErr('');
+                    setGovMsg('');
+                    try {
+                      const res = await api.saveCustomRule(ruleType, ruleFilename, ruleContent);
+                      setGovMsg(`Saved custom ${ruleType.toUpperCase()} rule: ${res.filename}`);
+                      await loadSystemStatus();
+                    } catch (e) {
+                      setGovErr(e instanceof Error ? e.message : String(e));
+                    }
+                  }}
+                >
+                  Save Rule
+                </button>
+              </div>
+              <textarea
+                className="input mono"
+                rows={5}
+                value={ruleContent}
+                onChange={(e) => setRuleContent(e.target.value)}
+              />
+              <input
+                className="input mono"
+                value={ruleSampleText}
+                onChange={(e) => setRuleSampleText(e.target.value)}
+                placeholder="Sample telemetry log string to test against..."
+              />
+              {ruleTestResult && (
+                <div style={{ fontSize: '0.8rem', color: ruleTestResult.matches_count > 0 ? '#6ee7b7' : '#fbbf24' }}>
+                  Dry-run result: {ruleTestResult.matches_count} match(es)
+                  {ruleTestResult.matches[0]?.details ? ` — ${ruleTestResult.matches[0].details}` : ''}
+                </div>
+              )}
+              {customRules.length > 0 && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                  {customRules.map((cr) => (
+                    <span key={`${cr.rule_type}-${cr.filename}`} className="chip">
+                      {cr.rule_type.toUpperCase()}: {cr.filename}
+                      <button
+                        type="button"
+                        style={{ marginLeft: '6px', background: 'none', border: 'none', color: '#fda4af', cursor: 'pointer' }}
+                        onClick={async () => {
+                          await api.deleteCustomRule(cr.rule_type, cr.filename);
+                          await loadSystemStatus();
+                        }}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(380px, 1fr))', gap: '14px' }}>
+              <div className="panel-card" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                <div className="panel-card-header">
+                  <h3 className="panel-title">Organization Allowlist ({allowlist.length})</h3>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 120px auto', gap: '6px' }}>
+                  <input
+                    className="input mono"
+                    placeholder="10.0.0.0/8, corp.internal, splunkd"
+                    value={allowPattern}
+                    onChange={(e) => setAllowPattern(e.target.value)}
+                  />
+                  <select className="select" value={allowKind} onChange={(e) => setAllowKind(e.target.value)}>
+                    <option value="auto">Auto</option>
+                    <option value="ip">IP</option>
+                    <option value="cidr">CIDR</option>
+                    <option value="domain">Domain</option>
+                    <option value="process">Process</option>
+                    <option value="substring">Substring</option>
+                  </select>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={async () => {
+                      setGovErr('');
+                      setGovMsg('');
+                      try {
+                        await api.addAllowlistEntry(allowPattern, allowKind, allowNote);
+                        setAllowPattern('');
+                        setAllowNote('');
+                        setGovMsg('Added allowlist entry.');
+                        await loadSystemStatus();
+                      } catch (e) {
+                        setGovErr(e instanceof Error ? e.message : String(e));
+                      }
+                    }}
+                  >
+                    Add
+                  </button>
+                </div>
+                <input
+                  className="input"
+                  placeholder="Optional reason/note (e.g. Internal DNS resolver)"
+                  value={allowNote}
+                  onChange={(e) => setAllowNote(e.target.value)}
+                />
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                  {allowlist.map((entry) => (
+                    <span key={entry.id} className="chip">
+                      [{entry.kind}] {entry.pattern}
+                      <button
+                        type="button"
+                        style={{ marginLeft: '6px', background: 'none', border: 'none', color: '#fda4af', cursor: 'pointer' }}
+                        onClick={async () => {
+                          await api.deleteAllowlistEntry(entry.id);
+                          await loadSystemStatus();
+                        }}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                  {allowlist.length === 0 && <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>No allowlist rules defined.</span>}
+                </div>
+              </div>
+
+              <div className="panel-card" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                <div className="panel-card-header">
+                  <h3 className="panel-title">Air-Gapped Offline Threat Feeds ({offlineFeeds.length})</h3>
+                </div>
+                <div style={{ display: 'flex', gap: '6px' }}>
+                  <input className="input mono" value={feedName} onChange={(e) => setFeedName(e.target.value)} placeholder="Feed Name" />
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    disabled={!feedContent.trim()}
+                    onClick={async () => {
+                      setGovErr('');
+                      setGovMsg('');
+                      try {
+                        const r = await api.importOfflineFeed(feedName, feedContent, 'auto');
+                        setFeedContent('');
+                        setGovMsg(`Imported ${r.imported} indicator(s) into ${r.feed_name}.`);
+                        await loadSystemStatus();
+                      } catch (e) {
+                        setGovErr(e instanceof Error ? e.message : String(e));
+                      }
+                    }}
+                  >
+                    Import Feed
+                  </button>
+                </div>
+                <textarea
+                  className="input mono"
+                  rows={3}
+                  placeholder="Paste IPs, domains, hashes (lines), CSV (indicator,threat,conf), or STIX 2.1 JSON..."
+                  value={feedContent}
+                  onChange={(e) => setFeedContent(e.target.value)}
+                />
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                  {offlineFeeds.map((f) => (
+                    <span key={f.feed_name} className="chip chip-ioc">
+                      {f.feed_name} ({f.indicator_count} IOCs)
+                      <button
+                        type="button"
+                        style={{ marginLeft: '6px', background: 'none', border: 'none', color: '#fecaca', cursor: 'pointer' }}
+                        onClick={async () => {
+                          await api.deleteOfflineFeed(f.feed_name);
+                          await loadSystemStatus();
+                        }}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                  {offlineFeeds.length === 0 && <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>No offline threat feeds imported yet.</span>}
+                </div>
+              </div>
+            </div>
+
+            {govMsg && <div style={{ padding: '8px 10px', borderRadius: '6px', background: 'rgba(16, 185, 129, 0.1)', color: '#6ee7b7', fontSize: '0.82rem' }}>{govMsg}</div>}
+            {govErr && <div style={{ padding: '8px 10px', borderRadius: '6px', background: 'rgba(244, 63, 94, 0.12)', color: '#fda4af', fontSize: '0.82rem' }}>{govErr}</div>}
 
             <div className="panel-card">
               <div className="panel-card-header" style={{ flexWrap: 'wrap' }}>

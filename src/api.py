@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+import asyncio
+from collections import defaultdict, deque
 import glob
 import json
 import os
@@ -19,7 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from fastapi import BackgroundTasks, Body, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -41,7 +43,13 @@ from src.collectors.cloud_sso import (
     start_cloud_sso,
 )
 from src.collectors.host_scraper import collect_live_host_telemetry
-from src.collectors.live_ingest import SyslogUDPReceiver, clear_live_buffer, get_live_buffer, ingest_webhook_events
+from src.collectors.live_ingest import (
+    SyslogTCPReceiver,
+    SyslogUDPReceiver,
+    clear_live_buffer,
+    get_live_buffer,
+    ingest_webhook_events,
+)
 from src.collectors.scheduler import (
     ScheduleMonitor,
     create_schedule,
@@ -53,6 +61,12 @@ from src.collectors.scheduler import (
 from src.collectors.ssh_collector import collect_remote_ssh_telemetry
 from src.collectors.watch_folder import scan_watch_folder
 from src.collectors.winrm_collector import collect_remote_winrm_telemetry
+from src.db.allowlist import (
+    add_allowlist_entry,
+    delete_allowlist_entry,
+    init_allowlist_table,
+    list_allowlist_entries,
+)
 from src.db.audit_auth import (
     authenticate_headers,
     get_audit_logs,
@@ -64,17 +78,31 @@ from src.db.case_manager import (
     cleanup_stale_cases,
     create_case,
     delete_case,
+    diff_cases,
     fail_case,
     get_all_cases,
     get_case,
     update_case,
 )
-from src.enrichment.threat_intel import enrich_iocs
+from src.enrichment.threat_intel import (
+    delete_offline_feed,
+    enrich_iocs,
+    import_offline_feed,
+    init_intel_tables,
+    list_offline_feeds,
+)
 from src.eval.adversary_emulation import run_adversary_emulation
 from src.eval.benchmark import run_benchmark
+from src.parsers.sigma_scanner import evaluate_artifact_against_sigma, scan_artifacts_with_sigma, validate_sigma_yaml
+from src.parsers.yara_scanner import scan_data_with_yara, validate_yara_source
 from src.reporting.soar_dispatcher import dispatch_soar_action
-from src.reporting.stix_exporter import generate_stix_bundle
-from src.schema import ForensicArtifact
+from src.reporting.stix_exporter import (
+    build_taxii_collections,
+    build_taxii_discovery,
+    build_taxii_objects_envelope,
+    generate_stix_bundle,
+)
+from src.schema import ForensicArtifact, get_custom_rules_dir
 from src.worker import JobDispatcher, list_jobs
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -118,11 +146,18 @@ def _launch_scheduled_case(model: str, arts: list[ForensicArtifact]) -> str:
     return cid
 
 
+_RATE_LOCK = threading.Lock()
+_RATE_BUCKETS: dict[str, deque[float]] = defaultdict(deque)
+
+
 @asynccontextmanager
 async def lifespan(application: FastAPI):
     cleanup_stale_cases()
     init_audit_table()
+    init_allowlist_table()
+    init_intel_tables()
     syslog_rx: Optional[SyslogUDPReceiver] = None
+    syslog_tcp_rx: Optional[SyslogTCPReceiver] = None
     if os.environ.get("SENTINEL_ENABLE_SYSLOG", "1") == "1":
         syslog_host = os.environ.get("SENTINEL_SYSLOG_HOST", "0.0.0.0")
         syslog_port = int(os.environ.get("SENTINEL_SYSLOG_PORT", "5140"))
@@ -132,7 +167,15 @@ async def lifespan(application: FastAPI):
         except OSError as exc:
             print(f"Syslog UDP listener skipped on {syslog_host}:{syslog_port}: {exc}")
             syslog_rx = None
+        syslog_tcp_port = int(os.environ.get("SENTINEL_SYSLOG_TCP_PORT", "5141"))
+        try:
+            syslog_tcp_rx = SyslogTCPReceiver(host=syslog_host, port=syslog_tcp_port)
+            syslog_tcp_rx.start()
+        except OSError as exc:
+            print(f"Syslog TCP listener skipped on {syslog_host}:{syslog_tcp_port}: {exc}")
+            syslog_tcp_rx = None
     application.state.syslog_receiver = syslog_rx
+    application.state.syslog_tcp_receiver = syslog_tcp_rx
 
     sched_mon: Optional[ScheduleMonitor] = None
     if os.environ.get("SENTINEL_ENABLE_SCHEDULER", "1") == "1":
@@ -144,6 +187,8 @@ async def lifespan(application: FastAPI):
     finally:
         if sched_mon is not None:
             sched_mon.stop()
+        if syslog_tcp_rx is not None:
+            syslog_tcp_rx.stop()
         if syslog_rx is not None:
             syslog_rx.stop()
 
@@ -155,31 +200,66 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+_RAW_CORS = os.environ.get(
+    "SENTINEL_CORS_ORIGINS",
+    "http://localhost:8501,http://127.0.0.1:8501,http://sentinel.localhost:8501,http://sentinel:8501,http://localhost:8000,http://sentinel.localhost:8000",
+).strip()
+_CORS_ORIGINS = ["*"] if _RAW_CORS == "*" else [o.strip() for o in _RAW_CORS.split(",") if o.strip()]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=_CORS_ORIGINS,
+    allow_credentials=_RAW_CORS != "*",
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 
+def _check_rate_limit(client_ip: str, path: str) -> bool:
+    try:
+        limit = int(os.environ.get("SENTINEL_RATE_LIMIT_PER_MIN", "120"))
+    except ValueError:
+        limit = 120
+    if limit <= 0:
+        return True
+    now = time.time()
+    key = f"{client_ip}:{path}"
+    with _RATE_LOCK:
+        bucket = _RATE_BUCKETS[key]
+        while bucket and (now - bucket[0]) > 60.0:
+            bucket.popleft()
+        if len(bucket) >= limit:
+            return False
+        bucket.append(now)
+    return True
+
+
 @app.middleware("http")
 async def auth_rbac_middleware(request: Request, call_next):
-    if request.method == "OPTIONS" or not request.url.path.startswith("/api/v1"):
+    path = request.url.path
+    if request.method == "OPTIONS" or not (path.startswith("/api/v1") or path.startswith("/taxii2")):
         return await call_next(request)
+
+    if request.method == "POST" and any(
+        path.startswith(p) or path.endswith(p)
+        for p in ("/api/v1/analyze", "/api/v1/demo", "/api/v1/collect/cloud", "/api/v1/collect/ssh", "/api/v1/collect/winrm", "/ask")
+    ):
+        client_host = request.client.host if request.client else "unknown"
+        if not _check_rate_limit(client_host, path):
+            return JSONResponse(status_code=429, content={"detail": "Rate limit exceeded; retry in under 60 seconds."})
+
     ok, principal, err = authenticate_headers(request.headers)
     if not ok:
         return JSONResponse(status_code=401, content={"detail": err})
     role = principal.get("role", "admin")
     if is_auth_enabled():
-        if role == "viewer" and request.method in ("POST", "DELETE", "PUT", "PATCH") and not request.url.path.endswith("/ask"):
+        if role == "viewer" and request.method in ("POST", "DELETE", "PUT", "PATCH") and not path.endswith("/ask"):
             return JSONResponse(status_code=403, content={"detail": "Read-only viewer role cannot modify or trigger actions."})
         if role != "admin" and (
-            (request.method == "DELETE" and "/cases/" in request.url.path)
-            or request.url.path.endswith("/dispatch")
+            (request.method == "DELETE" and ("/cases/" in path or "/allowlist/" in path or "/rules/custom/" in path))
+            or path.endswith("/dispatch")
         ):
-            return JSONResponse(status_code=403, content={"detail": "Admin role required for case deletion or SOAR dispatch."})
+            return JSONResponse(status_code=403, content={"detail": "Admin role required for destructive actions or SOAR dispatch."})
     request.state.principal = principal
     return await call_next(request)
 
@@ -284,12 +364,10 @@ def run_analysis_task(
                 pct, label, msg = _NODE_META.get(node_name, (50, node_name, f"Completed {node_name}"))
                 _append_log(case_id, node_name, pct, label, msg, started_at)
 
+        iocs = [a.ioc_detected for a in final_state.get("artifacts", []) if a.ioc_detected]
         if vt_key or abuse_key:
-            _set_progress(case_id, progress=99, current_stage="External Threat Intel Enrichment")
-            iocs = [a.ioc_detected for a in final_state.get("artifacts", []) if a.ioc_detected]
-            final_state["threat_intel"] = enrich_iocs(iocs, vt_key, abuse_key)
-        else:
-            final_state["threat_intel"] = {}
+            _set_progress(case_id, progress=99, current_stage="Threat Intel Enrichment (Offline + External)")
+        final_state["threat_intel"] = enrich_iocs(iocs, vt_key, abuse_key)
 
         update_case(case_id, final_state)
         _set_progress(
@@ -330,14 +408,34 @@ async def analyze_artifacts(
     """Uploads forensic artifacts and starts analysis asynchronously."""
     case_id = create_case(llm_model)
 
+    try:
+        max_mb = max(1, int(os.environ.get("SENTINEL_MAX_UPLOAD_MB", "100")))
+    except ValueError:
+        max_mb = 100
+    max_bytes = max_mb * 1024 * 1024
+
     os.makedirs("temp_api_uploads", exist_ok=True)
     file_paths = []
-
     for file in files:
         safe_name = os.path.basename(file.filename or "artifact.bin")
         fp = os.path.join("temp_api_uploads", f"{case_id}_{safe_name}")
+        total = 0
         with open(fp, "wb") as buffer:
-            shutil.copyfileobj(file.file, buffer)
+            while True:
+                chunk = file.file.read(1024 * 1024)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > max_bytes:
+                    buffer.close()
+                    for prev_fp in [*file_paths, fp]:
+                        try:
+                            os.remove(prev_fp)
+                        except OSError:
+                            pass
+                    fail_case(case_id, f"Upload exceeds {max_mb} MB limit")
+                    raise HTTPException(status_code=413, detail=f"Uploaded file '{safe_name}' exceeds {max_mb} MB limit.")
+                buffer.write(chunk)
         file_paths.append(fp)
 
     _enqueue_analysis(case_id, file_paths, llm_model, vt_key or "", abuse_key or "")
@@ -523,7 +621,33 @@ class CloudSSOStartRequest(BaseModel):
 class CaseAskRequest(BaseModel):
     question: str
     llm_model: Optional[str] = None
+    history: Optional[list[dict[str, Any]]] = None
     snapshot_context: Optional[dict[str, Any]] = None
+
+
+class AllowlistCreateRequest(BaseModel):
+    pattern: str
+    kind: str = "auto"
+    note: str = ""
+
+
+class OfflineFeedImportRequest(BaseModel):
+    feed_name: str
+    content: str
+    fmt: str = "auto"
+
+
+class CustomRuleSaveRequest(BaseModel):
+    rule_type: str  # "sigma" or "yara"
+    filename: str
+    content: str
+
+
+class CustomRuleTestRequest(BaseModel):
+    rule_type: str  # "sigma" or "yara"
+    content: str
+    sample_text: str = ""
+    case_id: Optional[str] = None
 
 
 class SoarDispatchRequest(BaseModel):
@@ -942,6 +1066,16 @@ def list_cases():
     return get_all_cases()
 
 
+@app.get("/api/v1/cases/diff")
+def diff_cases_endpoint(base: str, target: str):
+    """Compare two forensic cases and return added/removed artifacts, IOCs, and ATT&CK TTPs."""
+    c_base = get_case(base)
+    c_target = get_case(target)
+    if not c_base or not c_target:
+        raise HTTPException(status_code=404, detail="Both base and target case IDs must exist.")
+    return diff_cases(c_base, c_target)
+
+
 @app.get("/api/v1/cases/{case_id}")
 def get_case_details(case_id: str):
     """Returns the full forensic state for a specific case."""
@@ -1019,11 +1153,41 @@ def ask_case_copilot_endpoint(case_id: str, req: CaseAskRequest):
         else:
             raise HTTPException(status_code=404, detail="Case not found")
     try:
-        return answer_case_question(case, question=req.question, llm_model=req.llm_model)
+        return answer_case_question(case, question=req.question, llm_model=req.llm_model, history=req.history)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Copilot inference failed: {exc}")
+
+
+@app.get("/api/v1/cases/{case_id}/stream")
+async def stream_case_progress(case_id: str, request: Request):
+    """Stream real-time LangGraph pipeline stage transitions via Server-Sent Events (SSE)."""
+    if not get_case(case_id):
+        with _PROGRESS_LOCK:
+            exists = case_id in CASE_PROGRESS
+        if not exists:
+            raise HTTPException(status_code=404, detail="Case not found")
+
+    async def _event_gen():
+        last_key = ""
+        for _ in range(360):
+            if await request.is_disconnected():
+                break
+            snap = get_case_status(case_id)
+            key = f"{snap.get('status')}:{snap.get('progress')}:{snap.get('current_stage')}:{len(snap.get('logs') or [])}"
+            if key != last_key:
+                last_key = key
+                yield f"data: {json.dumps(snap)}\n\n"
+            if snap.get("status") in ("COMPLETED", "FAILED", "INTERRUPTED"):
+                break
+            await asyncio.sleep(0.4)
+
+    return StreamingResponse(
+        _event_gen(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.get("/api/v1/cases/{case_id}/status")
@@ -1069,6 +1233,197 @@ def generate_ad_hoc_stix(payload: dict[str, Any] = Body(...)):
     return Response(content=bundle_json, media_type="application/json")
 
 
+def _safe_rule_filename(rule_type: str, filename: str) -> str:
+    clean = re.sub(r"[^A-Za-z0-9._-]", "_", os.path.basename((filename or "").strip()))
+    if not clean or clean.startswith("."):
+        raise ValueError("Invalid rule filename.")
+    expected_ext = ".yml" if rule_type == "sigma" else ".yar"
+    if rule_type == "sigma" and not clean.endswith((".yml", ".yaml")):
+        clean += expected_ext
+    elif rule_type == "yara" and not clean.endswith((".yar", ".yara")):
+        clean += expected_ext
+    return clean
+
+
+@app.get("/api/v1/allowlist")
+def list_allowlist_endpoint():
+    """Return configured organization false-positive allowlist entries."""
+    return {"entries": list_allowlist_entries()}
+
+
+@app.post("/api/v1/allowlist")
+def add_allowlist_endpoint(req: AllowlistCreateRequest, request: Request):
+    """Add an IP, CIDR, domain, process, or substring to the allowlist."""
+    try:
+        entry = add_allowlist_entry(req.pattern, kind=req.kind, note=req.note)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    principal = getattr(request.state, "principal", {"user": "analyst"})
+    record_audit_event(principal.get("user", "analyst"), "ALLOWLIST_ADD", entry["pattern"], "OK", entry["kind"])
+    return entry
+
+
+@app.delete("/api/v1/allowlist/{entry_id}")
+def delete_allowlist_endpoint(entry_id: str, request: Request):
+    """Delete an organization allowlist entry."""
+    if not delete_allowlist_entry(entry_id):
+        raise HTTPException(status_code=404, detail="Allowlist entry not found")
+    principal = getattr(request.state, "principal", {"user": "analyst"})
+    record_audit_event(principal.get("user", "analyst"), "ALLOWLIST_DELETE", entry_id, "DELETED")
+    return {"status": "deleted", "id": entry_id}
+
+
+@app.get("/api/v1/intel/feeds")
+def list_offline_feeds_endpoint():
+    """List installed air-gapped offline threat-intel feeds."""
+    return {"feeds": list_offline_feeds()}
+
+
+@app.post("/api/v1/intel/feeds")
+def import_offline_feed_endpoint(req: OfflineFeedImportRequest, request: Request):
+    """Import air-gapped indicators from JSON/STIX, CSV, or line lists into SQLite."""
+    try:
+        res = import_offline_feed(req.feed_name, req.content, fmt=req.fmt)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    principal = getattr(request.state, "principal", {"user": "analyst"})
+    record_audit_event(principal.get("user", "analyst"), "INTEL_FEED_IMPORT", res["feed_name"], "OK", f"{res['imported']} IOCs")
+    return res
+
+
+@app.delete("/api/v1/intel/feeds/{feed_name}")
+def delete_offline_feed_endpoint(feed_name: str, request: Request):
+    """Remove an installed offline threat-intel feed by name."""
+    removed = delete_offline_feed(feed_name)
+    if removed == 0:
+        raise HTTPException(status_code=404, detail="Offline feed not found")
+    principal = getattr(request.state, "principal", {"user": "analyst"})
+    record_audit_event(principal.get("user", "analyst"), "INTEL_FEED_DELETE", feed_name, "DELETED", f"{removed} rows")
+    return {"status": "deleted", "feed_name": feed_name, "removed": removed}
+
+
+@app.get("/api/v1/rules/custom")
+def list_custom_rules_endpoint():
+    """List analyst-created Sigma and YARA rules stored under data/custom_rules."""
+    out: list[dict[str, Any]] = []
+    for rtype, exts in (("sigma", (".yml", ".yaml")), ("yara", (".yar", ".yara"))):
+        d = get_custom_rules_dir(rtype)
+        if not os.path.isdir(d):
+            continue
+        for name in sorted(os.listdir(d)):
+            if name.endswith(exts):
+                with open(os.path.join(d, name), "r", encoding="utf-8") as fh:
+                    out.append({"rule_type": rtype, "filename": name, "content": fh.read()})
+    return {"rules": out}
+
+
+@app.post("/api/v1/rules/custom")
+def save_custom_rule_endpoint(req: CustomRuleSaveRequest, request: Request):
+    """Validate and store a custom Sigma YAML or YARA rule into writable storage."""
+    rtype = (req.rule_type or "").strip().lower()
+    if rtype not in ("sigma", "yara"):
+        raise HTTPException(status_code=400, detail="rule_type must be 'sigma' or 'yara'.")
+    try:
+        fname = _safe_rule_filename(rtype, req.filename)
+        if rtype == "sigma":
+            validate_sigma_yaml(req.content)
+        else:
+            validate_yara_source(req.content)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    target_dir = get_custom_rules_dir(rtype)
+    os.makedirs(target_dir, exist_ok=True)
+    target_path = os.path.join(target_dir, fname)
+    with open(target_path, "w", encoding="utf-8") as fh:
+        fh.write(req.content)
+
+    principal = getattr(request.state, "principal", {"user": "analyst"})
+    record_audit_event(principal.get("user", "analyst"), "CUSTOM_RULE_SAVE", f"{rtype}/{fname}", "OK")
+    return {"status": "saved", "rule_type": rtype, "filename": fname}
+
+
+@app.delete("/api/v1/rules/custom/{rule_type}/{filename}")
+def delete_custom_rule_endpoint(rule_type: str, filename: str, request: Request):
+    """Remove an analyst-created Sigma or YARA rule."""
+    rtype = (rule_type or "").strip().lower()
+    if rtype not in ("sigma", "yara"):
+        raise HTTPException(status_code=400, detail="rule_type must be 'sigma' or 'yara'.")
+    fname = os.path.basename(filename)
+    target = os.path.join(get_custom_rules_dir(rtype), fname)
+    if not os.path.isfile(target):
+        raise HTTPException(status_code=404, detail="Custom rule not found")
+    os.remove(target)
+    principal = getattr(request.state, "principal", {"user": "analyst"})
+    record_audit_event(principal.get("user", "analyst"), "CUSTOM_RULE_DELETE", f"{rtype}/{fname}", "DELETED")
+    return {"status": "deleted", "rule_type": rtype, "filename": fname}
+
+
+@app.post("/api/v1/rules/test")
+def test_custom_rule_endpoint(req: CustomRuleTestRequest):
+    """Dry-run a candidate Sigma YAML or YARA rule against sample telemetry or an archived case."""
+    rtype = (req.rule_type or "").strip().lower()
+    if rtype not in ("sigma", "yara"):
+        raise HTTPException(status_code=400, detail="rule_type must be 'sigma' or 'yara'.")
+
+    arts: list[ForensicArtifact] = []
+    if req.case_id:
+        case = get_case(req.case_id)
+        if not case:
+            raise HTTPException(status_code=404, detail="Case not found for rule testing")
+        arts.extend(ForensicArtifact(**a) for a in (case.get("artifacts") or []))
+    if req.sample_text.strip():
+        arts.append(
+            ForensicArtifact(
+                timestamp="2026-01-01T00:00:00Z",
+                source_type="EVTX_4688",
+                host="TEST-HOST",
+                user="analyst",
+                details=req.sample_text,
+            )
+        )
+    if not arts:
+        raise HTTPException(status_code=400, detail="Provide sample_text or a valid case_id to test against.")
+
+    try:
+        if rtype == "sigma":
+            doc = validate_sigma_yaml(req.content)
+            hits = []
+            for a in arts:
+                hits.extend(evaluate_artifact_against_sigma(a, [doc]))
+        else:
+            validate_yara_source(req.content)
+            hits = []
+            for a in arts:
+                hits.extend(scan_data_with_yara(a.details, host=a.host or "TEST-HOST", custom_source=req.content))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    return {"valid": True, "matches_count": len(hits), "matches": [h.model_dump() for h in hits]}
+
+
+@app.get("/taxii2/")
+def taxii_discovery():
+    """OASIS TAXII 2.1 Discovery endpoint."""
+    return Response(content=json.dumps(build_taxii_discovery()), media_type="application/taxii+json;version=2.1")
+
+
+@app.get("/taxii2/sentinel/")
+@app.get("/taxii2/sentinel/collections/")
+def taxii_collections():
+    """OASIS TAXII 2.1 Collections listing."""
+    return Response(content=json.dumps(build_taxii_collections()), media_type="application/taxii+json;version=2.1")
+
+
+@app.get("/taxii2/sentinel/collections/indicators/objects/")
+def taxii_collection_objects(limit: int = 200):
+    """OASIS TAXII 2.1 STIX indicator feed across archived cases."""
+    rows = get_all_cases()
+    completed = [c for c in (get_case(r["id"]) for r in rows[:30]) if c and c.get("status") == "COMPLETED"]
+    envelope = build_taxii_objects_envelope(completed, limit=max(1, min(limit, 500)))
+    return Response(content=json.dumps(envelope), media_type="application/taxii+json;version=2.1")
+
+
 @app.get("/api/v1/system/status")
 def system_status():
     """Returns local Ollama availability, available models, air-gap status, and loaded detection rules."""
@@ -1087,31 +1442,37 @@ def system_status():
         pass
 
     sigma_rules: list[dict[str, Any]] = []
-    for path in sorted(glob.glob(os.path.join(ROOT_DIR, "rules", "sigma", "*.yml"))):
-        try:
-            with open(path, "r", encoding="utf-8") as fh:
-                doc = yaml.safe_load(fh) or {}
-            sigma_rules.append({
-                "file": os.path.basename(path),
-                "title": doc.get("title", os.path.basename(path)),
-                "level": doc.get("level", "medium"),
-                "product": (doc.get("logsource") or {}).get("product", "generic"),
-                "tags": doc.get("tags", []),
-            })
-        except Exception:
-            pass
+    sigma_dirs = [(os.path.join(ROOT_DIR, "rules", "sigma"), False), (get_custom_rules_dir("sigma"), True)]
+    for sdir, is_custom in sigma_dirs:
+        for path in sorted(glob.glob(os.path.join(sdir, "*.yml")) + glob.glob(os.path.join(sdir, "*.yaml"))):
+            try:
+                with open(path, "r", encoding="utf-8") as fh:
+                    doc = yaml.safe_load(fh) or {}
+                sigma_rules.append({
+                    "file": os.path.basename(path),
+                    "title": doc.get("title", os.path.basename(path)),
+                    "level": doc.get("level", "medium"),
+                    "product": (doc.get("logsource") or {}).get("product", "generic"),
+                    "tags": doc.get("tags", []),
+                    "custom": is_custom,
+                })
+            except Exception:
+                pass
 
     yara_files: list[dict[str, Any]] = []
-    for path in sorted(glob.glob(os.path.join(ROOT_DIR, "rules", "yara", "*.yar"))):
-        try:
-            with open(path, "r", encoding="utf-8") as fh:
-                content = fh.read()
-            names = re.findall(r"^\s*rule\s+([A-Za-z0-9_]+)", content, re.M)
-            yara_files.append({"file": os.path.basename(path), "rules": names, "count": len(names)})
-        except Exception:
-            pass
+    yara_dirs = [(os.path.join(ROOT_DIR, "rules", "yara"), False), (get_custom_rules_dir("yara"), True)]
+    for ydir, is_custom in yara_dirs:
+        for path in sorted(glob.glob(os.path.join(ydir, "*.yar")) + glob.glob(os.path.join(ydir, "*.yara"))):
+            try:
+                with open(path, "r", encoding="utf-8") as fh:
+                    content = fh.read()
+                names = re.findall(r"^\s*rule\s+([A-Za-z0-9_]+)", content, re.M)
+                yara_files.append({"file": os.path.basename(path), "rules": names, "count": len(names), "custom": is_custom})
+            except Exception:
+                pass
 
     syslog_rx = getattr(app.state, "syslog_receiver", None)
+    syslog_tcp_rx = getattr(app.state, "syslog_tcp_receiver", None)
     return {
         "version": "3.0.0",
         "airgapped": os.environ.get("SENTINEL_AIRGAPPED", "1") == "1",
@@ -1123,8 +1484,12 @@ def system_status():
         "yara_total_rules": sum(f["count"] for f in yara_files),
         "syslog_receiver_active": bool(syslog_rx and syslog_rx.is_alive()),
         "syslog_port": int(os.environ.get("SENTINEL_SYSLOG_PORT", "5140")),
+        "syslog_tcp_active": bool(syslog_tcp_rx and syslog_tcp_rx.is_alive()),
+        "syslog_tcp_port": int(os.environ.get("SENTINEL_SYSLOG_TCP_PORT", "5141")),
         "auth_enabled": is_auth_enabled(),
         "worker_mode": os.environ.get("SENTINEL_WORKER_MODE", "embedded"),
+        "allowlist_count": len(list_allowlist_entries()),
+        "offline_feed_count": len(list_offline_feeds()),
     }
 
 

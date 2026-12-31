@@ -31,19 +31,20 @@ src/
 │   ├── cloud_collector.py        # AWS SigV4, Azure Monitor, GCP Logging v2, and OCI Sig v1 collectors
 │   ├── cloud_sso.py              # Local SSO session discovery & AWS/Azure/GCP Device-Code SSO flows
 │   ├── host_scraper.py           # Cross-platform process, socket, auth log scraper & shared Windows parsers
-│   ├── live_ingest.py            # Webhook normalizer, ring buffer, and Syslog UDP receiver (`:5140`)
+│   ├── live_ingest.py            # Webhook normalizer, CEF/LEEF parser, ring buffer, Syslog UDP (`:5140`) & TCP (`:5141`) receivers
 │   ├── scheduler.py              # Persistent SQLite ScheduleMonitor & on-demand runner
 │   ├── ssh_collector.py          # Read-only Paramiko SSH telemetry acquisition, SHA-256 fingerprint pinning & RejectPolicy
 │   ├── watch_folder.py           # SHA-256 deduplicated drop-folder poller & CLI daemon
 │   └── winrm_collector.py        # Agentless Windows WinRM WS-Management SOAP telemetry collector
 ├── db/
+│   ├── allowlist.py              # SQLite organization false-positive allowlist matching & alert filtering
 │   ├── audit_auth.py             # Immutable SQLite audit_logs & optional SENTINEL_API_KEY/AUTH_TOKENS RBAC
-│   └── case_manager.py           # SQLite persistence layer with migration, case deletion & stale cleanup
+│   └── case_manager.py           # SQLite persistence layer with severity scoring, snapshot diffing & cleanup
 ├── enrichment/
-│   └── threat_intel.py           # Optional VirusTotal & AbuseIPDB API clients
+│   └── threat_intel.py           # SQLite TTL-cached VT/AbuseIPDB clients & air-gapped offline threat feeds
 ├── eval/
 │   ├── adversary_emulation.py    # Closed-loop Sigma containment verification harness
-│   ├── benchmark.py              # Multi-domain precision/recall/latency evaluator
+│   ├── benchmark.py              # 6-scenario multi-domain precision/recall/latency evaluator
 │   └── metrics.py                # PRF & causality scoring utilities
 ├── kb/
 │   ├── ingest_mitre.py           # MITRE ATT&CK STIX 2.1 embedding ingestion script
@@ -56,19 +57,19 @@ src/
 │   ├── linux_parser.py           # Linux auditd & syslog/auth.log parser (`parse_linux_log_text`)
 │   ├── mem_parser.py             # Volatility 3 RAM plugin wrapper
 │   ├── pcap_parser.py            # Streaming Scapy PCAP/PCAPNG & DNS entropy parser
-│   ├── sigma_scanner.py          # YAML Sigma rule evaluator (8 rules under rules/sigma/)
-│   └── yara_scanner.py           # Compiled YARA signature scanner (3 files under rules/yara/)
+│   ├── sigma_scanner.py          # YAML Sigma evaluator (built-in + writable data/custom_rules/sigma/)
+│   └── yara_scanner.py           # File & in-memory YARA scanner (built-in + writable data/custom_rules/yara/)
 ├── reporting/
 │   ├── graph_viz.py              # Relationship graph builder
-│   ├── soar_dispatcher.py        # Human-in-the-Loop SOAR webhook/command dispatcher with SSRF checks
-│   ├── stix_exporter.py          # OASIS STIX 2.1 bundle exporter
+│   ├── soar_dispatcher.py        # Human-in-the-Loop SOAR webhook/command dispatcher with SSRF & allowlist checks
+│   ├── stix_exporter.py          # OASIS STIX 2.1 bundle & TAXII 2.1 feed exporter
 │   └── timeline_viz.py           # Timeline helpers
-├── api.py                        # FastAPI REST backend service (lifespan Syslog/scheduler, RBAC, job routing)
-├── ui_server.py                  # Production SPA static server & /api reverse proxy (:8501)
+├── api.py                        # FastAPI REST/SSE/TAXII backend (RBAC, rate/upload limits, rule studio)
+├── ui_server.py                  # Production SPA static server & SSE/TAXII/API reverse proxy (:8501)
 ├── worker.py                     # Persistent SQLite job queue consumer (`--profile worker`)
 ├── app.py                        # Legacy Streamlit fallback UI
 ├── mcp_server.py                 # JSON-RPC 2.0 MCP stdio server
-└── schema.py                     # ForensicArtifact model & UTC ISO timestamp helpers
+└── schema.py                     # ForensicArtifact model, UTC ISO timestamp helpers & custom rule dirs
 ```
 
 ---

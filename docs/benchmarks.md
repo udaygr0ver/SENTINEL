@@ -6,23 +6,25 @@ SENTINEL ships with a reproducible, local evaluation framework (`src/eval/`) to 
 
 ## Multi-Domain Detection Benchmark (`src/eval/benchmark.py`)
 
-The benchmark suite constructs four synthetic multi-source incident scenarios and scores extraction and detection pipelines against known ground-truth IOCs, ATT&CK techniques, chronological stages, and latency.
+The benchmark suite constructs six synthetic multi-source incident scenarios (spanning Endpoint/Network/Email, Linux, AWS CloudTrail, WMI/VSS Ransomware, Kubernetes + Okta + Zeek, and Multi-Cloud Azure/GCP) and scores extraction and detection pipelines against known ground-truth IOCs, ATT&CK techniques, chronological stages, and latency.
 
-### Measured Results (`python -m src.eval.benchmark`)
+### Measured Results (`python -m src.eval.benchmark` inside `sentinel_api`)
 
 | Scenario | Domain | IOC Precision | IOC Recall | IOC F1 | Sigma-Only TTP Recall | Hybrid (Sigma + RAG) TTP Recall | Causality Fidelity | Latency (s) |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| Phishing + DNS Tunnel + C2 Beacon + Encoded PowerShell | Multi-Domain | 1.00 | 1.00 | 1.00 | 0.50 | **1.00** | 1.00 | 6.3432* |
-| SSH Brute-Force & Sudo Interactive Shell Escalation | Linux Host | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.0646 |
-| AWS CloudTrail IAM Backdoor (`CreateAccessKey`) & `StopLogging` | Cloud IAM | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.0282 |
-| WMI Lateral Movement (`wmic /node:`) & Shadow Copy Deletion | Windows Impact | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.0263 |
-| **Aggregate Average** | **All Scenarios** | **1.00** | **1.00** | **1.00** | **0.88** | **1.00** | **1.00** | **1.6156** |
+| Phishing + DNS Tunnel + C2 Beacon + Encoded PowerShell | Multi-Domain Intrusion | 1.00 | 1.00 | 1.00 | 0.50 | **1.00** | 1.00 | 26.4617* |
+| SSH Brute-Force & Sudo Interactive Shell Escalation | Linux Host Intrusion | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.1231 |
+| AWS CloudTrail IAM Backdoor (`CreateAccessKey`) & `StopLogging` | Cloud Security | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.0530 |
+| WMI Lateral Movement (`wmic /node:`) & Shadow Copy Deletion | Lateral Movement & Impact | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.0753 |
+| Kubernetes Secrets + Okta MFA Tampering + Zeek C2 | Container, Network & IdP | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.0947 |
+| Multi-Cloud Azure RBAC & GCP Logging Evasion | Multi-Cloud Security | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 0.1101 |
+| **Aggregate Average** | **All 6 Scenarios** | **1.00** | **1.00** | **1.00** | **0.92** | **1.00** | **1.00** | **4.4863** |
 
-*\*Scenario 1 latency reflects one-time cold-start loading of the local `all-MiniLM-L6-v2` embedding model and ChromaDB persistent index. Cached lookups in Scenarios 2–4 complete in **26–65 ms**.*
+*\*Scenario 1 latency reflects one-time cold-start loading of the local `all-MiniLM-L6-v2` embedding model and ChromaDB persistent index. Warm Scenarios 2–6 execute in **53–123 ms**.*
 
 ### Key Takeaways
-* **Deterministic + Vector Hybridization:** In the cross-domain intrusion scenario, Sigma YAML rules detected encoded PowerShell execution (`T1059.001`) while missing DNS tunneling (`T1071.004`) due to the absence of a DNS tunnel Sigma signature (`0.50` Sigma-only recall). Pairing Sigma matches with local ChromaDB ATT&CK retrieval raised TTP recall to **`1.00`**.
-* **Automated vs. Manual Baseline:** Deterministic parsing, payload decoding, Sigma/YARA matching, and ChromaDB enrichment complete in an average of `1.62s` compared to a reference 45-minute (`2700s`) manual Tier-2 log stitching baseline.
+* **Deterministic + Vector Hybridization:** In Scenario 1, Sigma YAML rules detected encoded PowerShell execution (`T1059.001`) while missing DNS tunneling (`T1071.004`) due to the absence of a DNS tunnel Sigma signature (`0.50` Sigma-only recall). Pairing Sigma matches with local ChromaDB ATT&CK retrieval raised TTP recall to **`1.00`** across all 6 scenarios.
+* **Automated vs. Manual Baseline:** Deterministic parsing, payload decoding, Sigma/in-memory YARA matching, and ChromaDB enrichment complete in an average of `4.49s` (or `~91 ms` warm) compared to a reference 45-minute (`2700s`) manual Tier-2 log stitching baseline.
 
 ---
 

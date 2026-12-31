@@ -1,7 +1,11 @@
+from __future__ import annotations
+
 import json
 import os
+import re
 import sqlite3
 import uuid
+from typing import Any
 
 from src.schema import utc_now_iso
 
@@ -19,14 +23,42 @@ _EXPECTED_COLUMNS = {
     "remediation_plan": "TEXT",
     "threat_hunt_queries": "TEXT",
     "jira_ticket": "TEXT",
+    "severity": "TEXT",
+    "severity_score": "INTEGER",
 }
 
+_TTP_RE = re.compile(r"T\d{4}(?:\.\d{3})?")
+_CRITICAL_TTPS = {"T1490", "T1562.008", "T1003", "T1098.001", "T1609", "T1071.004", "T1047", "T1055"}
+
+
+def compute_case_severity(artifacts: list[dict[str, Any]], report_text: str = "") -> tuple[str, int]:
+    """Compute deterministic 0-100 severity score and triage tier from detections, IOCs, and ATT&CK TTPs."""
+    alerts = sum(1 for a in artifacts if str(a.get("source_type", "")).startswith(("SIGMA_", "YARA_")))
+    unique_iocs = {str(a.get("ioc_detected")) for a in artifacts if a.get("ioc_detected")}
+    ttps = set()
+    for a in artifacts:
+        details = str(a.get("details") or "")
+        if "MITRE:" in details or str(a.get("source_type", "")).startswith(("SIGMA_", "YARA_")):
+            ttps.update(_TTP_RE.findall(details))
+    ttps.update(_TTP_RE.findall(report_text or ""))
+    high_risk_ttps = ttps & _CRITICAL_TTPS
+
+    score = min(100, min(alerts * 15, 60) + min(len(unique_iocs) * 6, 30) + min(len(high_risk_ttps) * 10, 40))
+    if score >= 70:
+        return "CRITICAL", score
+    if score >= 40:
+        return "HIGH", score
+    if score >= 15:
+        return "MEDIUM", score
+    return "LOW", score
+
+
 def get_db_connection():
-    # Ensure data directory exists
     os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     return conn
+
 
 def init_db():
     conn = get_db_connection()
@@ -47,10 +79,11 @@ def init_db():
             threat_intel_json TEXT,
             remediation_plan TEXT,
             threat_hunt_queries TEXT,
-            jira_ticket TEXT
+            jira_ticket TEXT,
+            severity TEXT,
+            severity_score INTEGER
         )
     ''')
-    # Auto-migrate older databases that predate new columns
     cursor.execute("PRAGMA table_info(cases)")
     existing_cols = {row[1] for row in cursor.fetchall()}
     for col_name, col_type in _EXPECTED_COLUMNS.items():
@@ -59,28 +92,32 @@ def init_db():
     conn.commit()
     conn.close()
 
+
 def create_case(llm_model: str) -> str:
     """Creates a new case and returns the UUID."""
+    init_db()
     case_id = str(uuid.uuid4())
     timestamp = utc_now_iso()
-    
+
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute('''
-        INSERT INTO cases (id, timestamp, llm_model, status)
-        VALUES (?, ?, ?, ?)
-    ''', (case_id, timestamp, llm_model, 'IN_PROGRESS'))
+        INSERT INTO cases (id, timestamp, llm_model, status, severity, severity_score)
+        VALUES (?, ?, ?, ?, ?, ?)
+    ''', (case_id, timestamp, llm_model, 'IN_PROGRESS', 'LOW', 0))
     conn.commit()
     conn.close()
-    
+
     return case_id
 
+
 def update_case(case_id: str, state: dict):
-    """Updates a case with the final analysis state."""
+    """Updates a case with the final analysis state and computed severity rating."""
+    init_db()
     artifacts = state.get("artifacts", [])
-    # Serialize artifacts to dicts
-    artifacts_list = [a.model_dump() for a in artifacts]
-    
+    artifacts_list = [a.model_dump() if hasattr(a, "model_dump") else dict(a) for a in artifacts]
+    severity, severity_score = compute_case_severity(artifacts_list, str(state.get("report") or ""))
+
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute('''
@@ -96,7 +133,9 @@ def update_case(case_id: str, state: dict):
             remediation_plan = ?,
             threat_hunt_queries = ?,
             jira_ticket = ?,
-            threat_intel_json = ?
+            threat_intel_json = ?,
+            severity = ?,
+            severity_score = ?
         WHERE id = ?
     ''', (
         'COMPLETED',
@@ -111,6 +150,8 @@ def update_case(case_id: str, state: dict):
         state.get('threat_hunt_queries', ''),
         state.get('jira_ticket', ''),
         json.dumps(state.get('threat_intel', {})),
+        severity,
+        severity_score,
         case_id
     ))
     conn.commit()
@@ -119,6 +160,7 @@ def update_case(case_id: str, state: dict):
 
 def fail_case(case_id: str, error_message: str):
     """Marks a case as FAILED with the error message if pipeline execution aborts."""
+    init_db()
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute(
@@ -130,16 +172,35 @@ def fail_case(case_id: str, error_message: str):
 
 
 def get_all_cases():
-    """Retrieves all cases, ordered by newest first."""
+    """Retrieves all cases, ordered by newest first with severity metadata."""
+    init_db()
     conn = get_db_connection()
     cursor = conn.cursor()
-    cursor.execute('SELECT id, timestamp, status, llm_model FROM cases ORDER BY timestamp DESC')
-    cases = [dict(row) for row in cursor.fetchall()]
+    cursor.execute(
+        'SELECT id, timestamp, status, llm_model, severity, severity_score, artifacts_json, report '
+        'FROM cases ORDER BY timestamp DESC'
+    )
+    cases: list[dict[str, Any]] = []
+    for row in cursor.fetchall():
+        d = dict(row)
+        arts_raw = d.pop("artifacts_json", None)
+        rep = d.pop("report", "") or ""
+        if not d.get("severity") and arts_raw:
+            arts = json.loads(arts_raw)
+            sev, score = compute_case_severity(arts, rep)
+            d["severity"] = sev
+            d["severity_score"] = score
+        elif not d.get("severity"):
+            d["severity"] = "LOW"
+            d["severity_score"] = 0
+        cases.append(d)
     conn.close()
     return cases
 
+
 def get_case(case_id: str):
     """Retrieves a specific case by ID."""
+    init_db()
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute('SELECT * FROM cases WHERE id = ?', (case_id,))
@@ -149,11 +210,55 @@ def get_case(case_id: str):
         case = dict(row)
         case['artifacts'] = json.loads(case['artifacts_json']) if case['artifacts_json'] else []
         case['threat_intel'] = json.loads(case['threat_intel_json']) if case.get('threat_intel_json') else {}
+        if not case.get('severity'):
+            sev, score = compute_case_severity(case['artifacts'], case.get('report') or '')
+            case['severity'] = sev
+            case['severity_score'] = score
         return case
     return None
 
+
+def _artifact_diff_key(art: dict[str, Any]) -> str:
+    return "|".join([
+        str(art.get("source_type") or ""),
+        str(art.get("host") or ""),
+        str(art.get("user") or ""),
+        str(art.get("ioc_detected") or ""),
+        str(art.get("details") or "")[:140],
+    ])
+
+
+def diff_cases(base_case: dict[str, Any], target_case: dict[str, Any]) -> dict[str, Any]:
+    """Compare two forensic cases/snapshots and highlight added/removed artifacts, IOCs, and ATT&CK TTPs."""
+    base_arts = base_case.get("artifacts") or []
+    target_arts = target_case.get("artifacts") or []
+    base_map = {_artifact_diff_key(a): a for a in base_arts}
+    target_map = {_artifact_diff_key(a): a for a in target_arts}
+
+    added_artifacts = [v for k, v in target_map.items() if k not in base_map]
+    removed_artifacts = [v for k, v in base_map.items() if k not in target_map]
+
+    base_iocs = {str(a.get("ioc_detected")) for a in base_arts if a.get("ioc_detected")}
+    target_iocs = {str(a.get("ioc_detected")) for a in target_arts if a.get("ioc_detected")}
+    base_ttps = set(_TTP_RE.findall(json.dumps(base_arts) + (base_case.get("report") or "")))
+    target_ttps = set(_TTP_RE.findall(json.dumps(target_arts) + (target_case.get("report") or "")))
+
+    return {
+        "base_id": str(base_case.get("id") or ""),
+        "target_id": str(target_case.get("id") or ""),
+        "base_count": len(base_arts),
+        "target_count": len(target_arts),
+        "added_artifacts": added_artifacts[:200],
+        "removed_artifacts": removed_artifacts[:200],
+        "added_iocs": sorted(target_iocs - base_iocs),
+        "removed_iocs": sorted(base_iocs - target_iocs),
+        "new_ttps": sorted(target_ttps - base_ttps),
+    }
+
+
 def delete_case(case_id: str) -> bool:
     """Deletes a forensic case record from SQLite by ID."""
+    init_db()
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute("DELETE FROM cases WHERE id = ?", (case_id,))
@@ -165,6 +270,7 @@ def delete_case(case_id: str) -> bool:
 
 def cleanup_stale_cases() -> int:
     """Marks abandoned IN_PROGRESS cases from prior runs as INTERRUPTED."""
+    init_db()
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute(
@@ -177,5 +283,4 @@ def cleanup_stale_cases() -> int:
     return updated
 
 
-# Initialize on import
 init_db()

@@ -1,8 +1,10 @@
 import type {
+  AllowlistEntry,
   AuditLogEntry,
   BenchmarkReport,
   CaseAskResponse,
   CaseDetail,
+  CaseDiffReport,
   CaseProgress,
   CaseSummary,
   CloudCollectPayload,
@@ -10,9 +12,12 @@ import type {
   CloudSSOPollResponse,
   CloudSSOStartResponse,
   CloudSSOStatus,
+  CustomRuleItem,
+  CustomRuleTestResult,
   EmulationReport,
   ForensicArtifact,
   LiveScrapeResponse,
+  OfflineFeedSummary,
   SSHCollectPayload,
   SSHCollectResponse,
   ScheduleJob,
@@ -71,6 +76,47 @@ export const api = {
     }),
   cleanupStaleCases: () =>
     jsonFetch<{ status: string; updated: number }>('/api/v1/cases/cleanup', { method: 'POST' }),
+  diffCases: (baseId: string, targetId: string) =>
+    jsonFetch<CaseDiffReport>(
+      `/api/v1/cases/diff?base=${encodeURIComponent(baseId)}&target=${encodeURIComponent(targetId)}`,
+    ),
+  streamCaseProgress: (
+    caseId: string,
+    onProgress: (p: CaseProgress) => void,
+    onDone: () => void,
+    signal: AbortSignal,
+  ) => {
+    fetch(`/api/v1/cases/${encodeURIComponent(caseId)}/stream`, { headers: authHeaders(), signal })
+      .then(async (resp) => {
+        if (!resp.ok || !resp.body) {
+          onDone();
+          return;
+        }
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        while (!signal.aborted) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const frames = buffer.split('\n\n');
+          buffer = frames.pop() || '';
+          for (const frame of frames) {
+            const line = frame.split('\n').find((l) => l.startsWith('data: '));
+            if (!line) continue;
+            try {
+              onProgress(JSON.parse(line.slice(6)) as CaseProgress);
+            } catch {
+              // ignore malformed SSE chunk
+            }
+          }
+        }
+        onDone();
+      })
+      .catch(() => {
+        if (!signal.aborted) onDone();
+      });
+  },
 
   analyzeFiles: async (files: File[], llmModel: string, vtKey: string, abuseKey: string) => {
     const form = new FormData();
@@ -248,6 +294,7 @@ export const api = {
     question: string,
     llmModel?: string,
     snapshotContext?: CaseDetail,
+    history?: CaseAskResponse[],
   ) =>
     jsonFetch<CaseAskResponse>(`/api/v1/cases/${encodeURIComponent(caseId)}/ask`, {
       method: 'POST',
@@ -255,6 +302,7 @@ export const api = {
       body: JSON.stringify({
         question,
         llm_model: llmModel,
+        history,
         snapshot_context: caseId.startsWith('live-') ? snapshotContext : undefined,
       }),
     }),
@@ -285,6 +333,45 @@ export const api = {
   listWorkerJobs: (limit = 30) =>
     jsonFetch<{ jobs: WorkerJobEntry[]; worker_mode: string }>(`/api/v1/jobs?limit=${limit}`),
 
+  listAllowlist: () => jsonFetch<{ entries: AllowlistEntry[] }>('/api/v1/allowlist'),
+  addAllowlistEntry: (pattern: string, kind = 'auto', note = '') =>
+    jsonFetch<AllowlistEntry>('/api/v1/allowlist', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pattern, kind, note }),
+    }),
+  deleteAllowlistEntry: (id: string) =>
+    jsonFetch<{ status: string }>(`/api/v1/allowlist/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  listOfflineFeeds: () => jsonFetch<{ feeds: OfflineFeedSummary[] }>('/api/v1/intel/feeds'),
+  importOfflineFeed: (feed_name: string, content: string, fmt = 'auto') =>
+    jsonFetch<{ feed_name: string; imported: number }>('/api/v1/intel/feeds', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ feed_name, content, fmt }),
+    }),
+  deleteOfflineFeed: (feedName: string) =>
+    jsonFetch<{ status: string }>(`/api/v1/intel/feeds/${encodeURIComponent(feedName)}`, { method: 'DELETE' }),
+
+  listCustomRules: () => jsonFetch<{ rules: CustomRuleItem[] }>('/api/v1/rules/custom'),
+  saveCustomRule: (rule_type: 'sigma' | 'yara', filename: string, content: string) =>
+    jsonFetch<{ status: string; filename: string }>('/api/v1/rules/custom', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ rule_type, filename, content }),
+    }),
+  deleteCustomRule: (ruleType: 'sigma' | 'yara', filename: string) =>
+    jsonFetch<{ status: string }>(
+      `/api/v1/rules/custom/${encodeURIComponent(ruleType)}/${encodeURIComponent(filename)}`,
+      { method: 'DELETE' },
+    ),
+  testCustomRule: (rule_type: 'sigma' | 'yara', content: string, sample_text: string, case_id?: string) =>
+    jsonFetch<CustomRuleTestResult>('/api/v1/rules/test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ rule_type, content, sample_text, case_id }),
+    }),
+
   fetchCaseStix: async (caseId: string): Promise<string> => {
     const resp = await fetch(`/api/v1/cases/${encodeURIComponent(caseId)}/stix`, { headers: authHeaders() });
     if (!resp.ok) throw new Error(`Failed STIX export (${resp.status})`);
@@ -312,6 +399,19 @@ export function extractTtps(artifacts: ForensicArtifact[]): string[] {
     }
   }
   return Array.from(found).sort();
+}
+
+export function artifactsToCsv(artifacts: ForensicArtifact[]): string {
+  const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const header = ['timestamp', 'source_type', 'host', 'user', 'ioc_detected', 'details'].join(',');
+  const rows = artifacts.map((a) =>
+    [a.timestamp, a.source_type, a.host || '', a.user || '', a.ioc_detected || '', a.details].map(esc).join(','),
+  );
+  return [header, ...rows].join('\n');
+}
+
+export function artifactsToJsonl(artifacts: ForensicArtifact[]): string {
+  return artifacts.map((a) => JSON.stringify(a)).join('\n');
 }
 
 export function downloadTextFile(filename: string, content: string, mime = 'text/plain'): void {

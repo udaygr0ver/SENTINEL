@@ -568,10 +568,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#measured-results-python-m-srcevalbenchmark" class="md-nav__link">
+  <a href="#measured-results-python-m-srcevalbenchmark-inside-sentinel_api" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Measured Results (python -m src.eval.benchmark)
+        Measured Results (python -m src.eval.benchmark inside sentinel_api)
       
     </span>
   </a>
@@ -717,10 +717,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#measured-results-python-m-srcevalbenchmark" class="md-nav__link">
+  <a href="#measured-results-python-m-srcevalbenchmark-inside-sentinel_api" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Measured Results (python -m src.eval.benchmark)
+        Measured Results (python -m src.eval.benchmark inside sentinel_api)
       
     </span>
   </a>
@@ -789,8 +789,8 @@
 <p>SENTINEL ships with a reproducible, local evaluation framework (<code>src/eval/</code>) to verify parser accuracy, MITRE ATT&amp;CK mapping coverage, timeline reconstruction ordering, and automated containment rule synthesis across releases.</p>
 <hr />
 <h2 id="multi-domain-detection-benchmark-srcevalbenchmarkpy">Multi-Domain Detection Benchmark (<code>src/eval/benchmark.py</code>)</h2>
-<p>The benchmark suite constructs four synthetic multi-source incident scenarios and scores extraction and detection pipelines against known ground-truth IOCs, ATT&amp;CK techniques, chronological stages, and latency.</p>
-<h3 id="measured-results-python-m-srcevalbenchmark">Measured Results (<code>python -m src.eval.benchmark</code>)</h3>
+<p>The benchmark suite constructs six synthetic multi-source incident scenarios (spanning Endpoint/Network/Email, Linux, AWS CloudTrail, WMI/VSS Ransomware, Kubernetes + Okta + Zeek, and Multi-Cloud Azure/GCP) and scores extraction and detection pipelines against known ground-truth IOCs, ATT&amp;CK techniques, chronological stages, and latency.</p>
+<h3 id="measured-results-python-m-srcevalbenchmark-inside-sentinel_api">Measured Results (<code>python -m src.eval.benchmark</code> inside <code>sentinel_api</code>)</h3>
 <table>
 <thead>
 <tr>
@@ -808,66 +808,88 @@
 <tbody>
 <tr>
 <td style="text-align: left;">Phishing + DNS Tunnel + C2 Beacon + Encoded PowerShell</td>
-<td style="text-align: left;">Multi-Domain</td>
+<td style="text-align: left;">Multi-Domain Intrusion</td>
 <td style="text-align: center;">1.00</td>
 <td style="text-align: center;">1.00</td>
 <td style="text-align: center;">1.00</td>
 <td style="text-align: center;">0.50</td>
 <td style="text-align: center;"><strong>1.00</strong></td>
 <td style="text-align: center;">1.00</td>
-<td style="text-align: center;">6.3432*</td>
+<td style="text-align: center;">26.4617*</td>
 </tr>
 <tr>
 <td style="text-align: left;">SSH Brute-Force &amp; Sudo Interactive Shell Escalation</td>
-<td style="text-align: left;">Linux Host</td>
+<td style="text-align: left;">Linux Host Intrusion</td>
 <td style="text-align: center;">1.00</td>
 <td style="text-align: center;">1.00</td>
 <td style="text-align: center;">1.00</td>
 <td style="text-align: center;">1.00</td>
 <td style="text-align: center;">1.00</td>
 <td style="text-align: center;">1.00</td>
-<td style="text-align: center;">0.0646</td>
+<td style="text-align: center;">0.1231</td>
 </tr>
 <tr>
 <td style="text-align: left;">AWS CloudTrail IAM Backdoor (<code>CreateAccessKey</code>) &amp; <code>StopLogging</code></td>
-<td style="text-align: left;">Cloud IAM</td>
+<td style="text-align: left;">Cloud Security</td>
 <td style="text-align: center;">1.00</td>
 <td style="text-align: center;">1.00</td>
 <td style="text-align: center;">1.00</td>
 <td style="text-align: center;">1.00</td>
 <td style="text-align: center;">1.00</td>
 <td style="text-align: center;">1.00</td>
-<td style="text-align: center;">0.0282</td>
+<td style="text-align: center;">0.0530</td>
 </tr>
 <tr>
 <td style="text-align: left;">WMI Lateral Movement (<code>wmic /node:</code>) &amp; Shadow Copy Deletion</td>
-<td style="text-align: left;">Windows Impact</td>
+<td style="text-align: left;">Lateral Movement &amp; Impact</td>
 <td style="text-align: center;">1.00</td>
 <td style="text-align: center;">1.00</td>
 <td style="text-align: center;">1.00</td>
 <td style="text-align: center;">1.00</td>
 <td style="text-align: center;">1.00</td>
 <td style="text-align: center;">1.00</td>
-<td style="text-align: center;">0.0263</td>
+<td style="text-align: center;">0.0753</td>
+</tr>
+<tr>
+<td style="text-align: left;">Kubernetes Secrets + Okta MFA Tampering + Zeek C2</td>
+<td style="text-align: left;">Container, Network &amp; IdP</td>
+<td style="text-align: center;">1.00</td>
+<td style="text-align: center;">1.00</td>
+<td style="text-align: center;">1.00</td>
+<td style="text-align: center;">1.00</td>
+<td style="text-align: center;">1.00</td>
+<td style="text-align: center;">1.00</td>
+<td style="text-align: center;">0.0947</td>
+</tr>
+<tr>
+<td style="text-align: left;">Multi-Cloud Azure RBAC &amp; GCP Logging Evasion</td>
+<td style="text-align: left;">Multi-Cloud Security</td>
+<td style="text-align: center;">1.00</td>
+<td style="text-align: center;">1.00</td>
+<td style="text-align: center;">1.00</td>
+<td style="text-align: center;">1.00</td>
+<td style="text-align: center;">1.00</td>
+<td style="text-align: center;">1.00</td>
+<td style="text-align: center;">0.1101</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Aggregate Average</strong></td>
-<td style="text-align: left;"><strong>All Scenarios</strong></td>
+<td style="text-align: left;"><strong>All 6 Scenarios</strong></td>
 <td style="text-align: center;"><strong>1.00</strong></td>
 <td style="text-align: center;"><strong>1.00</strong></td>
 <td style="text-align: center;"><strong>1.00</strong></td>
-<td style="text-align: center;"><strong>0.88</strong></td>
+<td style="text-align: center;"><strong>0.92</strong></td>
 <td style="text-align: center;"><strong>1.00</strong></td>
 <td style="text-align: center;"><strong>1.00</strong></td>
-<td style="text-align: center;"><strong>1.6156</strong></td>
+<td style="text-align: center;"><strong>4.4863</strong></td>
 </tr>
 </tbody>
 </table>
-<p><em>*Scenario 1 latency reflects one-time cold-start loading of the local <code>all-MiniLM-L6-v2</code> embedding model and ChromaDB persistent index. Cached lookups in Scenarios 2–4 complete in <strong>26–65 ms</strong>.</em></p>
+<p><em>*Scenario 1 latency reflects one-time cold-start loading of the local <code>all-MiniLM-L6-v2</code> embedding model and ChromaDB persistent index. Warm Scenarios 2–6 execute in <strong>53–123 ms</strong>.</em></p>
 <h3 id="key-takeaways">Key Takeaways</h3>
 <ul>
-<li><strong>Deterministic + Vector Hybridization:</strong> In the cross-domain intrusion scenario, Sigma YAML rules detected encoded PowerShell execution (<code>T1059.001</code>) while missing DNS tunneling (<code>T1071.004</code>) due to the absence of a DNS tunnel Sigma signature (<code>0.50</code> Sigma-only recall). Pairing Sigma matches with local ChromaDB ATT&amp;CK retrieval raised TTP recall to <strong><code>1.00</code></strong>.</li>
-<li><strong>Automated vs. Manual Baseline:</strong> Deterministic parsing, payload decoding, Sigma/YARA matching, and ChromaDB enrichment complete in an average of <code>1.62s</code> compared to a reference 45-minute (<code>2700s</code>) manual Tier-2 log stitching baseline.</li>
+<li><strong>Deterministic + Vector Hybridization:</strong> In Scenario 1, Sigma YAML rules detected encoded PowerShell execution (<code>T1059.001</code>) while missing DNS tunneling (<code>T1071.004</code>) due to the absence of a DNS tunnel Sigma signature (<code>0.50</code> Sigma-only recall). Pairing Sigma matches with local ChromaDB ATT&amp;CK retrieval raised TTP recall to <strong><code>1.00</code></strong> across all 6 scenarios.</li>
+<li><strong>Automated vs. Manual Baseline:</strong> Deterministic parsing, payload decoding, Sigma/in-memory YARA matching, and ChromaDB enrichment complete in an average of <code>4.49s</code> (or <code>~91 ms</code> warm) compared to a reference 45-minute (<code>2700s</code>) manual Tier-2 log stitching baseline.</li>
 </ul>
 <hr />
 <h2 id="closed-loop-containment-verification-srcevaladversary_emulationpy">Closed-Loop Containment Verification (<code>src/eval/adversary_emulation.py</code>)</h2>

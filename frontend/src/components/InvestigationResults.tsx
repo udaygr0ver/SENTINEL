@@ -14,7 +14,7 @@ import {
   ShieldAlert,
   Ticket,
 } from 'lucide-react';
-import { api, downloadTextFile, extractTtps } from '../api';
+import { api, artifactsToCsv, artifactsToJsonl, downloadTextFile, extractTtps } from '../api';
 import type { CaseAskResponse, CaseDetail } from '../types';
 import { AttackGraphView } from './AttackGraphView';
 import { AttckMatrixView } from './AttckMatrixView';
@@ -190,7 +190,13 @@ export const InvestigationResults: React.FC<{ activeCase: CaseDetail }> = ({ act
     setCopilotBusy(true);
     setCopilotErr('');
     try {
-      const resp = await api.askCaseCopilot(activeCase.id, q, activeCase.llm_model, activeCase);
+      const resp = await api.askCaseCopilot(
+        activeCase.id,
+        q,
+        activeCase.llm_model,
+        activeCase,
+        copilotHistory,
+      );
       setCopilotHistory((prev) => [...prev, resp]);
       setCopilotQ('');
     } catch (err) {
@@ -225,9 +231,10 @@ export const InvestigationResults: React.FC<{ activeCase: CaseDetail }> = ({ act
           <div className="kpi-value" style={{ color: '#38bdf8' }}>{sourceTypes.size}</div>
         </div>
         <div className="kpi-card">
-          <div className="kpi-label">Case Status / Time</div>
-          <div className="kpi-value" style={{ color: '#fbbf24', fontSize: '1.15rem', marginTop: '7px' }}>
+          <div className="kpi-label">Case Status / Severity</div>
+          <div className="kpi-value" style={{ color: '#fbbf24', fontSize: '1.05rem', marginTop: '7px' }}>
             {activeCase.elapsed_label || activeCase.status}
+            {activeCase.severity ? ` • ${activeCase.severity}` : ''}
           </div>
         </div>
       </div>
@@ -306,7 +313,33 @@ export const InvestigationResults: React.FC<{ activeCase: CaseDetail }> = ({ act
           <div className="panel-card">
             <div className="panel-card-header" style={{ flexWrap: 'wrap' }}>
               <h3 className="panel-title">Normalized Forensic Evidence Log ({filteredArtifacts.length})</h3>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() =>
+                    downloadTextFile(
+                      `sentinel_artifacts_${activeCase.id.slice(0, 8)}.csv`,
+                      artifactsToCsv(filteredArtifacts),
+                      'text/csv',
+                    )
+                  }
+                >
+                  <Download size={12} /> CSV
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() =>
+                    downloadTextFile(
+                      `sentinel_artifacts_${activeCase.id.slice(0, 8)}.jsonl`,
+                      artifactsToJsonl(filteredArtifacts),
+                      'application/x-ndjson',
+                    )
+                  }
+                >
+                  <Download size={12} /> JSONL
+                </button>
                 <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', color: 'var(--text-secondary)', cursor: 'pointer' }}>
                   <input type="checkbox" checked={onlyIocRows} onChange={(e) => setOnlyIocRows(e.target.checked)} />
                   IOC Alerts Only
@@ -353,21 +386,32 @@ export const InvestigationResults: React.FC<{ activeCase: CaseDetail }> = ({ act
       {tab === 'intel' && (
         <div className="panel-card">
           <div className="panel-card-header">
-            <h3 className="panel-title">External Threat Intelligence Enrichment (Opt-In)</h3>
-            <span className="status-pill online">{intelEntries.length ? `${intelEntries.length} QUERIED` : 'AIR-GAPPED'}</span>
+            <h3 className="panel-title">Threat Intelligence Enrichment (Offline Feeds &amp; Opt-In APIs)</h3>
+            <span className="status-pill online">{intelEntries.length ? `${intelEntries.length} ENRICHED` : 'AIR-GAPPED'}</span>
           </div>
           {intelEntries.length === 0 ? (
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.86rem' }}>
-              No external threat intelligence APIs were queried (default air-gapped posture). Supply VirusTotal or AbuseIPDB API keys in the sidebar before running an investigation to enable enrichment.
+              No offline feed matches or external threat intelligence APIs were triggered. Import local CSV/JSON/STIX feeds under Rules &amp; Stack for air-gapped enrichment, or supply VirusTotal/AbuseIPDB keys in the sidebar.
             </p>
           ) : (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '12px' }}>
               {intelEntries.map(([ioc, entry]) => (
                 <div key={ioc} className="panel-card" style={{ background: '#070b14' }}>
                   <div className="mono" style={{ fontWeight: 700, marginBottom: '10px', color: '#f8fafc' }}>{ioc}</div>
+                  {entry.offline_feeds && entry.offline_feeds.length > 0 && (
+                    <div style={{ marginBottom: '10px', display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                      {entry.offline_feeds.map((of, i) => (
+                        <span key={i} className="chip chip-ioc">
+                          Offline: {of.feed_name} ({of.threat_type || 'IOC'} {of.confidence ?? 80}%)
+                        </span>
+                      ))}
+                    </div>
+                  )}
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', fontSize: '0.8rem' }}>
                     <div>
-                      <div style={{ color: 'var(--text-muted)', marginBottom: '4px' }}>VirusTotal</div>
+                      <div style={{ color: 'var(--text-muted)', marginBottom: '4px' }}>
+                        VirusTotal {entry.virustotal?.cached ? '(Cached)' : ''}
+                      </div>
                       {entry.virustotal && !entry.virustotal.error ? (
                         <div>
                           <span className={`chip ${(entry.virustotal.malicious || 0) > 0 ? 'chip-ioc' : 'chip-ok'}`}>
@@ -382,7 +426,9 @@ export const InvestigationResults: React.FC<{ activeCase: CaseDetail }> = ({ act
                       )}
                     </div>
                     <div>
-                      <div style={{ color: 'var(--text-muted)', marginBottom: '4px' }}>AbuseIPDB</div>
+                      <div style={{ color: 'var(--text-muted)', marginBottom: '4px' }}>
+                        AbuseIPDB {entry.abuseipdb?.cached ? '(Cached)' : ''}
+                      </div>
                       {entry.abuseipdb && !entry.abuseipdb.error ? (
                         <div>
                           <span className={`chip ${(entry.abuseipdb.confidence_score || 0) > 50 ? 'chip-ioc' : 'chip-ok'}`}>

@@ -8,6 +8,7 @@ services:
     ports:
       - "8000:8000"
       - "5140:5140/udp"
+      - "5141:5141"
     volumes:
       - ./data:/app/data
       - ./rules:/app/rules:ro
@@ -68,6 +69,19 @@ services:
     depends_on:
       sentinel-api:
         condition: service_healthy
+    networks:
+      - sentinel_net
+
+  sentinel-tls:
+    image: caddy:2-alpine
+    container_name: sentinel_tls
+    profiles: ["tls"]
+    ports:
+      - "8443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      - sentinel-ui
     networks:
       - sentinel_net
 

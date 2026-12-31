@@ -1062,9 +1062,12 @@
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="c1"># Start external dedicated worker container for heavy PCAP/Volatility jobs</span>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>docker<span class="w"> </span>compose<span class="w"> </span>--profile<span class="w"> </span>worker<span class="w"> </span>up<span class="w"> </span>-d
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="c1"># Enable HTTPS reverse proxy (`https://sentinel.localhost:8443`) using internal Caddy TLS</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>docker<span class="w"> </span>compose<span class="w"> </span>--profile<span class="w"> </span>tls<span class="w"> </span>up<span class="w"> </span>-d
 </code></pre></div></li>
-<li><strong><code>sentinel-api</code></strong> (<code>sentinel_api</code>) — FastAPI ingestion, collectors, Syslog UDP <code>:5140/udp</code>, scheduler daemon, and LangGraph backend on port <code>8000</code></li>
-<li><strong><code>sentinel-ui</code></strong> (<code>sentinel_ui</code>) — Production React SPA static server and <code>/api/*</code> reverse proxy on port <code>8501</code></li>
+<li><strong><code>sentinel-api</code></strong> (<code>sentinel_api</code>) — FastAPI ingestion, collectors, Syslog UDP (<code>:5140/udp</code>) &amp; TCP (<code>:5141</code>) CEF/LEEF listeners, TAXII 2.1 server, scheduler daemon, and LangGraph backend on port <code>8000</code></li>
+<li><strong><code>sentinel-ui</code></strong> (<code>sentinel_ui</code>) — Production React SPA static server and streaming SSE/API/TAXII reverse proxy on port <code>8501</code></li>
 </ul>
 <h3 id="step-1-prepare-ollama-on-the-host">Step 1: Prepare Ollama on the Host</h3>
 <p>Containers reach Ollama via <code>http://host.docker.internal:11434</code> so inference runs natively on your host GPU / Apple Silicon Metal engine.</p>
@@ -1185,11 +1188,41 @@
 <td style="text-align: left;"><code>5140</code></td>
 <td style="text-align: left;">UDP Syslog ingestion listener port bound at API startup.</td>
 </tr>
+<tr>
+<td style="text-align: left;"><code>SENTINEL_SYSLOG_TCP_PORT</code></td>
+<td style="text-align: left;"><code>5141</code></td>
+<td style="text-align: left;">TCP Syslog / CEF / LEEF ingestion listener port bound at API startup.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>SENTINEL_CORS_ORIGINS</code></td>
+<td style="text-align: left;">local sentinel origins</td>
+<td style="text-align: left;">Comma-separated CORS origin allowlist (<code>*</code> disables credentials).</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>SENTINEL_MAX_UPLOAD_MB</code></td>
+<td style="text-align: left;"><code>100</code></td>
+<td style="text-align: left;">Maximum individual uploaded forensic artifact size in MiB (<code>413</code> on exceed).</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>SENTINEL_RATE_LIMIT_PER_MIN</code></td>
+<td style="text-align: left;"><code>120</code></td>
+<td style="text-align: left;">Sliding-window POST rate limit per client IP on compute/inference routes (<code>0</code> disables).</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>SENTINEL_INTEL_CACHE_TTL</code></td>
+<td style="text-align: left;"><code>86400</code></td>
+<td style="text-align: left;">SQLite cache TTL (seconds) for VirusTotal / AbuseIPDB lookups.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>SENTINEL_CUSTOM_RULES_DIR</code></td>
+<td style="text-align: left;"><code>./data/custom_rules</code></td>
+<td style="text-align: left;">Writable directory storing analyst-authored Sigma YAML &amp; YARA rules.</td>
+</tr>
 </tbody>
 </table>
 <hr />
 <h2 id="running-tests-utilities-inside-docker">Running Tests &amp; Utilities Inside Docker</h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="c1"># Execute full automated test suite (38 tests)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="c1"># Execute full automated test suite (41 tests)</span>
 <a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>docker<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>sentinel_api<span class="w"> </span>pytest<span class="w"> </span>-v
 <a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>
 <a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="c1"># Run quantitative detection benchmark &amp; adversary emulation</span>

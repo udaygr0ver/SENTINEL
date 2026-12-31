@@ -84,3 +84,58 @@ def generate_stix_bundle(enriched_data, report_text):
     }
 
     return json.dumps(bundle, indent=2)
+
+
+def build_taxii_discovery(base_url: str = "/taxii2") -> dict[str, Any]:
+    """Return OASIS TAXII 2.1 Discovery metadata document."""
+    root = base_url.rstrip("/")
+    return {
+        "title": "SENTINEL Air-Gapped DFIR TAXII 2.1 Server",
+        "description": "Local STIX 2.1 threat intelligence feed generated from closed SENTINEL investigations.",
+        "default": f"{root}/sentinel/",
+        "api_roots": [f"{root}/sentinel/"],
+    }
+
+
+def build_taxii_collections() -> dict[str, Any]:
+    """Return OASIS TAXII 2.1 Collections list."""
+    return {
+        "collections": [
+            {
+                "id": "indicators",
+                "title": "SENTINEL Observed Indicators",
+                "description": "Deterministic STIX 2.1 indicators aggregated across completed cases.",
+                "can_read": True,
+                "can_write": False,
+                "media_types": ["application/stix+json;version=2.1"],
+            }
+        ]
+    }
+
+
+def build_taxii_objects_envelope(cases: list[dict[str, Any]], limit: int = 200) -> dict[str, Any]:
+    """Aggregate deduplicated STIX 2.1 indicator objects across cases into a TAXII 2.1 envelope."""
+    objects: list[dict[str, Any]] = []
+    seen_iocs: set[str] = set()
+    for case in cases:
+        created = str(case.get("timestamp") or utc_now_iso())
+        for art in case.get("artifacts") or []:
+            ioc = art.get("ioc_detected")
+            if not ioc or ioc in seen_iocs:
+                continue
+            seen_iocs.add(ioc)
+            ioc_kind, pattern = _build_stix_pattern(str(ioc))
+            objects.append({
+                "type": "indicator",
+                "id": f"indicator--{uuid.uuid5(uuid.NAMESPACE_URL, f'sentinel:{ioc}')}",
+                "spec_version": "2.1",
+                "created": created,
+                "modified": created,
+                "name": f"SENTINEL {ioc_kind}: {ioc}",
+                "pattern_type": "stix",
+                "pattern": pattern,
+                "valid_from": created,
+            })
+            if len(objects) >= limit:
+                return {"more": True, "objects": objects}
+    return {"more": False, "objects": objects}

@@ -20,7 +20,7 @@ def test_metrics_prf_and_causality():
 
 def test_benchmark_suite_deterministic():
     report = run_benchmark(use_rag=False)
-    assert report["scenarios_evaluated"] == 4
+    assert report["scenarios_evaluated"] == 6
     assert report["avg_ioc_f1"] == 1.0
     assert report["avg_causality_fidelity"] == 1.0
 
