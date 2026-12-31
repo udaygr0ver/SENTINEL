@@ -18,7 +18,7 @@ API_BASE = os.environ.get("API_URL", "http://localhost:8000").rstrip("/")
 
 ui_app = FastAPI(title="SENTINEL UI Server", docs_url=None, redoc_url=None)
 _SESSION = requests.Session()
-if any(h in API_BASE for h in ("localhost", "127.0.0.1", "0.0.0.0")):
+if any(h in API_BASE for h in ("localhost", "127.0.0.1", "0.0.0.0", "sentinel", "sentinel.local")):
     _SESSION.trust_env = False
 
 

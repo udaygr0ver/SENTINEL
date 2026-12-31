@@ -762,7 +762,7 @@ def system_status():
     models: list[str] = []
     try:
         sess = requests.Session()
-        if any(h in base_url for h in ("localhost", "127.0.0.1", "0.0.0.0", "::1")):
+        if any(h in base_url for h in ("localhost", "127.0.0.1", "0.0.0.0", "::1", "sentinel", "sentinel.local")):
             sess.trust_env = False
         resp = sess.get(f"{base_url}/api/tags", timeout=2)
         if resp.status_code == 200:

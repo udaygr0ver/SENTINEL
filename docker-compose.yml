@@ -2,6 +2,7 @@ services:
   sentinel-api:
     build: .
     container_name: sentinel_api
+    hostname: sentinel-api
     command: uvicorn src.api:app --host 0.0.0.0 --port 8000
     ports:
       - "8000:8000"
@@ -24,6 +25,7 @@ services:
   sentinel-ui:
     build: .
     container_name: sentinel_ui
+    hostname: sentinel
     command: uvicorn src.ui_server:ui_app --host 0.0.0.0 --port 8501
     ports:
       - "8501:8501"

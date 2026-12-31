@@ -171,7 +171,7 @@ export const LiveCollectorView: React.FC<LiveCollectorViewProps> = ({
             <h3 className="panel-title">Cross-Platform OS Telemetry Scraper</h3>
           </div>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginTop: 0 }}>
-            Inspects live processes (<code>ps</code> / PowerShell), active sockets (<code>lsof</code> / <code>netstat</code>), and OS authentication logs cleanly on localhost.
+            Inspects live processes (<code>ps</code> / PowerShell), active sockets (<code>lsof</code> / <code>netstat</code>), and OS authentication logs on this host.
           </p>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px', margin: '14px 0' }}>
@@ -289,7 +289,7 @@ export const LiveCollectorView: React.FC<LiveCollectorViewProps> = ({
 
           <CodeBlock
             lang="bash"
-            code={`curl -X POST "http://localhost:8000/api/v1/ingest/webhook?auto_investigate=false" \\\n  -H "Content-Type: application/json" \\\n  -d '{"host":"prod-web-01","user":"root","source":"sshd","message":"Failed password for invalid user admin from 203.0.113.55"}'`}
+            code={`curl -X POST "${typeof window !== 'undefined' ? window.location.origin : 'http://sentinel:8501'}/api/v1/ingest/webhook?auto_investigate=false" \\\n  -H "Content-Type: application/json" \\\n  -d '{"host":"prod-web-01","user":"root","source":"sshd","message":"Failed password for invalid user admin from 203.0.113.55"}'`}
           />
 
           {feedEvents.length > 0 ? (
