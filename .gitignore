@@ -7,3 +7,4 @@ temp_uploads/
 temp_api_uploads/
 watch_drop/
 .DS_Store
+frontend/node_modules/

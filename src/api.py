@@ -1,24 +1,38 @@
 from __future__ import annotations
 
+import glob
+import json
 import os
+import re
 import shutil
 import sys
+import threading
+import time
 from typing import Any, Optional
+
+import requests
+import yaml
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from fastapi import BackgroundTasks, Body, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import BackgroundTasks, Body, FastAPI, File, Form, HTTPException, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from src.agent.graph import build_forensic_graph
 from src.collectors.host_scraper import collect_live_host_telemetry
-from src.collectors.live_ingest import get_live_buffer, ingest_webhook_events
+from src.collectors.live_ingest import clear_live_buffer, get_live_buffer, ingest_webhook_events
 from src.collectors.watch_folder import scan_watch_folder
-from src.db.case_manager import create_case, get_all_cases, get_case, update_case
+from src.db.case_manager import create_case, fail_case, get_all_cases, get_case, update_case
 from src.enrichment.threat_intel import enrich_iocs
 from src.eval.adversary_emulation import run_adversary_emulation
 from src.eval.benchmark import run_benchmark
+from src.reporting.stix_exporter import generate_stix_bundle
 from src.schema import ForensicArtifact
+
+ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FRONTEND_DIST = os.path.join(ROOT_DIR, "frontend", "dist")
 
 app = FastAPI(
     title="SENTINEL API",
@@ -34,6 +48,63 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+_PROGRESS_LOCK = threading.Lock()
+CASE_PROGRESS: dict[str, dict[str, Any]] = {}
+
+_NODE_META: dict[str, tuple[int, str, str]] = {
+    "parser": (12, "Parser & Guardrails", "Extracted normalized artifacts, decoded payloads, and ran YARA/Sigma rules."),
+    "endpoint_agent": (28, "Endpoint / Cloud Analyst", "Analyzed EVTX, Linux auditd/syslog, cloud audit trails, and host processes."),
+    "network_agent": (38, "Network Analyst", "Analyzed PCAP streams, DNS entropy tunnels, and C2 beacons."),
+    "memory_agent": (48, "Memory Analyst", "Analyzed volatile process listings, network scans, and YARA matches."),
+    "email_agent": (56, "Email Analyst", "Audited SPF/DKIM headers, embedded URLs, and attachments."),
+    "correlation": (68, "Lead SOC Correlation", "Synthesized cross-domain timeline narrative."),
+    "reporter": (76, "Reporter", "Compiled Markdown incident report and IOC summary."),
+    "remediation_agent": (84, "SOAR Remediation", "Generated firewall rules, EDR isolation payloads, and Sigma rules."),
+    "threat_hunter_agent": (92, "Threat Hunter", "Synthesized Splunk SPL, Sentinel KQL, and Elastic EQL hunts."),
+    "ticketing_agent": (98, "SOC Ticketing", "Generated schema-validated Jira/ServiceNow ticket payload."),
+}
+
+
+def _set_progress(case_id: str, **updates: Any) -> None:
+    with _PROGRESS_LOCK:
+        entry = CASE_PROGRESS.setdefault(
+            case_id,
+            {
+                "case_id": case_id,
+                "status": "IN_PROGRESS",
+                "progress": 5,
+                "current_stage": "Initializing Pipeline",
+                "completed_nodes": [],
+                "logs": [],
+                "elapsed_seconds": 0.0,
+                "error": None,
+            },
+        )
+        entry.update(updates)
+
+
+def _append_log(case_id: str, node_name: str, pct: int, label: str, message: str, started_at: float) -> None:
+    with _PROGRESS_LOCK:
+        entry = CASE_PROGRESS.setdefault(
+            case_id,
+            {
+                "case_id": case_id,
+                "status": "IN_PROGRESS",
+                "progress": 5,
+                "current_stage": label,
+                "completed_nodes": [],
+                "logs": [],
+                "elapsed_seconds": 0.0,
+                "error": None,
+            },
+        )
+        if node_name not in entry["completed_nodes"]:
+            entry["completed_nodes"].append(node_name)
+        entry["progress"] = pct
+        entry["current_stage"] = label
+        entry["elapsed_seconds"] = round(time.time() - started_at, 2)
+        entry["logs"].append({"node": node_name, "label": label, "message": message, "pct": pct})
+
 
 def run_analysis_task(
     case_id: str,
@@ -44,6 +115,16 @@ def run_analysis_task(
     initial_artifacts: Optional[list[ForensicArtifact]] = None,
 ):
     """Background task to run the LangGraph pipeline on uploaded files or live-collected artifacts."""
+    started_at = time.time()
+    _set_progress(
+        case_id,
+        status="IN_PROGRESS",
+        progress=5,
+        current_stage="Initializing Multi-Agent Graph",
+        completed_nodes=[],
+        logs=[{"node": "init", "label": "Initialized", "message": f"Queued {len(file_paths)} file(s) with {llm_model}", "pct": 5}],
+        error=None,
+    )
     try:
         graph = build_forensic_graph()
         state_input = {
@@ -63,19 +144,38 @@ def run_analysis_task(
 
         final_state = dict(state_input)
         for output in graph.stream(state_input):
-            for _, state_update in output.items():
+            for node_name, state_update in output.items():
                 final_state.update(state_update)
+                pct, label, msg = _NODE_META.get(node_name, (50, node_name, f"Completed {node_name}"))
+                _append_log(case_id, node_name, pct, label, msg, started_at)
 
         if vt_key or abuse_key:
+            _set_progress(case_id, progress=99, current_stage="External Threat Intel Enrichment")
             iocs = [a.ioc_detected for a in final_state.get("artifacts", []) if a.ioc_detected]
             final_state["threat_intel"] = enrich_iocs(iocs, vt_key, abuse_key)
         else:
             final_state["threat_intel"] = {}
 
         update_case(case_id, final_state)
+        _set_progress(
+            case_id,
+            status="COMPLETED",
+            progress=100,
+            current_stage="Investigation Complete",
+            elapsed_seconds=round(time.time() - started_at, 2),
+        )
 
     except Exception as e:
         print(f"Error in background task for case {case_id}: {e}")
+        fail_case(case_id, str(e))
+        _set_progress(
+            case_id,
+            status="FAILED",
+            progress=100,
+            current_stage="Pipeline Failed",
+            elapsed_seconds=round(time.time() - started_at, 2),
+            error=str(e),
+        )
     finally:
         for fp in file_paths:
             try:
@@ -107,6 +207,40 @@ async def analyze_artifacts(
 
     background_tasks.add_task(run_analysis_task, case_id, file_paths, llm_model, vt_key or "", abuse_key or "")
     return {"status": "Analysis Started", "case_id": case_id}
+
+
+@app.post("/api/v1/demo")
+async def run_bundled_demo(
+    background_tasks: BackgroundTasks,
+    llm_model: str = "llama3.1",
+):
+    """Stages bundled multi-domain demo evidence and runs the full investigation pipeline."""
+    demo_dir = os.path.join(ROOT_DIR, "demo_data")
+    if not os.path.isdir(demo_dir):
+        raise HTTPException(status_code=404, detail="demo_data directory not found")
+
+    source_files = sorted(
+        os.path.join(demo_dir, name)
+        for name in os.listdir(demo_dir)
+        if not name.startswith(".") and os.path.isfile(os.path.join(demo_dir, name))
+    )
+    if not source_files:
+        raise HTTPException(status_code=404, detail="No demo evidence files found")
+
+    case_id = create_case(llm_model)
+    os.makedirs("temp_api_uploads", exist_ok=True)
+    staged_paths: list[str] = []
+    for src_fp in source_files:
+        dst_fp = os.path.join("temp_api_uploads", f"{case_id}_{os.path.basename(src_fp)}")
+        shutil.copy2(src_fp, dst_fp)
+        staged_paths.append(dst_fp)
+
+    background_tasks.add_task(run_analysis_task, case_id, staged_paths, llm_model, "", "")
+    return {
+        "status": "Analysis Started",
+        "case_id": case_id,
+        "files": [os.path.basename(f) for f in source_files],
+    }
 
 
 @app.post("/api/v1/ingest/webhook")
@@ -179,6 +313,7 @@ def trigger_watch_scan(watch_dir: str = "watch_drop", auto_investigate: bool = F
         "scanned_at": res["scanned_at"],
         "new_files": res["new_files"],
         "artifacts_count": len(res["artifacts"]),
+        "artifacts": [a.model_dump() for a in res["artifacts"]],
         "sigma_hits": res["sigma_hits"],
         "case_id": res["case_id"],
     }
@@ -189,6 +324,13 @@ def live_telemetry_feed(limit: int = 100):
     """Return recent live syslog and webhook events stored in the telemetry buffer."""
     items = get_live_buffer(limit=limit)
     return {"count": len(items), "events": items}
+
+
+@app.delete("/api/v1/live/telemetry")
+def clear_live_telemetry_feed():
+    """Clear the live syslog and webhook ring buffer."""
+    clear_live_buffer()
+    return {"status": "cleared", "count": 0}
 
 
 @app.get("/api/v1/cases")
@@ -206,6 +348,103 @@ def get_case_details(case_id: str):
     return case
 
 
+@app.get("/api/v1/cases/{case_id}/status")
+def get_case_status(case_id: str):
+    """Returns real-time node execution progress for an active or completed investigation."""
+    with _PROGRESS_LOCK:
+        if case_id in CASE_PROGRESS:
+            return dict(CASE_PROGRESS[case_id])
+
+    case = get_case(case_id)
+    if not case:
+        raise HTTPException(status_code=404, detail="Case not found")
+    return {
+        "case_id": case_id,
+        "status": case["status"],
+        "progress": 100 if case["status"] in ("COMPLETED", "FAILED") else 0,
+        "current_stage": case["status"],
+        "completed_nodes": list(_NODE_META.keys()) if case["status"] == "COMPLETED" else [],
+        "logs": [],
+        "elapsed_seconds": 0.0,
+        "error": case["report"] if case["status"] == "FAILED" else None,
+    }
+
+
+@app.get("/api/v1/cases/{case_id}/stix")
+def export_case_stix(case_id: str):
+    """Generates and returns an OASIS STIX 2.1 bundle JSON for an archived case."""
+    case = get_case(case_id)
+    if not case:
+        raise HTTPException(status_code=404, detail="Case not found")
+    artifacts = [ForensicArtifact(**a) for a in case.get("artifacts", [])]
+    bundle_json = generate_stix_bundle(artifacts, case.get("report") or "")
+    return Response(content=bundle_json, media_type="application/json")
+
+
+@app.post("/api/v1/stix")
+def generate_ad_hoc_stix(payload: dict[str, Any] = Body(...)):
+    """Generates an OASIS STIX 2.1 bundle JSON from in-memory artifacts (e.g. live scrapes)."""
+    raw_arts = payload.get("artifacts") or []
+    report_text = str(payload.get("report") or "")
+    artifacts = [ForensicArtifact(**a) for a in raw_arts]
+    bundle_json = generate_stix_bundle(artifacts, report_text)
+    return Response(content=bundle_json, media_type="application/json")
+
+
+@app.get("/api/v1/system/status")
+def system_status():
+    """Returns local Ollama availability, available models, air-gap status, and loaded detection rules."""
+    base_url = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
+    ollama_online = False
+    models: list[str] = []
+    try:
+        sess = requests.Session()
+        if any(h in base_url for h in ("localhost", "127.0.0.1", "0.0.0.0", "::1")):
+            sess.trust_env = False
+        resp = sess.get(f"{base_url}/api/tags", timeout=2)
+        if resp.status_code == 200:
+            ollama_online = True
+            models = [m["name"] for m in resp.json().get("models", []) if "name" in m]
+    except Exception:
+        pass
+
+    sigma_rules: list[dict[str, Any]] = []
+    for path in sorted(glob.glob(os.path.join(ROOT_DIR, "rules", "sigma", "*.yml"))):
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                doc = yaml.safe_load(fh) or {}
+            sigma_rules.append({
+                "file": os.path.basename(path),
+                "title": doc.get("title", os.path.basename(path)),
+                "level": doc.get("level", "medium"),
+                "product": (doc.get("logsource") or {}).get("product", "generic"),
+                "tags": doc.get("tags", []),
+            })
+        except Exception:
+            pass
+
+    yara_files: list[dict[str, Any]] = []
+    for path in sorted(glob.glob(os.path.join(ROOT_DIR, "rules", "yara", "*.yar"))):
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                content = fh.read()
+            names = re.findall(r"^\s*rule\s+([A-Za-z0-9_]+)", content, re.M)
+            yara_files.append({"file": os.path.basename(path), "rules": names, "count": len(names)})
+        except Exception:
+            pass
+
+    return {
+        "version": "3.0.0",
+        "airgapped": os.environ.get("SENTINEL_AIRGAPPED", "1") == "1",
+        "ollama_base_url": base_url,
+        "ollama_online": ollama_online,
+        "ollama_models": models,
+        "sigma_rules": sigma_rules,
+        "yara_files": yara_files,
+        "yara_total_rules": sum(f["count"] for f in yara_files),
+    }
+
+
 @app.get("/api/v1/benchmark")
 def benchmark_endpoint(use_rag: bool = True):
     """Run quantitative IOC/TTP/Causality benchmark across multi-domain cyber scenarios."""
@@ -221,3 +460,14 @@ def emulation_endpoint():
 @app.get("/health")
 def health_check():
     return {"status": "ok", "version": "3.0.0"}
+
+
+# Serve compiled React SPA if present (keep API & Swagger /docs priority above)
+if os.path.isdir(FRONTEND_DIST):
+    assets_dir = os.path.join(FRONTEND_DIST, "assets")
+    if os.path.isdir(assets_dir):
+        app.mount("/assets", StaticFiles(directory=assets_dir), name="spa-assets")
+
+    @app.get("/", include_in_schema=False)
+    def serve_spa_root():
+        return FileResponse(os.path.join(FRONTEND_DIST, "index.html"))

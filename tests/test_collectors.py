@@ -125,3 +125,20 @@ def test_api_live_collector_endpoints(tmp_path):
     sresp = client.post("/api/v1/live/scrape?include_logs=false")
     assert sresp.status_code == 200
     assert sresp.json()["artifacts_count"] > 0
+
+    dresp = client.delete("/api/v1/live/telemetry")
+    assert dresp.status_code == 200
+    assert client.get("/api/v1/live/telemetry").json()["count"] == 0
+
+    sys_resp = client.get("/api/v1/system/status")
+    assert sys_resp.status_code == 200
+    sys_data = sys_resp.json()
+    assert len(sys_data["sigma_rules"]) >= 5
+    assert sys_data["yara_total_rules"] >= 7
+
+    stix_resp = client.post(
+        "/api/v1/stix",
+        json={"artifacts": sresp.json()["artifacts"][:2], "report": "Ad-hoc check"},
+    )
+    assert stix_resp.status_code == 200
+    assert stix_resp.json()["type"] == "bundle"

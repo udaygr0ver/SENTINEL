@@ -116,6 +116,19 @@ def update_case(case_id: str, state: dict):
     conn.commit()
     conn.close()
 
+
+def fail_case(case_id: str, error_message: str):
+    """Marks a case as FAILED with the error message if pipeline execution aborts."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute(
+        "UPDATE cases SET status = ?, report = ? WHERE id = ?",
+        ("FAILED", f"Pipeline execution failed: {error_message}", case_id),
+    )
+    conn.commit()
+    conn.close()
+
+
 def get_all_cases():
     """Retrieves all cases, ordered by newest first."""
     conn = get_db_connection()

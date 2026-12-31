@@ -1,0 +1,132 @@
+import type {
+  BenchmarkReport,
+  CaseDetail,
+  CaseProgress,
+  CaseSummary,
+  EmulationReport,
+  ForensicArtifact,
+  LiveScrapeResponse,
+  SystemStatus,
+  WatchScanResponse,
+} from './types';
+
+async function jsonFetch<T>(url: string, init?: RequestInit): Promise<T> {
+  const resp = await fetch(url, init);
+  if (!resp.ok) {
+    const text = await resp.text().catch(() => '');
+    throw new Error(`${resp.status} ${resp.statusText}${text ? `: ${text}` : ''}`);
+  }
+  return resp.json() as Promise<T>;
+}
+
+export const api = {
+  getSystemStatus: () => jsonFetch<SystemStatus>('/api/v1/system/status'),
+  listCases: () => jsonFetch<CaseSummary[]>('/api/v1/cases'),
+  getCase: (caseId: string) => jsonFetch<CaseDetail>(`/api/v1/cases/${encodeURIComponent(caseId)}`),
+  getCaseStatus: (caseId: string) => jsonFetch<CaseProgress>(`/api/v1/cases/${encodeURIComponent(caseId)}/status`),
+
+  analyzeFiles: async (files: File[], llmModel: string, vtKey: string, abuseKey: string) => {
+    const form = new FormData();
+    files.forEach((f) => form.append('files', f));
+    form.append('llm_model', llmModel);
+    form.append('vt_key', vtKey);
+    form.append('abuse_key', abuseKey);
+    return jsonFetch<{ status: string; case_id: string }>('/api/v1/analyze', {
+      method: 'POST',
+      body: form,
+    });
+  },
+
+  runBundledDemo: (llmModel: string) =>
+    jsonFetch<{ status: string; case_id: string; files: string[] }>(
+      `/api/v1/demo?llm_model=${encodeURIComponent(llmModel)}`,
+      { method: 'POST' },
+    ),
+
+  scrapeLiveHost: (params: {
+    includeProcesses: boolean;
+    includeSockets: boolean;
+    includeLogs: boolean;
+    logMinutes: number;
+    autoInvestigate: boolean;
+    llmModel: string;
+  }) => {
+    const q = new URLSearchParams({
+      include_processes: String(params.includeProcesses),
+      include_sockets: String(params.includeSockets),
+      include_logs: String(params.includeLogs),
+      log_minutes: String(params.logMinutes),
+      auto_investigate: String(params.autoInvestigate),
+      llm_model: params.llmModel,
+    });
+    return jsonFetch<LiveScrapeResponse>(`/api/v1/live/scrape?${q.toString()}`, { method: 'POST' });
+  },
+
+  scanWatchFolder: (watchDir: string, autoInvestigate: boolean, llmModel: string) => {
+    const q = new URLSearchParams({
+      watch_dir: watchDir,
+      auto_investigate: String(autoInvestigate),
+      llm_model: llmModel,
+    });
+    return jsonFetch<WatchScanResponse>(`/api/v1/live/watch-scan?${q.toString()}`, { method: 'POST' });
+  },
+
+  getTelemetryFeed: (limit = 100) =>
+    jsonFetch<{ count: number; events: ForensicArtifact[] }>(`/api/v1/live/telemetry?limit=${limit}`),
+
+  clearTelemetryFeed: () =>
+    jsonFetch<{ status: string; count: number }>('/api/v1/live/telemetry', { method: 'DELETE' }),
+
+  sendWebhookEvent: (payload: unknown, autoInvestigate = false, llmModel = 'llama3.1') =>
+    jsonFetch<{ ingested_events: number; sigma_alerts: number; case_id: string | null }>(
+      `/api/v1/ingest/webhook?auto_investigate=${autoInvestigate}&llm_model=${encodeURIComponent(llmModel)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+    ),
+
+  runBenchmark: (useRag: boolean) =>
+    jsonFetch<BenchmarkReport>(`/api/v1/benchmark?use_rag=${useRag}`),
+
+  runEmulation: () => jsonFetch<EmulationReport>('/api/v1/emulation'),
+
+  fetchCaseStix: async (caseId: string): Promise<string> => {
+    const resp = await fetch(`/api/v1/cases/${encodeURIComponent(caseId)}/stix`);
+    if (!resp.ok) throw new Error(`Failed STIX export (${resp.status})`);
+    return resp.text();
+  },
+
+  fetchAdHocStix: async (artifacts: ForensicArtifact[], report: string): Promise<string> => {
+    const resp = await fetch('/api/v1/stix', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ artifacts, report }),
+    });
+    if (!resp.ok) throw new Error(`Failed STIX export (${resp.status})`);
+    return resp.text();
+  },
+};
+
+export function extractTtps(artifacts: ForensicArtifact[]): string[] {
+  const found = new Set<string>();
+  const rx = /T\d{4}(?:\.\d{3})?/g;
+  for (const a of artifacts) {
+    if (a.details.includes('MITRE:') || a.source_type === 'SIGMA_MATCH' || a.source_type === 'YARA_MATCH') {
+      const matches = a.details.match(rx);
+      matches?.forEach((m) => found.add(m));
+    }
+  }
+  return Array.from(found).sort();
+}
+
+export function downloadTextFile(filename: string, content: string, mime = 'text/plain'): void {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}

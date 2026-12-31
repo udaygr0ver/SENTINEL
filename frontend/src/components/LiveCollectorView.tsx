@@ -1,0 +1,331 @@
+import React, { useEffect, useState } from 'react';
+import { FolderSearch, Radio, RefreshCw, Send, Server, Trash2 } from 'lucide-react';
+import { api } from '../api';
+import type { CaseDetail, ForensicArtifact } from '../types';
+import { CodeBlock } from './MarkdownView';
+
+interface LiveCollectorViewProps {
+  llmModel: string;
+  onCaseStarted: (caseId: string) => void;
+  onLoadSnapshot: (snapshot: CaseDetail) => void;
+}
+
+export const LiveCollectorView: React.FC<LiveCollectorViewProps> = ({
+  llmModel,
+  onCaseStarted,
+  onLoadSnapshot,
+}) => {
+  const [subTab, setSubTab] = useState<'scraper' | 'watch' | 'webhook'>('scraper');
+
+  // Host Scraper state
+  const [incProc, setIncProc] = useState(true);
+  const [incSock, setIncSock] = useState(true);
+  const [incLogs, setIncLogs] = useState(true);
+  const [runAi, setRunAi] = useState(false);
+  const [logMinutes, setLogMinutes] = useState(15);
+  const [scraping, setScraping] = useState(false);
+  const [scrapeMsg, setScrapeMsg] = useState<string>('');
+  const [scrapeErr, setScrapeErr] = useState<string>('');
+
+  // Watch-folder state
+  const [watchDir, setWatchDir] = useState('watch_drop');
+  const [watchAi, setWatchAi] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [watchMsg, setWatchMsg] = useState<string>('');
+
+  // Webhook feed state
+  const [feedEvents, setFeedEvents] = useState<ForensicArtifact[]>([]);
+  const [loadingFeed, setLoadingFeed] = useState(false);
+  const [webhookStatus, setWebhookStatus] = useState('');
+
+  const refreshFeed = async () => {
+    setLoadingFeed(true);
+    try {
+      const res = await api.getTelemetryFeed(100);
+      setFeedEvents(res.events);
+    } finally {
+      setLoadingFeed(false);
+    }
+  };
+
+  useEffect(() => {
+    if (subTab === 'webhook') {
+      refreshFeed().catch(() => {});
+    }
+  }, [subTab]);
+
+  const handleScrape = async () => {
+    setScraping(true);
+    setScrapeErr('');
+    setScrapeMsg('');
+    try {
+      const res = await api.scrapeLiveHost({
+        includeProcesses: incProc,
+        includeSockets: incSock,
+        includeLogs: incLogs,
+        logMinutes,
+        autoInvestigate: runAi,
+        llmModel,
+      });
+      setScrapeMsg(
+        `Collected ${res.artifacts_count} artifacts from ${res.hostname} (${res.os_platform}) — Processes: ${res.sources.processes} • Sockets: ${res.sources.network_sockets} • Auth Logs: ${res.sources.auth_security_logs} • Sigma Hits: ${res.sources.sigma_matches}`,
+      );
+      if (res.case_id) {
+        onCaseStarted(res.case_id);
+      } else {
+        onLoadSnapshot({
+          id: `live-${Date.now()}`,
+          timestamp: res.collected_at,
+          llm_model: llmModel,
+          status: 'SNAPSHOT',
+          artifacts: res.artifacts,
+          threat_intel: {},
+          endpoint_summary: 'Deterministic live host process & OS log capture (AI Correlation unchecked).',
+          network_summary: 'Deterministic live network socket enumeration.',
+          memory_summary: 'N/A for live host snapshot.',
+          email_summary: 'N/A for live host snapshot.',
+          timeline: `Live telemetry scraped from \`${res.hostname}\` (${res.os_platform}) at \`${res.collected_at}\`.`,
+          report: `# Live Host Telemetry Snapshot (${res.hostname})\n\nCollected **${res.artifacts_count}** artifacts (${res.sources.processes} processes, ${res.sources.network_sockets} open sockets, ${res.sources.auth_security_logs} auth log entries, ${res.sources.sigma_matches} Sigma alerts).`,
+          elapsed_label: 'Live Scrape',
+        });
+      }
+    } catch (e) {
+      setScrapeErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setScraping(false);
+    }
+  };
+
+  const handleWatchScan = async () => {
+    setScanning(true);
+    setWatchMsg('');
+    try {
+      const res = await api.scanWatchFolder(watchDir, watchAi, llmModel);
+      if (res.new_files.length === 0) {
+        setWatchMsg(`No new unprocessed files found in "${res.watch_dir}".`);
+      } else {
+        setWatchMsg(
+          `Ingested ${res.new_files.length} new file(s) -> ${res.artifacts_count} artifacts (${res.sigma_hits} Sigma hits).`,
+        );
+        if (res.case_id) {
+          onCaseStarted(res.case_id);
+        } else if (res.artifacts.length > 0) {
+          onLoadSnapshot({
+            id: `watch-${Date.now()}`,
+            timestamp: res.scanned_at,
+            llm_model: llmModel,
+            status: 'SNAPSHOT',
+            artifacts: res.artifacts,
+            threat_intel: {},
+            timeline: `SHA-256 deduplicated watch-folder ingestion from \`${res.watch_dir}\`.`,
+            report: `# Watch-Folder Auto-Ingest\n\nIngested files: ${res.new_files.join(', ')}`,
+            elapsed_label: 'Watch Scan',
+          });
+        }
+      }
+    } finally {
+      setScanning(false);
+    }
+  };
+
+  const handleSendSampleWebhook = async () => {
+    setWebhookStatus('');
+    const sample = {
+      host: 'prod-web-01',
+      user: 'root',
+      source: 'sshd',
+      message: 'Failed password for invalid user admin from 203.0.113.55 port 54321 ssh2',
+    };
+    const res = await api.sendWebhookEvent(sample, false, llmModel);
+    setWebhookStatus(`Ingested ${res.ingested_events} event(s), Sigma alerts: ${res.sigma_alerts}`);
+    await refreshFeed();
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+      <div className="hero-header">
+        <div>
+          <h1 className="hero-h1">Automated Live Telemetry Collector</h1>
+          <p className="hero-desc">
+            Zero-upload autonomous ingestion via live host OS scraping, SHA-256 watch-folder polling, and SIEM/EDR webhook + RFC 3164/5424 Syslog UDP streams.
+          </p>
+        </div>
+        <span className="status-pill online">AUTO-INGEST READY</span>
+      </div>
+
+      <div className="tabs-bar">
+        <button type="button" className={`tab-btn ${subTab === 'scraper' ? 'active' : ''}`} onClick={() => setSubTab('scraper')}>
+          <Server size={14} /> Live Host Scraper
+        </button>
+        <button type="button" className={`tab-btn ${subTab === 'watch' ? 'active' : ''}`} onClick={() => setSubTab('watch')}>
+          <FolderSearch size={14} /> Watch-Folder Poller
+        </button>
+        <button type="button" className={`tab-btn ${subTab === 'webhook' ? 'active' : ''}`} onClick={() => setSubTab('webhook')}>
+          <Radio size={14} /> Webhook &amp; Syslog Buffer
+        </button>
+      </div>
+
+      {subTab === 'scraper' && (
+        <div className="panel-card">
+          <div className="panel-card-header">
+            <h3 className="panel-title">Cross-Platform OS Telemetry Scraper</h3>
+          </div>
+          <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginTop: 0 }}>
+            Inspects live processes (<code>ps</code> / PowerShell), active sockets (<code>lsof</code> / <code>netstat</code>), and OS authentication logs cleanly on localhost.
+          </p>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px', margin: '14px 0' }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.84rem', cursor: 'pointer' }}>
+              <input type="checkbox" checked={incProc} onChange={(e) => setIncProc(e.target.checked)} />
+              Running Processes
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.84rem', cursor: 'pointer' }}>
+              <input type="checkbox" checked={incSock} onChange={(e) => setIncSock(e.target.checked)} />
+              Open Network Sockets
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.84rem', cursor: 'pointer' }}>
+              <input type="checkbox" checked={incLogs} onChange={(e) => setIncLogs(e.target.checked)} />
+              OS Auth / Security Logs
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.84rem', cursor: 'pointer' }}>
+              <input type="checkbox" checked={runAi} onChange={(e) => setRunAi(e.target.checked)} />
+              Trigger Full Ollama AI Pipeline
+            </label>
+          </div>
+
+          <div style={{ marginBottom: '14px' }}>
+            <label style={{ display: 'block', fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '5px' }}>
+              Auth Log Lookback Window: <strong className="mono">{logMinutes} minutes</strong>
+            </label>
+            <input
+              type="range"
+              min={5}
+              max={120}
+              step={5}
+              value={logMinutes}
+              onChange={(e) => setLogMinutes(Number(e.target.value))}
+              style={{ width: '100%', accentColor: '#10b981' }}
+            />
+          </div>
+
+          <button type="button" className="btn btn-primary" disabled={scraping} onClick={handleScrape}>
+            <Server size={15} />
+            {scraping ? 'Scraping Live Host...' : 'Scrape Live Host Now'}
+          </button>
+
+          {scrapeMsg && (
+            <div style={{ marginTop: '12px', padding: '10px 12px', borderRadius: '8px', background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.35)', color: '#6ee7b7', fontSize: '0.84rem' }}>
+              {scrapeMsg}
+            </div>
+          )}
+          {scrapeErr && (
+            <div style={{ marginTop: '12px', padding: '10px 12px', borderRadius: '8px', background: 'rgba(244, 63, 94, 0.12)', border: '1px solid rgba(244, 63, 94, 0.35)', color: '#fda4af', fontSize: '0.84rem' }}>
+              {scrapeErr}
+            </div>
+          )}
+        </div>
+      )}
+
+      {subTab === 'watch' && (
+        <div className="panel-card">
+          <div className="panel-card-header">
+            <h3 className="panel-title">SHA-256 Deduplicated Watch-Folder Poller</h3>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '12px', alignItems: 'end', marginBottom: '12px' }}>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.78rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Watch Directory Path</label>
+              <input className="input mono" value={watchDir} onChange={(e) => setWatchDir(e.target.value)} />
+            </div>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.84rem', paddingBottom: '7px' }}>
+              <input type="checkbox" checked={watchAi} onChange={(e) => setWatchAi(e.target.checked)} />
+              Auto-Trigger Full AI Case
+            </label>
+          </div>
+          <button type="button" className="btn btn-primary" disabled={scanning} onClick={handleWatchScan}>
+            <FolderSearch size={15} />
+            {scanning ? 'Scanning Directory...' : 'Scan Watch Folder Now'}
+          </button>
+          {watchMsg && (
+            <div style={{ marginTop: '12px', padding: '10px 12px', borderRadius: '8px', background: 'rgba(56, 189, 248, 0.1)', border: '1px solid rgba(56, 189, 248, 0.3)', color: '#bae6fd', fontSize: '0.84rem' }}>
+              {watchMsg}
+            </div>
+          )}
+          <div style={{ marginTop: '14px' }}>
+            <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>Continuous Daemon CLI Command:</div>
+            <CodeBlock lang="bash" code="python -m src.collectors.watch_folder --dir watch_drop --interval 10 --auto-investigate" />
+          </div>
+        </div>
+      )}
+
+      {subTab === 'webhook' && (
+        <div className="panel-card">
+          <div className="panel-card-header" style={{ flexWrap: 'wrap' }}>
+            <h3 className="panel-title">Webhook &amp; Syslog Ring Buffer ({feedEvents.length})</h3>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              <button type="button" className="btn btn-sm btn-primary" onClick={handleSendSampleWebhook}>
+                <Send size={13} /> Test Sample SSH Webhook
+              </button>
+              <button type="button" className="btn btn-sm" onClick={refreshFeed} disabled={loadingFeed}>
+                <RefreshCw size={13} /> Refresh
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm btn-danger"
+                onClick={async () => {
+                  await api.clearTelemetryFeed();
+                  setFeedEvents([]);
+                }}
+              >
+                <Trash2 size={13} /> Clear Buffer
+              </button>
+            </div>
+          </div>
+
+          {webhookStatus && (
+            <div style={{ marginBottom: '10px', padding: '8px 10px', borderRadius: '6px', background: 'rgba(16, 185, 129, 0.1)', color: '#6ee7b7', fontSize: '0.82rem' }}>
+              {webhookStatus}
+            </div>
+          )}
+
+          <CodeBlock
+            lang="bash"
+            code={`curl -X POST "http://localhost:8000/api/v1/ingest/webhook?auto_investigate=false" \\\n  -H "Content-Type: application/json" \\\n  -d '{"host":"prod-web-01","user":"root","source":"sshd","message":"Failed password for invalid user admin from 203.0.113.55"}'`}
+          />
+
+          {feedEvents.length > 0 ? (
+            <div style={{ overflowX: 'auto', maxHeight: '340px', marginTop: '12px' }}>
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>UTC Timestamp</th>
+                    <th>Source</th>
+                    <th>Host</th>
+                    <th>User</th>
+                    <th>IOC</th>
+                    <th>Details</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {feedEvents.map((ev, i) => (
+                    <tr key={i}>
+                      <td className="mono">{ev.timestamp}</td>
+                      <td><span className="chip">{ev.source_type}</span></td>
+                      <td className="mono">{ev.host || '—'}</td>
+                      <td className="mono">{ev.user || '—'}</td>
+                      <td>{ev.ioc_detected ? <span className="chip chip-ioc">{ev.ioc_detected}</span> : '—'}</td>
+                      <td>{ev.details}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p style={{ color: 'var(--text-muted)', fontSize: '0.84rem' }}>
+              Buffer empty. Click "Test Sample SSH Webhook" or POST JSON telemetry to <code>/api/v1/ingest/webhook</code>.
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
