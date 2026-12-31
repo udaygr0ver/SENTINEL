@@ -1,0 +1,216 @@
+from __future__ import annotations
+
+import io
+import os
+import re
+import shlex
+from typing import Any
+
+import paramiko
+
+from src.collectors.host_scraper import (
+    _HIGH_RISK_PORTS,
+    _IP_PORT_RE,
+    _is_external_ip,
+    parse_linux_journal_json,
+    parse_macos_unified_log_json,
+    parse_posix_lsof_output,
+    parse_posix_ps_output,
+)
+from src.parsers.linux_parser import parse_linux_log_text
+from src.parsers.sigma_scanner import scan_artifacts_with_sigma
+from src.schema import ForensicArtifact, utc_now_iso
+
+_HOST_RE = re.compile(r"^[A-Za-z0-9._:\-]+$")
+_USER_RE = re.compile(r"^[A-Za-z0-9._\-]+$")
+
+
+def _load_inline_pkey(private_key_pem: str) -> paramiko.PKey:
+    buf = io.StringIO(private_key_pem.strip())
+    for key_cls in (paramiko.Ed25519Key, paramiko.ECDSAKey, paramiko.RSAKey):
+        try:
+            buf.seek(0)
+            return key_cls.from_private_key(buf)
+        except Exception:
+            continue
+    raise ValueError("Unsupported or invalid private key format (expected PEM Ed25519/ECDSA/RSA).")
+
+
+def parse_ss_output(out: str, hostname: str, limit: int = 80) -> list[ForensicArtifact]:
+    """Parse Linux `ss -tupna` or `netstat -tunap` socket table into HOST_NETSTAT ForensicArtifacts."""
+    now_iso = utc_now_iso()
+    artifacts: list[ForensicArtifact] = []
+    for line in out.splitlines():
+        clean = line.strip()
+        if not clean or clean.startswith(("Netid", "Proto", "Active")):
+            continue
+        cols = clean.split()
+        if len(cols) < 5:
+            continue
+        proto = cols[0]
+        state = cols[1] if cols[0].lower().startswith(("tcp", "udp", "raw")) and cols[1].isalpha() else "ACTIVE"
+        # Heuristic extract local -> peer IP:port pairs from row
+        matches = _IP_PORT_RE.findall(clean)
+        ioc = None
+        if len(matches) >= 2:
+            rem_ip, rem_port = matches[1][0].strip("[]"), matches[1][1]
+            if rem_ip not in ("0.0.0.0", "*", "::") and (rem_port in _HIGH_RISK_PORTS or _is_external_ip(rem_ip)):
+                ioc = rem_ip
+        artifacts.append(
+            ForensicArtifact(
+                timestamp=now_iso,
+                source_type="HOST_NETSTAT",
+                host=hostname,
+                user="NETWORK",
+                details=f"Remote Socket [{proto} {state}]: {clean[:240]}",
+                ioc_detected=ioc,
+            )
+        )
+    flagged = [a for a in artifacts if a.ioc_detected]
+    normal = [a for a in artifacts if not a.ioc_detected]
+    return (flagged + normal)[:limit]
+
+
+def _exec_ssh(client: paramiko.SSHClient, cmd: str, timeout: int = 12) -> tuple[int, str, str]:
+    _, stdout, stderr = client.exec_command(cmd, timeout=timeout)
+    rc = stdout.channel.recv_exit_status()
+    out = stdout.read().decode("utf-8", errors="replace")
+    err = stderr.read().decode("utf-8", errors="replace")
+    return rc, out, err
+
+
+def collect_remote_ssh_telemetry(
+    host: str,
+    username: str,
+    port: int = 22,
+    password: str | None = None,
+    key_path: str | None = None,
+    private_key_pem: str | None = None,
+    include_processes: bool = True,
+    include_sockets: bool = True,
+    include_logs: bool = True,
+    log_minutes: int = 15,
+    custom_log_path: str | None = None,
+    timeout: int = 12,
+) -> dict[str, Any]:
+    """Connect to a remote device over SSH (read-only) and normalize process, socket, and auth telemetry."""
+    clean_host = (host or "").strip()
+    clean_user = (username or "").strip()
+    if not clean_host or not _HOST_RE.fullmatch(clean_host):
+        raise ValueError("Invalid SSH target host or IP address.")
+    if not clean_user or not _USER_RE.fullmatch(clean_user):
+        raise ValueError("Invalid SSH username.")
+    if not (1 <= int(port) <= 65535):
+        raise ValueError("SSH port must be between 1 and 65535.")
+
+    client = paramiko.SSHClient()
+    client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+
+    connect_kwargs: dict[str, Any] = {
+        "hostname": clean_host,
+        "port": int(port),
+        "username": clean_user,
+        "timeout": timeout,
+        "banner_timeout": timeout,
+        "auth_timeout": timeout,
+    }
+    if private_key_pem and private_key_pem.strip():
+        connect_kwargs["pkey"] = _load_inline_pkey(private_key_pem)
+        connect_kwargs["look_for_keys"] = False
+        connect_kwargs["allow_agent"] = False
+    elif key_path and key_path.strip():
+        resolved_key = os.path.expanduser(key_path.strip())
+        if not os.path.isfile(resolved_key):
+            raise ValueError(f"SSH key file not found: {resolved_key}")
+        connect_kwargs["key_filename"] = resolved_key
+    if password:
+        connect_kwargs["password"] = password
+
+    all_artifacts: list[ForensicArtifact] = []
+    sources: dict[str, int] = {"processes": 0, "network_sockets": 0, "auth_security_logs": 0, "sigma_matches": 0}
+    warnings: list[str] = []
+
+    try:
+        client.connect(**connect_kwargs)
+        _, ident_out, _ = _exec_ssh(client, "uname -s && hostname")
+        ident_lines = [ln.strip() for ln in ident_out.splitlines() if ln.strip()]
+        remote_os = ident_lines[0] if len(ident_lines) >= 1 else "Linux"
+        remote_hostname = ident_lines[1] if len(ident_lines) >= 2 else clean_host
+
+        if include_processes:
+            rc, ps_out, ps_err = _exec_ssh(client, "ps -eo pid,user,command")
+            if rc == 0 and ps_out.strip():
+                procs = parse_posix_ps_output(ps_out, remote_hostname)
+                all_artifacts.extend(procs)
+                sources["processes"] = len(procs)
+            else:
+                warnings.append(f"Remote process scrape failed: {ps_err.strip() or f'exit {rc}'}")
+
+        if include_sockets:
+            rc, lsof_out, _ = _exec_ssh(client, "lsof -i -n -P 2>/dev/null")
+            if rc == 0 and len(lsof_out.splitlines()) > 1:
+                socks = parse_posix_lsof_output(lsof_out, remote_hostname)
+            else:
+                rc2, ss_out, ss_err = _exec_ssh(client, "ss -tupna 2>/dev/null || netstat -tunap 2>/dev/null")
+                if rc2 == 0 and ss_out.strip():
+                    socks = parse_ss_output(ss_out, remote_hostname)
+                else:
+                    socks = []
+                    warnings.append(f"Remote socket scrape unavailable: {ss_err.strip() or 'lsof/ss/netstat failed'}")
+            all_artifacts.extend(socks)
+            sources["network_sockets"] = len(socks)
+
+        if include_logs:
+            log_arts: list[ForensicArtifact] = []
+            if custom_log_path and custom_log_path.strip():
+                qpath = shlex.quote(custom_log_path.strip())
+                rc_c, out_c, err_c = _exec_ssh(client, f"tail -n 200 {qpath}")
+                if rc_c == 0 and out_c.strip():
+                    log_arts.extend(parse_linux_log_text(out_c, default_host=remote_hostname))
+                else:
+                    warnings.append(f"Custom log path unreadable ({custom_log_path}): {err_c.strip() or f'exit {rc_c}'}")
+            elif remote_os == "Darwin":
+                pred = (
+                    'process == "sshd" OR process == "sudo" OR process == "su" OR process == "login" '
+                    'OR eventMessage CONTAINS[c] "authentication failure" OR eventMessage CONTAINS[c] "failed password"'
+                )
+                cmd = f"/usr/bin/log show --last {int(log_minutes)}m --style json --predicate {shlex.quote(pred)}"
+                rc_m, out_m, err_m = _exec_ssh(client, cmd, timeout=15)
+                if rc_m == 0 and out_m.strip():
+                    parsed_mac, mac_w = parse_macos_unified_log_json(out_m, remote_hostname)
+                    log_arts.extend(parsed_mac)
+                    if mac_w:
+                        warnings.append(mac_w)
+                elif rc_m != 0:
+                    warnings.append(f"Remote macOS log note: {err_m.strip() or f'exit {rc_m}'}")
+            else:
+                for p in ("/var/log/auth.log", "/var/log/secure", "/var/log/syslog", "/var/log/audit/audit.log"):
+                    rc_l, out_l, _ = _exec_ssh(client, f"test -r {shlex.quote(p)} && tail -n 120 {shlex.quote(p)}")
+                    if rc_l == 0 and out_l.strip():
+                        log_arts.extend(parse_linux_log_text(out_l, default_host=remote_hostname))
+                if not log_arts:
+                    rc_j, out_j, err_j = _exec_ssh(client, "journalctl -n 60 -o json --no-pager 2>/dev/null")
+                    if rc_j == 0 and out_j.strip():
+                        log_arts.extend(parse_linux_journal_json(out_j, remote_hostname))
+                    else:
+                        warnings.append(f"Remote auth logs unreadable (may need sudo/adm privileges): {err_j.strip()}")
+
+            log_arts = log_arts[-80:]
+            all_artifacts.extend(log_arts)
+            sources["auth_security_logs"] = len(log_arts)
+    finally:
+        client.close()
+
+    sigma_hits = scan_artifacts_with_sigma(all_artifacts)
+    all_artifacts.extend(sigma_hits)
+    sources["sigma_matches"] = len(sigma_hits)
+
+    return {
+        "target_host": clean_host,
+        "remote_os": remote_os,
+        "hostname": remote_hostname,
+        "collected_at": utc_now_iso(),
+        "artifacts": all_artifacts,
+        "sources": sources,
+        "warnings": warnings,
+    }

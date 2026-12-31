@@ -163,3 +163,65 @@ export interface WatchScanResponse {
   sigma_hits: number;
   case_id?: string | null;
 }
+
+export interface SSHCollectPayload {
+  host: string;
+  username: string;
+  port: number;
+  password?: string;
+  key_path?: string;
+  private_key_pem?: string;
+  include_processes: boolean;
+  include_sockets: boolean;
+  include_logs: boolean;
+  log_minutes: number;
+  custom_log_path?: string;
+  auto_investigate: boolean;
+  llm_model: string;
+}
+
+export interface SSHCollectResponse {
+  target_host: string;
+  remote_os: string;
+  hostname: string;
+  collected_at: string;
+  sources: {
+    processes: number;
+    network_sockets: number;
+    auth_security_logs: number;
+    sigma_matches: number;
+  };
+  warnings: string[];
+  artifacts_count: number;
+  artifacts: ForensicArtifact[];
+  case_id?: string | null;
+}
+
+export interface CloudCollectPayload {
+  provider: 'aws' | 'azure';
+  lookback_hours: number;
+  max_events: number;
+  auto_investigate: boolean;
+  llm_model: string;
+  aws_access_key_id?: string;
+  aws_secret_access_key?: string;
+  aws_session_token?: string;
+  aws_region?: string;
+  azure_subscription_id?: string;
+  azure_bearer_token?: string;
+  azure_tenant_id?: string;
+  azure_client_id?: string;
+  azure_client_secret?: string;
+}
+
+export interface CloudCollectResponse {
+  provider: string;
+  region?: string;
+  subscription_id?: string;
+  collected_at: string;
+  raw_events_count: number;
+  sigma_matches: number;
+  artifacts_count: number;
+  artifacts: ForensicArtifact[];
+  case_id?: string | null;
+}

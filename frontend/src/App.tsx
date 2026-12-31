@@ -5,6 +5,7 @@ import {
   BookOpen,
   CheckCircle2,
   Clock,
+  Cloud,
   FolderKanban,
   KeyRound,
   Lock,
@@ -14,6 +15,7 @@ import {
   Shield,
   ShieldCheck,
   Sparkles,
+  Terminal,
   Trash2,
   UploadCloud,
 } from 'lucide-react';
@@ -21,6 +23,7 @@ import { api } from './api';
 import { BenchmarkEmulationView } from './components/BenchmarkEmulationView';
 import { InvestigationResults } from './components/InvestigationResults';
 import { LiveCollectorView } from './components/LiveCollectorView';
+import { RemoteAcquisitionPanel } from './components/RemoteAcquisitionPanel';
 import type { CaseDetail, CaseProgress, CaseSummary, SystemStatus } from './types';
 
 type NavMode = 'investigate' | 'collector' | 'cases' | 'benchmark' | 'rules';
@@ -47,6 +50,7 @@ export default function App() {
   const [abuseKey, setAbuseKey] = useState('');
 
   // Investigation upload & per-mode active results
+  const [ingestSource, setIngestSource] = useState<'upload' | 'ssh' | 'cloud'>('upload');
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [dragOver, setDragOver] = useState(false);
   const [activeCaseId, setActiveCaseId] = useState<string | null>(null);
@@ -281,7 +285,7 @@ export default function App() {
               <div>
                 <h1 className="hero-h1">Autonomous Digital Forensics &amp; Incident Response</h1>
                 <p className="hero-desc">
-                  Upload multi-domain captures or trigger the bundled APT attack trace. Deterministic YARA/Sigma scanners, recursive Base64/UTF-16LE decoding, and local ChromaDB MITRE ATT&amp;CK grounding execute prior to LangGraph multi-agent correlation.
+                  Upload forensic captures, connect to a remote device via SSH, or pull AWS CloudTrail &amp; Azure Activity Logs. Deterministic YARA/Sigma scanners, recursive Base64/UTF-16LE decoding, and local ChromaDB MITRE ATT&amp;CK grounding execute prior to LangGraph multi-agent correlation.
                 </p>
               </div>
               <div style={{ display: 'flex', gap: '8px', flexShrink: 0, flexWrap: 'wrap' }}>
@@ -292,72 +296,119 @@ export default function App() {
             </div>
 
             <div className="panel-card">
-              <input
-                ref={fileInputRef}
-                type="file"
-                multiple
-                accept=".evtx,.pcap,.pcapng,.cap,.raw,.mem,.vmem,.eml,.log,.audit,.json,.jsonl"
-                style={{ display: 'none' }}
-                onChange={(e) => {
-                  const files = Array.from(e.target.files || []);
-                  if (files.length) setSelectedFiles(files);
-                }}
-              />
-              <div
-                className={`dropzone ${dragOver ? 'drag-over' : ''}`}
-                onClick={() => fileInputRef.current?.click()}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setDragOver(true);
-                }}
-                onDragLeave={() => setDragOver(false)}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setDragOver(false);
-                  const files = Array.from(e.dataTransfer.files || []);
-                  if (files.length) setSelectedFiles(files);
-                }}
-              >
-                <UploadCloud size={28} color="#38bdf8" style={{ marginBottom: '8px' }} />
-                <div style={{ fontWeight: 700, fontSize: '0.95rem' }}>
-                  Drop forensic artifacts here or click to browse
-                </div>
-                <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
-                  Supports EVTX, PCAP/PCAPNG, Volatility Memory Images, EML Phishing, Linux Auditd/Syslog, AWS CloudTrail &amp; Azure Logs
-                </div>
+              <div className="tabs-bar" style={{ marginBottom: '16px' }}>
+                <button
+                  type="button"
+                  className={`tab-btn ${ingestSource === 'upload' ? 'active' : ''}`}
+                  onClick={() => setIngestSource('upload')}
+                >
+                  <UploadCloud size={14} /> Upload Artifacts
+                </button>
+                <button
+                  type="button"
+                  className={`tab-btn ${ingestSource === 'ssh' ? 'active' : ''}`}
+                  onClick={() => setIngestSource('ssh')}
+                >
+                  <Terminal size={14} /> Remote Device (SSH)
+                </button>
+                <button
+                  type="button"
+                  className={`tab-btn ${ingestSource === 'cloud' ? 'active' : ''}`}
+                  onClick={() => setIngestSource('cloud')}
+                >
+                  <Cloud size={14} /> Cloud Providers (AWS / Azure)
+                </button>
               </div>
 
-              {selectedFiles.length > 0 && (
-                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '10px', marginTop: '14px' }}>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                    {selectedFiles.map((f) => (
-                      <span key={f.name} className="chip">{f.name} ({Math.max(1, Math.round(f.size / 1024))} KB)</span>
-                    ))}
+              {ingestSource === 'upload' && (
+                <>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    multiple
+                    accept=".evtx,.pcap,.pcapng,.cap,.raw,.mem,.vmem,.eml,.log,.audit,.json,.jsonl"
+                    style={{ display: 'none' }}
+                    onChange={(e) => {
+                      const files = Array.from(e.target.files || []);
+                      if (files.length) setSelectedFiles(files);
+                    }}
+                  />
+                  <div
+                    className={`dropzone ${dragOver ? 'drag-over' : ''}`}
+                    onClick={() => fileInputRef.current?.click()}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setDragOver(true);
+                    }}
+                    onDragLeave={() => setDragOver(false)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setDragOver(false);
+                      const files = Array.from(e.dataTransfer.files || []);
+                      if (files.length) setSelectedFiles(files);
+                    }}
+                  >
+                    <UploadCloud size={28} color="#38bdf8" style={{ marginBottom: '8px' }} />
+                    <div style={{ fontWeight: 700, fontSize: '0.95rem' }}>
+                      Drop forensic artifacts here or click to browse
+                    </div>
+                    <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
+                      Supports EVTX, PCAP/PCAPNG, Volatility Memory Images, EML Phishing, Linux Auditd/Syslog, AWS CloudTrail &amp; Azure Logs
+                    </div>
                   </div>
-                  <div style={{ display: 'flex', gap: '8px' }}>
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      onClick={() => {
-                        setSelectedFiles([]);
-                        setActiveCase(null);
-                        setProgress(null);
-                        setActiveCaseId(null);
-                      }}
-                    >
-                      <Trash2 size={13} /> Clear
-                    </button>
-                    <button type="button" className="btn btn-primary" disabled={submitting} onClick={handleRunAnalysis}>
-                      <Play size={14} /> Run Investigation ({selectedFiles.length})
-                    </button>
-                  </div>
-                </div>
+
+                  {selectedFiles.length > 0 && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '10px', marginTop: '14px' }}>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                        {selectedFiles.map((f) => (
+                          <span key={f.name} className="chip">{f.name} ({Math.max(1, Math.round(f.size / 1024))} KB)</span>
+                        ))}
+                      </div>
+                      <div style={{ display: 'flex', gap: '8px' }}>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => {
+                            setSelectedFiles([]);
+                            setActiveCase(null);
+                            setProgress(null);
+                            setActiveCaseId(null);
+                          }}
+                        >
+                          <Trash2 size={13} /> Clear
+                        </button>
+                        <button type="button" className="btn btn-primary" disabled={submitting} onClick={handleRunAnalysis}>
+                          <Play size={14} /> Run Investigation ({selectedFiles.length})
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {submitError && (
+                    <div style={{ marginTop: '12px', padding: '10px 12px', borderRadius: '8px', background: 'rgba(244, 63, 94, 0.12)', border: '1px solid rgba(244, 63, 94, 0.35)', color: '#fda4af', fontSize: '0.84rem' }}>
+                      {submitError}
+                    </div>
+                  )}
+                </>
               )}
 
-              {submitError && (
-                <div style={{ marginTop: '12px', padding: '10px 12px', borderRadius: '8px', background: 'rgba(244, 63, 94, 0.12)', border: '1px solid rgba(244, 63, 94, 0.35)', color: '#fda4af', fontSize: '0.84rem' }}>
-                  {submitError}
-                </div>
+              {ingestSource !== 'upload' && (
+                <RemoteAcquisitionPanel
+                  mode={ingestSource}
+                  llmModel={llmModel}
+                  onCaseStarted={(cid) => {
+                    setSubmitError('');
+                    setActiveCase(null);
+                    setProgress(null);
+                    setActiveCaseId(cid);
+                  }}
+                  onInstantSnapshot={(snap) => {
+                    setSubmitError('');
+                    setActiveCaseId(null);
+                    setProgress(null);
+                    setActiveCase(snap);
+                  }}
+                />
               )}
             </div>
 

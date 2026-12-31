@@ -52,6 +52,134 @@ def _run_cmd(cmd: list[str], timeout: int = 8) -> tuple[int, str, str]:
         return 1, "", str(exc)
 
 
+def parse_posix_ps_output(out: str, hostname: str, limit: int = 100) -> list[ForensicArtifact]:
+    """Parse output of POSIX `ps -eo pid,user,command` into prioritized ForensicArtifacts."""
+    now_iso = utc_now_iso()
+    lines = out.splitlines()[1:]  # skip header
+    parsed: list[ForensicArtifact] = []
+    for line in lines:
+        parts = line.strip().split(None, 2)
+        if len(parts) < 3:
+            continue
+        pid, user, cmdline = parts
+        is_susp = _is_suspicious_cmdline(cmdline)
+        parsed.append(
+            ForensicArtifact(
+                timestamp=now_iso,
+                source_type="HOST_PROCESS",
+                host=hostname,
+                user=user,
+                details=f"Process PID {pid}: {cmdline[:300]}",
+                ioc_detected=cmdline.split()[0] if is_susp else None,
+            )
+        )
+
+    flagged = [a for a in parsed if a.ioc_detected]
+    normal = [a for a in parsed if not a.ioc_detected]
+    return (flagged + normal)[:limit]
+
+
+def parse_posix_lsof_output(out: str, hostname: str, limit: int = 80) -> list[ForensicArtifact]:
+    """Parse output of `lsof -i -n -P` into prioritized HOST_NETSTAT ForensicArtifacts."""
+    now_iso = utc_now_iso()
+    artifacts: list[ForensicArtifact] = []
+    seen = set()
+    for line in out.splitlines()[1:]:
+        cols = line.split()
+        if len(cols) < 9:
+            continue
+        cmd_name, pid, user, node = cols[0], cols[1], cols[2], cols[7]
+        name_field = " ".join(cols[8:])
+        if "->" not in name_field and "(LISTEN)" not in name_field:
+            continue
+
+        ioc = None
+        if "->" in name_field:
+            remote_part = name_field.split("->", 1)[1].split()[0]
+            m = _IP_PORT_RE.search(remote_part)
+            if m:
+                rem_ip, rem_port = m.group(1).strip("[]"), m.group(2)
+                if rem_port in _HIGH_RISK_PORTS or _is_external_ip(rem_ip):
+                    ioc = rem_ip
+
+        dedup_key = (cmd_name, name_field)
+        if dedup_key in seen:
+            continue
+        seen.add(dedup_key)
+
+        artifacts.append(
+            ForensicArtifact(
+                timestamp=now_iso,
+                source_type="HOST_NETSTAT",
+                host=hostname,
+                user=user,
+                details=f"Live Socket {cmd_name} (PID {pid}) [{node}]: {name_field}",
+                ioc_detected=ioc,
+            )
+        )
+
+    flagged = [a for a in artifacts if a.ioc_detected]
+    normal = [a for a in artifacts if not a.ioc_detected]
+    return (flagged + normal)[:limit]
+
+
+def parse_macos_unified_log_json(out: str, hostname: str, limit: int = 60) -> tuple[list[ForensicArtifact], str | None]:
+    """Parse macOS `/usr/bin/log show --style json` output into ForensicArtifacts."""
+    artifacts: list[ForensicArtifact] = []
+    if not out.strip():
+        return artifacts, None
+    try:
+        events = json.loads(out)
+        if isinstance(events, list):
+            for ev in events[-limit:]:
+                raw_ts = str(ev.get("timestamp", ""))
+                iso_ts = raw_ts[:19].replace(" ", "T") + "Z" if len(raw_ts) >= 19 else utc_now_iso()
+                msg = str(ev.get("eventMessage", "")).strip()
+                proc = str(ev.get("processImagePath", "macos")).rsplit("/", 1)[-1]
+                low = msg.lower()
+                ioc = "auth_failure" if any(k in low for k in ("fail", "denied", "invalid", "incorrect")) else None
+                artifacts.append(
+                    ForensicArtifact(
+                        timestamp=iso_ts,
+                        source_type="HOST_MACOS_UNIFIED_LOG",
+                        host=hostname,
+                        user=str(ev.get("userID", "UNKNOWN")),
+                        details=f"macOS [{proc}]: {msg[:260]}",
+                        ioc_detected=ioc,
+                    )
+                )
+        return artifacts, None
+    except json.JSONDecodeError as exc:
+        return [], f"macOS Unified Log JSON parse error: {exc}"
+
+
+def parse_linux_journal_json(out: str, hostname: str, limit: int = 60) -> list[ForensicArtifact]:
+    """Parse Linux `journalctl -o json` lines into ForensicArtifacts."""
+    artifacts: list[ForensicArtifact] = []
+    for line in out.splitlines()[-limit:]:
+        try:
+            ev = json.loads(line)
+            msg = str(ev.get("MESSAGE", ""))
+            if not msg:
+                continue
+            proc = str(ev.get("SYSLOG_IDENTIFIER", ev.get("_COMM", "systemd")))
+            low = msg.lower()
+            ioc = "auth_failure" if ("failed password" in low or "authentication failure" in low) else None
+            artifacts.append(
+                ForensicArtifact(
+                    timestamp=utc_now_iso(),
+                    source_type="HOST_LINUX_JOURNAL",
+                    host=hostname,
+                    user="LOCAL",
+                    details=f"journald [{proc}]: {msg[:260]}",
+                    ioc_detected=ioc,
+                )
+            )
+        except json.JSONDecodeError:
+            continue
+    return artifacts
+
+
 def collect_processes(limit: int = 100) -> tuple[list[ForensicArtifact], str | None]:
     """Safely collect running process command lines from the local host."""
     sys_name = platform.system()
@@ -90,30 +218,7 @@ def collect_processes(limit: int = 100) -> tuple[list[ForensicArtifact], str | N
     rc, out, err = _run_cmd(["ps", "-eo", "pid,user,command"])
     if rc != 0:
         return [], f"Process scrape failed: {err.strip()}"
-
-    lines = out.splitlines()[1:]  # skip header
-    # Prioritize suspicious commands first, then normal processes up to limit
-    parsed: list[ForensicArtifact] = []
-    for line in lines:
-        parts = line.strip().split(None, 2)
-        if len(parts) < 3:
-            continue
-        pid, user, cmdline = parts
-        is_susp = _is_suspicious_cmdline(cmdline)
-        parsed.append(
-            ForensicArtifact(
-                timestamp=now_iso,
-                source_type="HOST_PROCESS",
-                host=hostname,
-                user=user,
-                details=f"Process PID {pid}: {cmdline[:300]}",
-                ioc_detected=cmdline.split()[0] if is_susp else None,
-            )
-        )
-
-    flagged = [a for a in parsed if a.ioc_detected]
-    normal = [a for a in parsed if not a.ioc_detected]
-    return (flagged + normal)[:limit], None
+    return parse_posix_ps_output(out, hostname, limit=limit), None
 
 
 def collect_network_sockets(limit: int = 80) -> tuple[list[ForensicArtifact], str | None]:
@@ -155,45 +260,7 @@ def collect_network_sockets(limit: int = 80) -> tuple[list[ForensicArtifact], st
     rc, out, err = _run_cmd(["lsof", "-i", "-n", "-P"])
     if rc != 0:
         return [], f"Socket scrape note: {err.strip()}"
-
-    seen = set()
-    for line in out.splitlines()[1:]:
-        cols = line.split()
-        if len(cols) < 9:
-            continue
-        cmd_name, pid, user, node = cols[0], cols[1], cols[2], cols[7]
-        name_field = " ".join(cols[8:])
-        if "->" not in name_field and "(LISTEN)" not in name_field:
-            continue
-
-        ioc = None
-        if "->" in name_field:
-            remote_part = name_field.split("->", 1)[1].split()[0]
-            m = _IP_PORT_RE.search(remote_part)
-            if m:
-                rem_ip, rem_port = m.group(1).strip("[]"), m.group(2)
-                if rem_port in _HIGH_RISK_PORTS or _is_external_ip(rem_ip):
-                    ioc = rem_ip
-
-        dedup_key = (cmd_name, name_field)
-        if dedup_key in seen:
-            continue
-        seen.add(dedup_key)
-
-        artifacts.append(
-            ForensicArtifact(
-                timestamp=now_iso,
-                source_type="HOST_NETSTAT",
-                host=hostname,
-                user=user,
-                details=f"Live Socket {cmd_name} (PID {pid}) [{node}]: {name_field}",
-                ioc_detected=ioc,
-            )
-        )
-
-    flagged = [a for a in artifacts if a.ioc_detected]
-    normal = [a for a in artifacts if not a.ioc_detected]
-    return (flagged + normal)[:limit], None
+    return parse_posix_lsof_output(out, hostname, limit=limit), None
 
 
 def collect_os_auth_logs(minutes: int = 15, limit: int = 60) -> tuple[list[ForensicArtifact], str | None]:
@@ -215,28 +282,10 @@ def collect_os_auth_logs(minutes: int = 15, limit: int = 60) -> tuple[list[Foren
             timeout=10,
         )
         if rc == 0 and out.strip():
-            try:
-                events = json.loads(out)
-                if isinstance(events, list):
-                    for ev in events[-limit:]:
-                        raw_ts = str(ev.get("timestamp", ""))
-                        iso_ts = raw_ts[:19].replace(" ", "T") + "Z" if len(raw_ts) >= 19 else utc_now_iso()
-                        msg = str(ev.get("eventMessage", "")).strip()
-                        proc = str(ev.get("processImagePath", "macos")).rsplit("/", 1)[-1]
-                        low = msg.lower()
-                        ioc = "auth_failure" if any(k in low for k in ("fail", "denied", "invalid", "incorrect")) else None
-                        artifacts.append(
-                            ForensicArtifact(
-                                timestamp=iso_ts,
-                                source_type="HOST_MACOS_UNIFIED_LOG",
-                                host=hostname,
-                                user=str(ev.get("userID", "UNKNOWN")),
-                                details=f"macOS [{proc}]: {msg[:260]}",
-                                ioc_detected=ioc,
-                            )
-                        )
-            except json.JSONDecodeError as exc:
-                warnings.append(f"macOS Unified Log JSON parse error: {exc}")
+            parsed_mac, mac_warn = parse_macos_unified_log_json(out, hostname, limit=limit)
+            artifacts.extend(parsed_mac)
+            if mac_warn:
+                warnings.append(mac_warn)
         elif rc != 0:
             warnings.append(f"macOS Unified Log note: {err.strip() or f'exit code {rc}'}")
 
@@ -256,27 +305,7 @@ def collect_os_auth_logs(minutes: int = 15, limit: int = 60) -> tuple[list[Foren
         if not artifacts:
             rc, out, _ = _run_cmd(["journalctl", "-n", str(limit), "-o", "json", "--no-pager"], timeout=8)
             if rc == 0 and out.strip():
-                for line in out.splitlines():
-                    try:
-                        ev = json.loads(line)
-                        msg = str(ev.get("MESSAGE", ""))
-                        if not msg:
-                            continue
-                        proc = str(ev.get("SYSLOG_IDENTIFIER", ev.get("_COMM", "systemd")))
-                        low = msg.lower()
-                        ioc = "auth_failure" if ("failed password" in low or "authentication failure" in low) else None
-                        artifacts.append(
-                            ForensicArtifact(
-                                timestamp=utc_now_iso(),
-                                source_type="HOST_LINUX_JOURNAL",
-                                host=hostname,
-                                user="LOCAL",
-                                details=f"journald [{proc}]: {msg[:260]}",
-                                ioc_detected=ioc,
-                            )
-                        )
-                    except json.JSONDecodeError:
-                        continue
+                artifacts.extend(parse_linux_journal_json(out, hostname, limit=limit))
 
     elif sys_name == "Windows":
         rc, out, err = _run_cmd(["wevtutil", "qe", "Security", f"/c:{min(limit, 50)}", "/f:RenderedText", "/rd:true"])

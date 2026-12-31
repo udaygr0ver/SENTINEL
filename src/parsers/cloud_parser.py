@@ -136,22 +136,28 @@ def _load_records(file_path: str) -> list[dict[str, Any]]:
     return []
 
 
+def parse_cloud_records(records: list[dict[str, Any]]) -> list[ForensicArtifact]:
+    """Normalizes a list of AWS CloudTrail or Azure Activity Log JSON records into ForensicArtifacts."""
+    artifacts: list[ForensicArtifact] = []
+    for rec in records:
+        if not isinstance(rec, dict):
+            continue
+        if "eventName" in rec and ("eventSource" in rec or "userIdentity" in rec):
+            art = _normalize_aws_record(rec)
+        elif "operationName" in rec or "callerIpAddress" in rec or "resourceId" in rec:
+            art = _normalize_azure_record(rec)
+        else:
+            art = None
+        if art:
+            artifacts.append(art)
+    return artifacts
+
+
 def parse_cloud_logs(file_path: str) -> list[ForensicArtifact]:
     """Parses AWS CloudTrail and Azure Activity Log JSON/JSONL files into ForensicArtifacts."""
-    artifacts: list[ForensicArtifact] = []
     try:
         records = _load_records(file_path)
-        for rec in records:
-            if "eventName" in rec and ("eventSource" in rec or "userIdentity" in rec):
-                art = _normalize_aws_record(rec)
-            elif "operationName" in rec or "callerIpAddress" in rec or "resourceId" in rec:
-                art = _normalize_azure_record(rec)
-            else:
-                art = None
-
-            if art:
-                artifacts.append(art)
+        return parse_cloud_records(records)
     except Exception as e:
         print(f"Error parsing Cloud logs {file_path}: {e}")
-
-    return artifacts
+        return []

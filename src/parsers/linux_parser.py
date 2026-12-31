@@ -99,108 +99,116 @@ def _parse_auditd_line(line: str) -> ForensicArtifact | None:
     return None
 
 
-def parse_linux_logs(file_path: str) -> list[ForensicArtifact]:
-    """Parses Linux auditd (audit.log) and syslog/auth.log files into ForensicArtifacts."""
+def parse_linux_log_text(raw_text: str, default_host: str = "LINUX_HOST") -> list[ForensicArtifact]:
+    """Parses Linux auditd and syslog/auth.log text content into ForensicArtifacts."""
     artifacts: list[ForensicArtifact] = []
     failed_ssh_ips: Counter[str] = Counter()
 
-    try:
-        with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
-            for raw_line in f:
-                line = raw_line.strip()
-                if not line:
-                    continue
+    for raw_line in raw_text.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
 
-                if "type=" in line and "msg=audit(" in line:
-                    art = _parse_auditd_line(line)
-                    if art:
-                        artifacts.append(art)
-                    continue
+        if "type=" in line and "msg=audit(" in line:
+            art = _parse_auditd_line(line)
+            if art:
+                if art.host == "LINUX_HOST" and default_host != "LINUX_HOST":
+                    art.host = default_host
+                artifacts.append(art)
+            continue
 
-                m = _SYSLOG_LINE_RE.match(line)
-                if not m:
-                    continue
+        m = _SYSLOG_LINE_RE.match(line)
+        if not m:
+            continue
 
-                raw_ts, host, proc, msg = m.groups()
-                ts = _parse_syslog_timestamp(raw_ts)
-                proc = proc.strip()
+        raw_ts, host, proc, msg = m.groups()
+        ts = _parse_syslog_timestamp(raw_ts)
+        proc = proc.strip()
 
-                # 1. SSH Authentication Events
-                if "sshd" in proc and ("Failed password" in msg or "Invalid user" in msg):
-                    ip_match = _IP_RE.search(msg)
-                    src_ip = ip_match.group(0) if ip_match else None
-                    user_m = re.search(r"for (?:invalid user )?(\S+)", msg)
-                    user = user_m.group(1) if user_m else "UNKNOWN"
-                    if src_ip:
-                        failed_ssh_ips[src_ip] += 1
-                    artifacts.append(
-                        ForensicArtifact(
-                            timestamp=ts,
-                            source_type="LINUX_SYSLOG_AUTH_FAIL",
-                            host=host,
-                            user=user,
-                            details=f"SSH Failed Auth: {msg}",
-                            ioc_detected=src_ip,
-                        )
-                    )
-                elif "sshd" in proc and "Accepted " in msg:
-                    ip_match = _IP_RE.search(msg)
-                    user_m = re.search(r"for (\S+) from", msg)
-                    artifacts.append(
-                        ForensicArtifact(
-                            timestamp=ts,
-                            source_type="LINUX_SYSLOG_AUTH_SUCCESS",
-                            host=host,
-                            user=user_m.group(1) if user_m else "UNKNOWN",
-                            details=f"SSH Logon: {msg}",
-                            ioc_detected=ip_match.group(0) if ip_match else None,
-                        )
-                    )
-                # 2. Sudo Escalation
-                elif "sudo" in proc and "COMMAND=" in msg:
-                    user_m = re.match(r"^\s*(\S+)\s*:", msg)
-                    cmd_m = re.search(r"COMMAND=(.+)$", msg)
-                    cmd = cmd_m.group(1) if cmd_m else msg
-                    suspicious = any(s in cmd.lower() for s in _SUSPICIOUS_CMDS) or "/bin/sh" in cmd or "/bin/bash" in cmd
-                    ip_match = _IP_RE.search(cmd)
-                    artifacts.append(
-                        ForensicArtifact(
-                            timestamp=ts,
-                            source_type="LINUX_SYSLOG_SUDO",
-                            host=host,
-                            user=user_m.group(1) if user_m else "UNKNOWN",
-                            details=f"Sudo Command: {cmd}",
-                            ioc_detected=ip_match.group(0) if ip_match else (cmd.split()[0] if suspicious else None),
-                        )
-                    )
-                # 3. User / Persistence creation
-                elif any(p in proc for p in ("useradd", "usermod", "CRON")) or any(s in msg.lower() for s in _SUSPICIOUS_CMDS):
-                    ip_match = _IP_RE.search(msg)
-                    artifacts.append(
-                        ForensicArtifact(
-                            timestamp=ts,
-                            source_type="LINUX_SYSLOG_SYSTEM",
-                            host=host,
-                            user="root",
-                            details=f"{proc}: {msg}",
-                            ioc_detected=ip_match.group(0) if ip_match else None,
-                        )
-                    )
-
-        # Flag brute-force bursts (>= 5 failed SSH attempts)
-        for src_ip, count in failed_ssh_ips.items():
-            if count >= 5:
-                artifacts.append(
-                    ForensicArtifact(
-                        timestamp=utc_now_iso(),
-                        source_type="LINUX_SSH_BRUTEFORCE",
-                        host="LINUX_HOST",
-                        user="UNKNOWN",
-                        details=f"SSH Brute-Force Burst Detected: {count} failed attempts from {src_ip}",
-                        ioc_detected=src_ip,
-                    )
+        # 1. SSH Authentication Events
+        if "sshd" in proc and ("Failed password" in msg or "Invalid user" in msg):
+            ip_match = _IP_RE.search(msg)
+            src_ip = ip_match.group(0) if ip_match else None
+            user_m = re.search(r"for (?:invalid user )?(\S+)", msg)
+            user = user_m.group(1) if user_m else "UNKNOWN"
+            if src_ip:
+                failed_ssh_ips[src_ip] += 1
+            artifacts.append(
+                ForensicArtifact(
+                    timestamp=ts,
+                    source_type="LINUX_SYSLOG_AUTH_FAIL",
+                    host=host,
+                    user=user,
+                    details=f"SSH Failed Auth: {msg}",
+                    ioc_detected=src_ip,
                 )
-    except Exception as e:
-        print(f"Error parsing Linux logs {file_path}: {e}")
+            )
+        elif "sshd" in proc and "Accepted " in msg:
+            ip_match = _IP_RE.search(msg)
+            user_m = re.search(r"for (\S+) from", msg)
+            artifacts.append(
+                ForensicArtifact(
+                    timestamp=ts,
+                    source_type="LINUX_SYSLOG_AUTH_SUCCESS",
+                    host=host,
+                    user=user_m.group(1) if user_m else "UNKNOWN",
+                    details=f"SSH Logon: {msg}",
+                    ioc_detected=ip_match.group(0) if ip_match else None,
+                )
+            )
+        # 2. Sudo Escalation
+        elif "sudo" in proc and "COMMAND=" in msg:
+            user_m = re.match(r"^\s*(\S+)\s*:", msg)
+            cmd_m = re.search(r"COMMAND=(.+)$", msg)
+            cmd = cmd_m.group(1) if cmd_m else msg
+            suspicious = any(s in cmd.lower() for s in _SUSPICIOUS_CMDS) or "/bin/sh" in cmd or "/bin/bash" in cmd
+            ip_match = _IP_RE.search(cmd)
+            artifacts.append(
+                ForensicArtifact(
+                    timestamp=ts,
+                    source_type="LINUX_SYSLOG_SUDO",
+                    host=host,
+                    user=user_m.group(1) if user_m else "UNKNOWN",
+                    details=f"Sudo Command: {cmd}",
+                    ioc_detected=ip_match.group(0) if ip_match else (cmd.split()[0] if suspicious else None),
+                )
+            )
+        # 3. User / Persistence creation
+        elif any(p in proc for p in ("useradd", "usermod", "CRON")) or any(s in msg.lower() for s in _SUSPICIOUS_CMDS):
+            ip_match = _IP_RE.search(msg)
+            artifacts.append(
+                ForensicArtifact(
+                    timestamp=ts,
+                    source_type="LINUX_SYSLOG_SYSTEM",
+                    host=host,
+                    user="root",
+                    details=f"{proc}: {msg}",
+                    ioc_detected=ip_match.group(0) if ip_match else None,
+                )
+            )
+
+    # Flag brute-force bursts (>= 5 failed SSH attempts)
+    for src_ip, count in failed_ssh_ips.items():
+        if count >= 5:
+            artifacts.append(
+                ForensicArtifact(
+                    timestamp=utc_now_iso(),
+                    source_type="LINUX_SSH_BRUTEFORCE",
+                    host=default_host,
+                    user="UNKNOWN",
+                    details=f"SSH Brute-Force Burst Detected: {count} failed attempts from {src_ip}",
+                    ioc_detected=src_ip,
+                )
+            )
 
     return artifacts
+
+
+def parse_linux_logs(file_path: str) -> list[ForensicArtifact]:
+    """Parses Linux auditd (audit.log) and syslog/auth.log files into ForensicArtifacts."""
+    try:
+        with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
+            return parse_linux_log_text(f.read())
+    except Exception as e:
+        print(f"Error parsing Linux logs {file_path}: {e}")
+        return []

@@ -19,10 +19,13 @@ from fastapi import BackgroundTasks, Body, FastAPI, File, Form, HTTPException, R
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
 from src.agent.graph import build_forensic_graph
+from src.collectors.cloud_collector import collect_aws_cloudtrail, collect_azure_activity_logs
 from src.collectors.host_scraper import collect_live_host_telemetry
 from src.collectors.live_ingest import clear_live_buffer, get_live_buffer, ingest_webhook_events
+from src.collectors.ssh_collector import collect_remote_ssh_telemetry
 from src.collectors.watch_folder import scan_watch_folder
 from src.db.case_manager import create_case, fail_case, get_all_cases, get_case, update_case
 from src.enrichment.threat_intel import enrich_iocs
@@ -298,6 +301,141 @@ async def scrape_live_host(
         "collected_at": res["collected_at"],
         "sources": res["sources"],
         "warnings": res["warnings"],
+        "artifacts_count": len(res["artifacts"]),
+        "artifacts": [a.model_dump() for a in res["artifacts"]],
+        "case_id": case_id,
+    }
+
+
+class SSHCollectRequest(BaseModel):
+    host: str
+    username: str
+    port: int = 22
+    password: Optional[str] = None
+    key_path: Optional[str] = None
+    private_key_pem: Optional[str] = None
+    include_processes: bool = True
+    include_sockets: bool = True
+    include_logs: bool = True
+    log_minutes: int = 15
+    custom_log_path: Optional[str] = None
+    auto_investigate: bool = True
+    llm_model: str = "llama3.1"
+
+
+class CloudCollectRequest(BaseModel):
+    provider: str  # "aws" or "azure"
+    lookback_hours: int = 24
+    max_events: int = 50
+    auto_investigate: bool = True
+    llm_model: str = "llama3.1"
+    # AWS fields
+    aws_access_key_id: Optional[str] = None
+    aws_secret_access_key: Optional[str] = None
+    aws_session_token: Optional[str] = None
+    aws_region: str = "us-east-1"
+    # Azure fields
+    azure_subscription_id: Optional[str] = None
+    azure_bearer_token: Optional[str] = None
+    azure_tenant_id: Optional[str] = None
+    azure_client_id: Optional[str] = None
+    azure_client_secret: Optional[str] = None
+
+
+@app.post("/api/v1/collect/ssh")
+async def collect_ssh_endpoint(background_tasks: BackgroundTasks, req: SSHCollectRequest):
+    """Establish a read-only SSH connection to another device and collect processes, sockets, and auth logs."""
+    try:
+        res = collect_remote_ssh_telemetry(
+            host=req.host,
+            username=req.username,
+            port=req.port,
+            password=req.password,
+            key_path=req.key_path,
+            private_key_pem=req.private_key_pem,
+            include_processes=req.include_processes,
+            include_sockets=req.include_sockets,
+            include_logs=req.include_logs,
+            log_minutes=req.log_minutes,
+            custom_log_path=req.custom_log_path,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"SSH collection failed: {exc}")
+
+    case_id = None
+    if req.auto_investigate and res["artifacts"]:
+        case_id = create_case(req.llm_model)
+        _set_progress(
+            case_id,
+            status="IN_PROGRESS",
+            progress=5,
+            current_stage=f"Queued Remote SSH Telemetry ({res['hostname']})",
+            completed_nodes=[],
+            logs=[],
+        )
+        background_tasks.add_task(run_analysis_task, case_id, [], req.llm_model, "", "", res["artifacts"])
+
+    return {
+        "target_host": res["target_host"],
+        "remote_os": res["remote_os"],
+        "hostname": res["hostname"],
+        "collected_at": res["collected_at"],
+        "sources": res["sources"],
+        "warnings": res["warnings"],
+        "artifacts_count": len(res["artifacts"]),
+        "artifacts": [a.model_dump() for a in res["artifacts"]],
+        "case_id": case_id,
+    }
+
+
+@app.post("/api/v1/collect/cloud")
+async def collect_cloud_endpoint(background_tasks: BackgroundTasks, req: CloudCollectRequest):
+    """Connect to AWS CloudTrail or Azure Monitor Activity Logs and normalize events automatically."""
+    provider = (req.provider or "").strip().lower()
+    try:
+        if provider == "aws":
+            res = collect_aws_cloudtrail(
+                access_key_id=req.aws_access_key_id or "",
+                secret_access_key=req.aws_secret_access_key or "",
+                region=req.aws_region or "us-east-1",
+                session_token=req.aws_session_token,
+                lookback_hours=req.lookback_hours,
+                max_events=req.max_events,
+            )
+        elif provider == "azure":
+            res = collect_azure_activity_logs(
+                subscription_id=req.azure_subscription_id or "",
+                bearer_token=req.azure_bearer_token,
+                tenant_id=req.azure_tenant_id,
+                client_id=req.azure_client_id,
+                client_secret=req.azure_client_secret,
+                lookback_hours=req.lookback_hours,
+                max_events=req.max_events,
+            )
+        else:
+            raise ValueError("Unsupported cloud provider; expected 'aws' or 'azure'.")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Cloud log collection failed: {exc}")
+
+    case_id = None
+    if req.auto_investigate and res["artifacts"]:
+        case_id = create_case(req.llm_model)
+        _set_progress(
+            case_id,
+            status="IN_PROGRESS",
+            progress=5,
+            current_stage=f"Queued {res['provider']} Logs",
+            completed_nodes=[],
+            logs=[],
+        )
+        background_tasks.add_task(run_analysis_task, case_id, [], req.llm_model, "", "", res["artifacts"])
+
+    return {
+        **{k: v for k, v in res.items() if k != "artifacts"},
         "artifacts_count": len(res["artifacts"]),
         "artifacts": [a.model_dump() for a in res["artifacts"]],
         "case_id": case_id,

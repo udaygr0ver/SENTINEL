@@ -3,9 +3,13 @@ import type {
   CaseDetail,
   CaseProgress,
   CaseSummary,
+  CloudCollectPayload,
+  CloudCollectResponse,
   EmulationReport,
   ForensicArtifact,
   LiveScrapeResponse,
+  SSHCollectPayload,
+  SSHCollectResponse,
   SystemStatus,
   WatchScanResponse,
 } from './types';
@@ -91,6 +95,20 @@ export const api = {
     jsonFetch<BenchmarkReport>(`/api/v1/benchmark?use_rag=${useRag}`),
 
   runEmulation: () => jsonFetch<EmulationReport>('/api/v1/emulation'),
+
+  collectRemoteSsh: (payload: SSHCollectPayload) =>
+    jsonFetch<SSHCollectResponse>('/api/v1/collect/ssh', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  collectCloudLogs: (payload: CloudCollectPayload) =>
+    jsonFetch<CloudCollectResponse>('/api/v1/collect/cloud', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
 
   fetchCaseStix: async (caseId: string): Promise<string> => {
     const resp = await fetch(`/api/v1/cases/${encodeURIComponent(caseId)}/stix`);
