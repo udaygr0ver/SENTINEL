@@ -75,8 +75,9 @@ docker compose ps
 * **Interactive REST API (Swagger UI):** `http://sentinel.localhost:8000/docs`
 
 ### Volumes & Data Persistence
-`docker-compose.yml` mounts two host paths into both containers:
-* `./data:/app/data` — Persists `sentinel.db` (SQLite case archive) and `chroma_db/` (MITRE ATT&CK embeddings) across container rebuilds.
+`docker-compose.yml` mounts three host paths into the containers (`./data` and `./watch_drop` across `sentinel-api`, `sentinel-ui`, and `sentinel-worker`; `./rules` read-only across `sentinel-api` and `sentinel-worker`):
+* `./data:/app/data` — Persists `sentinel.db` (SQLite case archive, offline threat feeds, allowlists, schedules, immutable audit logs, persistent `live_events` buffer, and `burst_config`) and `chroma_db/` (MITRE ATT&CK embeddings) across container rebuilds.
+* `./watch_drop:/app/watch_drop` — Bind-mounted automated forensic capture drop folder watched by the Watch-Folder Poller (`watch_folder.py`). Files placed in `./watch_drop` on the host are visible inside the containers without rebuilding or manually copying them.
 * `./rules:/app/rules:ro` — Mounts Sigma YAML and YARA rules read-only. Restart after editing rules:
   ```bash
   docker compose restart sentinel-api sentinel-ui

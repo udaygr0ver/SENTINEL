@@ -5,9 +5,10 @@ import json
 import re
 import socket
 import threading
-from collections import deque
-from typing import Any
+import time
+from typing import Any, Callable
 
+from src.db.case_manager import get_db_connection
 from src.parsers.sigma_scanner import scan_artifacts_with_sigma
 from src.parsers.yara_scanner import scan_data_with_yara
 from src.schema import ForensicArtifact, utc_now_iso
@@ -15,10 +16,160 @@ from src.schema import ForensicArtifact, utc_now_iso
 _IP_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 _PRI_RE = re.compile(r"^<\d+>(?:\d+\s+)?")
 _KV_RE = re.compile(r"([A-Za-z0-9_.-]+)=([^\s]+(?:\s+(?![A-Za-z0-9_.-]+=)[^\s]+)*)")
-
-# In-memory ring buffer storing recent webhook/syslog artifacts for instant dashboard & API visibility
-_LIVE_BUFFER: deque[dict[str, Any]] = deque(maxlen=500)
+_MAX_LIVE_EVENTS = 500
 _BUFFER_LOCK = threading.Lock()
+_ESCALATION_CALLBACK: Callable[[str, list[ForensicArtifact], bool], str] | None = None
+
+
+def set_burst_escalation_callback(cb: Callable[[str, list[ForensicArtifact], bool], str] | None) -> None:
+    """Register callback invoked when live telemetry breaches burst auto-escalation thresholds."""
+    global _ESCALATION_CALLBACK
+    _ESCALATION_CALLBACK = cb
+
+
+def init_live_tables() -> None:
+    """Create persistent SQLite tables for rolling live telemetry and burst auto-escalation config."""
+    conn = get_db_connection()
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS live_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            timestamp TEXT NOT NULL,
+            source_type TEXT NOT NULL,
+            host TEXT,
+            user TEXT,
+            details TEXT NOT NULL,
+            ioc_detected TEXT,
+            artifact_json TEXT NOT NULL,
+            created_epoch REAL NOT NULL
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS burst_config (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            enabled INTEGER NOT NULL DEFAULT 0,
+            threshold INTEGER NOT NULL DEFAULT 3,
+            window_minutes INTEGER NOT NULL DEFAULT 10,
+            cooldown_minutes INTEGER NOT NULL DEFAULT 5,
+            fast_mode INTEGER NOT NULL DEFAULT 1,
+            llm_model TEXT NOT NULL DEFAULT 'llama3.1',
+            last_escalated_epoch REAL NOT NULL DEFAULT 0
+        )
+        """
+    )
+    conn.execute(
+        "INSERT OR IGNORE INTO burst_config (id, enabled, threshold, window_minutes, cooldown_minutes, fast_mode, llm_model, last_escalated_epoch) "
+        "VALUES (1, 0, 3, 10, 5, 1, 'llama3.1', 0)"
+    )
+    conn.commit()
+    conn.close()
+
+
+def get_burst_config() -> dict[str, Any]:
+    """Return current persistent burst auto-escalation configuration."""
+    init_live_tables()
+    conn = get_db_connection()
+    row = conn.execute("SELECT * FROM burst_config WHERE id = 1").fetchone()
+    conn.close()
+    d = dict(row)
+    d["enabled"] = bool(d.get("enabled"))
+    d["fast_mode"] = bool(d.get("fast_mode"))
+    return d
+
+
+def update_burst_config(
+    enabled: bool,
+    threshold: int = 3,
+    window_minutes: int = 10,
+    cooldown_minutes: int = 5,
+    fast_mode: bool = True,
+    llm_model: str = "llama3.1",
+) -> dict[str, Any]:
+    """Update burst auto-escalation rule settings."""
+    init_live_tables()
+    conn = get_db_connection()
+    conn.execute(
+        """
+        UPDATE burst_config
+        SET enabled = ?, threshold = ?, window_minutes = ?, cooldown_minutes = ?, fast_mode = ?, llm_model = ?
+        WHERE id = 1
+        """,
+        (
+            1 if enabled else 0,
+            max(1, min(int(threshold), 500)),
+            max(1, min(int(window_minutes), 1440)),
+            max(1, min(int(cooldown_minutes), 1440)),
+            1 if fast_mode else 0,
+            (llm_model or "llama3.1").strip(),
+        ),
+    )
+    conn.commit()
+    conn.close()
+    return get_burst_config()
+
+
+def _persist_live_artifacts(items: list[ForensicArtifact]) -> str | None:
+    """Persist live telemetry items to SQLite, prune past 500 rows, and evaluate burst escalation."""
+    if not items:
+        return None
+    now_ep = time.time()
+    escalate_case_id: str | None = None
+
+    with _BUFFER_LOCK:
+        init_live_tables()
+        conn = get_db_connection()
+        for art in items:
+            conn.execute(
+                """
+                INSERT INTO live_events (timestamp, source_type, host, user, details, ioc_detected, artifact_json, created_epoch)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    art.timestamp,
+                    art.source_type,
+                    art.host,
+                    art.user,
+                    art.details,
+                    art.ioc_detected,
+                    art.model_dump_json(),
+                    now_ep,
+                ),
+            )
+        conn.execute(
+            "DELETE FROM live_events WHERE id NOT IN (SELECT id FROM live_events ORDER BY id DESC LIMIT ?)",
+            (_MAX_LIVE_EVENTS,),
+        )
+        cfg = dict(conn.execute("SELECT * FROM burst_config WHERE id = 1").fetchone())
+
+        escalate_arts: list[ForensicArtifact] = []
+        if cfg["enabled"]:
+            cooldown_ok = (now_ep - float(cfg.get("last_escalated_epoch") or 0)) >= (int(cfg["cooldown_minutes"]) * 60)
+            if cooldown_ok:
+                cutoff = now_ep - (int(cfg["window_minutes"]) * 60)
+                alert_rows = conn.execute(
+                    """
+                    SELECT artifact_json FROM live_events
+                    WHERE created_epoch >= ?
+                      AND (source_type LIKE 'SIGMA_%' OR source_type LIKE 'YARA_%' OR ioc_detected IS NOT NULL)
+                    ORDER BY id DESC LIMIT 100
+                    """,
+                    (cutoff,),
+                ).fetchall()
+                if len(alert_rows) >= int(cfg["threshold"]):
+                    escalate_arts = [ForensicArtifact(**json.loads(r["artifact_json"])) for r in alert_rows]
+                    conn.execute("UPDATE burst_config SET last_escalated_epoch = ? WHERE id = 1", (now_ep,))
+        conn.commit()
+        conn.close()
+
+    if escalate_arts and _ESCALATION_CALLBACK is not None:
+        escalate_case_id = _ESCALATION_CALLBACK(
+            str(cfg.get("llm_model") or "llama3.1"),
+            escalate_arts,
+            bool(cfg.get("fast_mode", 1)),
+        )
+    return escalate_case_id
 
 
 def normalize_webhook_event(event: dict[str, Any]) -> ForensicArtifact:
@@ -57,7 +208,7 @@ def json_fallback(data: dict[str, Any]) -> str:
 
 
 def ingest_webhook_events(events: list[dict[str, Any]]) -> dict[str, Any]:
-    """Normalize webhook events, evaluate Sigma + in-memory YARA rules, and push into ring buffer."""
+    """Normalize webhook events, evaluate Sigma + in-memory YARA rules, persist to SQLite, and check bursts."""
     artifacts = [normalize_webhook_event(ev) for ev in events]
     sigma_hits = scan_artifacts_with_sigma(artifacts)
     yara_hits: list[ForensicArtifact] = []
@@ -66,15 +217,13 @@ def ingest_webhook_events(events: list[dict[str, Any]]) -> dict[str, Any]:
             scan_data_with_yara(art.details, host=art.host or "WEBHOOK", user=art.user or "SYSTEM", source_hint=art.source_type)
         )
     combined = artifacts + sigma_hits + yara_hits
-
-    with _BUFFER_LOCK:
-        for art in combined:
-            _LIVE_BUFFER.appendleft(art.model_dump())
+    burst_case_id = _persist_live_artifacts(combined)
 
     return {
         "ingested_events": len(artifacts),
         "sigma_alerts": len(sigma_hits),
         "yara_alerts": len(yara_hits),
+        "burst_case_id": burst_case_id,
         "artifacts": [a.model_dump() for a in combined],
     }
 
@@ -141,7 +290,6 @@ def _parse_cef_or_leef(clean: str, peer_ip: str) -> ForensicArtifact | None:
 def parse_syslog_datagram(raw_msg: str, peer_ip: str = "127.0.0.1") -> ForensicArtifact:
     """Parse RFC 3164/5424, CEF, or LEEF syslog messages into a normalized ForensicArtifact."""
     clean = _PRI_RE.sub("", raw_msg.strip())
-    # Handle syslog timestamp/host header preceding embedded CEF:/LEEF:
     for marker in ("CEF:", "LEEF:"):
         pos = clean.find(marker)
         if pos >= 0:
@@ -172,20 +320,29 @@ def _record_raw_syslog_message(raw_msg: str, peer_ip: str) -> None:
     art = parse_syslog_datagram(raw_msg, peer_ip=peer_ip)
     hits = scan_artifacts_with_sigma([art])
     yhits = scan_data_with_yara(art.details, host=art.host or peer_ip, user=art.user or "SYSLOG", source_hint=art.source_type)
-    with _BUFFER_LOCK:
-        for item in [art, *hits, *yhits]:
-            _LIVE_BUFFER.appendleft(item.model_dump())
+    _persist_live_artifacts([art, *hits, *yhits])
 
 
 def get_live_buffer(limit: int = 100) -> list[dict[str, Any]]:
-    """Return the most recent webhook and syslog artifacts."""
+    """Return the most recent webhook and syslog artifacts persisted in SQLite."""
     with _BUFFER_LOCK:
-        return list(_LIVE_BUFFER)[:limit]
+        init_live_tables()
+        conn = get_db_connection()
+        rows = conn.execute(
+            "SELECT artifact_json FROM live_events ORDER BY id DESC LIMIT ?",
+            (max(1, min(int(limit), _MAX_LIVE_EVENTS)),),
+        ).fetchall()
+        conn.close()
+    return [json.loads(r["artifact_json"]) for r in rows]
 
 
 def clear_live_buffer() -> None:
     with _BUFFER_LOCK:
-        _LIVE_BUFFER.clear()
+        init_live_tables()
+        conn = get_db_connection()
+        conn.execute("DELETE FROM live_events")
+        conn.commit()
+        conn.close()
 
 
 class SyslogUDPReceiver:

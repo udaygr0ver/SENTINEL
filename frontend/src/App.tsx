@@ -12,6 +12,7 @@ import {
   Play,
   Radio,
   RefreshCw,
+  Search,
   Shield,
   ShieldCheck,
   Sparkles,
@@ -105,6 +106,9 @@ export default function App() {
   const [ruleTestResult, setRuleTestResult] = useState<CustomRuleTestResult | null>(null);
   const [govMsg, setGovMsg] = useState('');
   const [govErr, setGovErr] = useState('');
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const [cmdQuery, setCmdQuery] = useState('');
+  const [cmdIdx, setCmdIdx] = useState(0);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -149,6 +153,21 @@ export default function App() {
   useEffect(() => {
     loadSystemStatus();
     refreshCases().catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdOpen((v) => !v);
+        setCmdQuery('');
+        setCmdIdx(0);
+      } else if (e.key === 'Escape') {
+        setCmdOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
   // Stream live pipeline progress via SSE with automatic polling fallback
@@ -282,6 +301,22 @@ export default function App() {
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+          <button
+            type="button"
+            className="btn btn-sm"
+            aria-label="Open Quick Command Palette"
+            style={{ justifyContent: 'space-between', marginBottom: '6px' }}
+            onClick={() => {
+              setCmdOpen(true);
+              setCmdQuery('');
+              setCmdIdx(0);
+            }}
+          >
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+              <Search size={13} /> Quick Jump
+            </span>
+            <kbd className="mono" style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>⌘K / Ctrl+K</kbd>
+          </button>
           <div className="nav-section-label">Operations</div>
           <button type="button" className={`nav-item ${nav === 'investigate' ? 'active' : ''}`} onClick={() => setNav('investigate')}>
             <UploadCloud size={16} /> Investigation Desk
@@ -1104,6 +1139,87 @@ export default function App() {
           </div>
         )}
       </main>
+
+      {cmdOpen && (() => {
+        const items: { label: string; group: string; run: () => void }[] = [
+          { label: 'Go to Investigation Desk', group: 'View', run: () => setNav('investigate') },
+          { label: 'Go to Live Collector', group: 'View', run: () => setNav('collector') },
+          { label: 'Go to Case History', group: 'View', run: () => { setNav('cases'); refreshCases().catch(() => {}); } },
+          { label: 'Go to Benchmark & Emulation', group: 'View', run: () => setNav('benchmark') },
+          { label: 'Go to Rules & Stack', group: 'View', run: () => { setNav('rules'); loadSystemStatus(); } },
+          { label: 'Action: Run Fast Demo Triage', group: 'Action', run: () => { setFastMode(true); api.runBundledDemo(llmModel, true).then((r) => { setActiveCaseId(r.case_id); setNav('investigate'); }).catch(() => {}); } },
+          ...cases.slice(0, 12).map((c) => ({
+            label: `Open Case ${c.id.slice(0, 8)} (${c.severity || 'LOW'} • ${c.status})`,
+            group: 'Case',
+            run: () => {
+              setNav('cases');
+              handleOpenCase(c.id).catch(() => {});
+            },
+          })),
+        ];
+        const q = cmdQuery.trim().toLowerCase();
+        const visible = items.filter((it) => !q || it.label.toLowerCase().includes(q) || it.group.toLowerCase().includes(q));
+        const activeIdx = Math.min(cmdIdx, Math.max(0, visible.length - 1));
+        return (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Quick Command Palette"
+            style={{ position: 'fixed', inset: 0, background: 'rgba(2, 6, 23, 0.72)', zIndex: 9999, display: 'flex', justifyContent: 'center', alignItems: 'flex-start', paddingTop: '12vh' }}
+            onClick={() => setCmdOpen(false)}
+          >
+            <div
+              className="panel-card"
+              style={{ width: 'min(580px, 92vw)', padding: '14px', boxShadow: '0 24px 64px rgba(0,0,0,0.65)' }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <input
+                autoFocus
+                aria-label="Filter commands and cases"
+                className="input"
+                placeholder="Jump to view, trigger action, or open case ID..."
+                value={cmdQuery}
+                onChange={(e) => { setCmdQuery(e.target.value); setCmdIdx(0); }}
+                onKeyDown={(e) => {
+                  if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    setCmdIdx((i) => Math.min(visible.length - 1, i + 1));
+                  } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    setCmdIdx((i) => Math.max(0, i - 1));
+                  } else if (e.key === 'Enter' && visible[activeIdx]) {
+                    e.preventDefault();
+                    visible[activeIdx].run();
+                    setCmdOpen(false);
+                  }
+                }}
+              />
+              <div style={{ marginTop: '10px', maxHeight: '300px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                {visible.map((it, i) => (
+                  <button
+                    key={`${it.group}-${it.label}`}
+                    type="button"
+                    className="btn btn-sm"
+                    style={{
+                      justifyContent: 'space-between',
+                      width: '100%',
+                      background: i === activeIdx ? 'rgba(56, 189, 248, 0.18)' : 'transparent',
+                      border: i === activeIdx ? '1px solid rgba(56, 189, 248, 0.45)' : '1px solid transparent',
+                    }}
+                    onClick={() => { it.run(); setCmdOpen(false); }}
+                  >
+                    <span>{it.label}</span>
+                    <span className="chip" style={{ fontSize: '0.68rem' }}>{it.group}</span>
+                  </button>
+                ))}
+                {visible.length === 0 && (
+                  <div style={{ padding: '12px', color: 'var(--text-muted)', fontSize: '0.82rem' }}>No matching views or cases.</div>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

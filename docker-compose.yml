@@ -12,6 +12,7 @@ services:
     volumes:
       - ./data:/app/data
       - ./rules:/app/rules:ro
+      - ./watch_drop:/app/watch_drop
     environment:
       - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
       - SENTINEL_AIRGAPPED=${SENTINEL_AIRGAPPED:-1}
@@ -37,6 +38,7 @@ services:
     volumes:
       - ./data:/app/data
       - ./rules:/app/rules:ro
+      - ./watch_drop:/app/watch_drop
     environment:
       - API_URL=http://sentinel-api:8000
       - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
@@ -60,6 +62,7 @@ services:
     volumes:
       - ./data:/app/data
       - ./rules:/app/rules:ro
+      - ./watch_drop:/app/watch_drop
     environment:
       - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
       - SENTINEL_AIRGAPPED=${SENTINEL_AIRGAPPED:-1}

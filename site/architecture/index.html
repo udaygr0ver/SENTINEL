@@ -585,10 +585,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#4-deterministic-guardrails-allowlists-local-rag-sigma_scannerpy-yara_scannerpy-allowlistpy-threat_intelpy-retrieverpy" class="md-nav__link">
+  <a href="#4-deterministic-guardrails-allowlists-local-rag-sigma_scannerpy-yara_scannerpy-allowlistpy-threat_intelpy-ingest_mitrepy-retrieverpy" class="md-nav__link">
     <span class="md-ellipsis">
       
-        4. Deterministic Guardrails, Allowlists &amp; Local RAG (sigma_scanner.py, yara_scanner.py, allowlist.py, threat_intel.py, retriever.py)
+        4. Deterministic Guardrails, Allowlists &amp; Local RAG (sigma_scanner.py, yara_scanner.py, allowlist.py, threat_intel.py, ingest_mitre.py, retriever.py)
       
     </span>
   </a>
@@ -783,10 +783,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#4-deterministic-guardrails-allowlists-local-rag-sigma_scannerpy-yara_scannerpy-allowlistpy-threat_intelpy-retrieverpy" class="md-nav__link">
+  <a href="#4-deterministic-guardrails-allowlists-local-rag-sigma_scannerpy-yara_scannerpy-allowlistpy-threat_intelpy-ingest_mitrepy-retrieverpy" class="md-nav__link">
     <span class="md-ellipsis">
       
-        4. Deterministic Guardrails, Allowlists &amp; Local RAG (sigma_scanner.py, yara_scanner.py, allowlist.py, threat_intel.py, retriever.py)
+        4. Deterministic Guardrails, Allowlists &amp; Local RAG (sigma_scanner.py, yara_scanner.py, allowlist.py, threat_intel.py, ingest_mitre.py, retriever.py)
       
     </span>
   </a>
@@ -885,11 +885,11 @@
 </code></pre></div>
 <h3 id="2-acquisition-collectors-srccollectors">2. Acquisition Collectors (<code>src/collectors/</code>)</h3>
 <ul>
-<li><strong>Remote Acquisition (<code>ssh_collector.py</code>, <code>winrm_collector.py</code>):</strong> Paramiko SSH acquisition with optional host-key fingerprint pinning/<code>RejectPolicy</code> and temporary <code>0600</code> key auto-purging, plus WinRM WS-Management SOAP collection for Windows targets reusing shared <code>parse_windows_*</code> extractors.</li>
+<li><strong>Remote Acquisition &amp; Containment (<code>ssh_collector.py</code>, <code>winrm_collector.py</code>):</strong> Paramiko SSH acquisition and verified HitL firewall containment execution (<code>run_ssh_containment_command</code>) with optional host-key fingerprint pinning/<code>RejectPolicy</code> and temporary <code>0600</code> key auto-purging, plus WinRM WS-Management SOAP collection for Windows targets reusing shared <code>parse_windows_*</code> extractors.</li>
 <li><strong>Enterprise Parsers (<code>enterprise_parser.py</code>):</strong> Normalizes Kubernetes Audit (<code>K8S_AUDIT</code>), Zeek JSON (<code>ZEEK_CONN</code>, <code>ZEEK_DNS</code>, <code>ZEEK_HTTP</code>), and Okta / Microsoft 365 / GitHub IdP audit logs (<code>IDP_OKTA</code>, <code>IDP_M365</code>, <code>IDP_GITHUB</code>).</li>
-<li><strong>Scheduler, Auth, Audit &amp; Worker Queue (<code>scheduler.py</code>, <code>audit_auth.py</code>, <code>worker.py</code>, <code>soar_dispatcher.py</code>, <code>copilot.py</code>):</strong> Recurring scheduled polls, optional RBAC token authentication, immutable SQLite <code>audit_logs</code>, SSRF-safe HitL SOAR dispatch, per-case interactive RAG/artifact Copilot Q&amp;A, and SQLite-backed distributed job queue (<code>--profile worker</code>).</li>
+<li><strong>Scheduler, Auth, Audit &amp; Worker Queue (<code>scheduler.py</code>, <code>audit_auth.py</code>, <code>worker.py</code>, <code>soar_dispatcher.py</code>, <code>copilot.py</code>):</strong> Recurring scheduled polls, optional RBAC token authentication, immutable SQLite <code>audit_logs</code>, SSRF-safe HitL SOAR dispatch supporting <strong>Jira REST JSON, Slack Block Kit, MS Teams Card, TheHive Alert</strong>, and allowlist-guarded <code>remote_ssh_contain</code>, per-case interactive RAG/artifact Copilot Q&amp;A, and SQLite-backed distributed job queue (<code>--profile worker</code>).</li>
 <li><strong>Multi-Cloud Collector &amp; SSO Engine (<code>cloud_collector.py</code>, <code>cloud_sso.py</code>):</strong> Connects to AWS CloudTrail (<code>SigV4</code>), Azure Activity Logs (Entra OAuth2 / Bearer), GCP Cloud Logging v2 (<code>RS256</code> Service Account JWT or Bearer/ADC), and Oracle Cloud Audit (<code>OCI Signature v1</code> via API key or <code>ST$</code> session token), paired with OAuth2/OIDC Device-Code SSO flows and local CLI session auto-discovery.</li>
-<li><strong>Live Host Scraper (<code>host_scraper.py</code>), Watch-Folder Poller (<code>watch_folder.py</code>), &amp; Live Ingest (<code>live_ingest.py</code>):</strong> Captures local host process/socket/auth state, SHA-256 deduplicates dropped artifacts in <code>watch_drop/</code>, and buffers incoming SIEM webhooks alongside <code>SyslogUDPReceiver</code> (<code>5140</code>) and <code>SyslogTCPReceiver</code> (<code>5141</code>) supporting RFC 3164/5424, <strong>CEF</strong>, and <strong>LEEF</strong>.</li>
+<li><strong>Live Host Scraper (<code>host_scraper.py</code>), Forwarder (<code>scripts/sentinel_forwarder.py</code>), Watch-Folder Poller (<code>watch_folder.py</code>), &amp; Live Ingest (<code>live_ingest.py</code>):</strong> Captures local or endpoint-pushed host process/socket/auth state, SHA-256 deduplicates dropped artifacts in bind-mounted <code>watch_drop/</code>, and persists incoming SIEM webhooks plus <code>SyslogUDPReceiver</code> (<code>5140</code>) / <code>SyslogTCPReceiver</code> (<code>5141</code>) RFC 3164/5424/<strong>CEF</strong>/<strong>LEEF</strong> events in SQLite <code>live_events</code> with configurable <strong>Burst Auto-Escalation</strong> (<code>burst_config</code>).</li>
 </ul>
 <h3 id="3-domain-specific-parsers-srcparsers">3. Domain-Specific Parsers (<code>src/parsers/</code>)</h3>
 <ul>
@@ -900,10 +900,10 @@
 <li><strong>Kubernetes, Zeek, IdP &amp; Bundles (<code>enterprise_parser.py</code>, <code>archive_parser.py</code>):</strong> Parses Kubernetes API Audit (<code>K8S_AUDIT</code>), Zeek JSON (<code>ZEEK_DNS</code>, <code>ZEEK_HTTP</code>, <code>ZEEK_CONN</code>), IdP logs (<code>IDP_OKTA</code>, <code>IDP_M365</code>, <code>IDP_GITHUB</code>), security CSVs (<code>CSV_LOG</code>), and zip-slip-safe <code>.zip</code> evidence bundles.</li>
 <li><strong>Email (<code>eml_parser.py</code>) &amp; Memory (<code>mem_parser.py</code>):</strong> RFC 5322 headers (<code>Authentication-Results</code>), <code>From</code>/<code>Reply-To</code> spoofing detection, deceptive <code>&lt;a href&gt;</code> checks, SHA-256 + MD5 attachment hashes, and Windows/Linux Volatility 3 plugins (<code>pslist</code>, <code>cmdline</code>, <code>netscan</code>, <code>malfind</code>, <code>linux.pslist</code>, <code>linux.bash</code>, <code>linux.sockstat</code>).</li>
 </ul>
-<h3 id="4-deterministic-guardrails-allowlists-local-rag-sigma_scannerpy-yara_scannerpy-allowlistpy-threat_intelpy-retrieverpy">4. Deterministic Guardrails, Allowlists &amp; Local RAG (<code>sigma_scanner.py</code>, <code>yara_scanner.py</code>, <code>allowlist.py</code>, <code>threat_intel.py</code>, <code>retriever.py</code>)</h3>
-<p>Pre-LLM deterministic command decoding (<code>-enc</code> Base64/UTF-16LE), built-in + writable custom Sigma YAML &amp; YARA rules (executed on both uploaded files and decoded in-memory telemetry), SQLite organization allowlist suppression (<code>allowlist.py</code>), cached VirusTotal/AbuseIPDB + offline threat-feed lookups (<code>threat_intel.py</code>), optional 0-LLM Fast Triage (<code>fast_mode</code>), and map-reduce batching for large captures (<code>nodes.py</code>) back local ChromaDB HNSW search (<code>all-MiniLM-L6-v2</code>).</p>
+<h3 id="4-deterministic-guardrails-allowlists-local-rag-sigma_scannerpy-yara_scannerpy-allowlistpy-threat_intelpy-ingest_mitrepy-retrieverpy">4. Deterministic Guardrails, Allowlists &amp; Local RAG (<code>sigma_scanner.py</code>, <code>yara_scanner.py</code>, <code>allowlist.py</code>, <code>threat_intel.py</code>, <code>ingest_mitre.py</code>, <code>retriever.py</code>)</h3>
+<p>Pre-LLM deterministic command decoding (<code>-enc</code> Base64/UTF-16LE), built-in + writable custom Sigma YAML &amp; YARA rules (executed on both uploaded files and decoded in-memory telemetry), SQLite organization allowlist suppression (<code>allowlist.py</code>), cached VirusTotal/AbuseIPDB + offline threat-feed lookups (<code>threat_intel.py</code>), optional 0-LLM Fast Triage (<code>fast_mode</code>), and map-reduce batching for large captures (<code>nodes.py</code>) back local ChromaDB HNSW search (<code>all-MiniLM-L6-v2</code>) across indexed MITRE ATT&amp;CK STIX 2.1 <strong>Techniques, APT Groups, Software/Tools, and Mitigations</strong> (<code>category</code> filter + <code>uses</code>/<code>mitigates</code> context).</p>
 <h3 id="5-ephemeral-credential-hygiene-persistence-case_managerpy-audit_authpy-custody_exporterpy">5. Ephemeral Credential Hygiene &amp; Persistence (<code>case_manager.py</code>, <code>audit_auth.py</code>, <code>custody_exporter.py</code>)</h3>
-<p>Uploaded forensic captures (<code>temp_uploads/</code>, <code>temp_api_uploads/</code>) and uploaded SSH keys (<code>temp_ssh_keys/</code>) are purged immediately after ingestion. Cloud SSO sessions remain strictly in server RAM with 30-minute TTL eviction. SQLite (<code>data/sentinel.db</code>, WAL mode) persists cases (with computed severity, snapshot diffing, analyst notes, and IOC verdicts), artifacts, recurring schedules (<code>schedules</code>), worker queue jobs (<code>jobs</code>), organization allowlists (<code>allowlist_entries</code>), offline/cached intel (<code>offline_iocs</code>, <code>ioc_intel_cache</code>), and immutable SOAR/RBAC audit logs (<code>audit_logs</code>).</p>
+<p>Uploaded forensic captures (<code>temp_uploads/</code>, <code>temp_api_uploads/</code>) and uploaded SSH keys (<code>temp_ssh_keys/</code>) are purged immediately after ingestion. Cloud SSO sessions remain strictly in server RAM with 30-minute TTL eviction. SQLite (<code>data/sentinel.db</code>, WAL mode) persists cases (with computed severity, snapshot diffing, analyst notes, and IOC verdicts), artifacts, recurring schedules (<code>schedules</code>), worker queue jobs (<code>jobs</code>), persistent live telemetry (<code>live_events</code>, <code>burst_config</code>), organization allowlists (<code>allowlist_entries</code>), offline/cached intel (<code>offline_iocs</code>, <code>ioc_intel_cache</code>), and immutable SOAR/RBAC audit logs (<code>audit_logs</code>).</p>
 
 
 

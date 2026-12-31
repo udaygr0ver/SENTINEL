@@ -1101,8 +1101,9 @@
 <li><strong>Interactive REST API (Swagger UI):</strong> <code>http://sentinel.localhost:8000/docs</code></li>
 </ul>
 <h3 id="volumes-data-persistence">Volumes &amp; Data Persistence</h3>
-<p><code>docker-compose.yml</code> mounts two host paths into both containers:
-* <code>./data:/app/data</code> — Persists <code>sentinel.db</code> (SQLite case archive) and <code>chroma_db/</code> (MITRE ATT&amp;CK embeddings) across container rebuilds.
+<p><code>docker-compose.yml</code> mounts three host paths into the containers (<code>./data</code> and <code>./watch_drop</code> across <code>sentinel-api</code>, <code>sentinel-ui</code>, and <code>sentinel-worker</code>; <code>./rules</code> read-only across <code>sentinel-api</code> and <code>sentinel-worker</code>):
+* <code>./data:/app/data</code> — Persists <code>sentinel.db</code> (SQLite case archive, offline threat feeds, allowlists, schedules, immutable audit logs, persistent <code>live_events</code> buffer, and <code>burst_config</code>) and <code>chroma_db/</code> (MITRE ATT&amp;CK embeddings) across container rebuilds.
+* <code>./watch_drop:/app/watch_drop</code> — Bind-mounted automated forensic capture drop folder watched by the Watch-Folder Poller (<code>watch_folder.py</code>). Files placed in <code>./watch_drop</code> on the host are visible inside the containers without rebuilding or manually copying them.
 * <code>./rules:/app/rules:ro</code> — Mounts Sigma YAML and YARA rules read-only. Restart after editing rules:
   <div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>docker<span class="w"> </span>compose<span class="w"> </span>restart<span class="w"> </span>sentinel-api<span class="w"> </span>sentinel-ui
 </code></pre></div></p>

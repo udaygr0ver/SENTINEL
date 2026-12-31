@@ -810,15 +810,15 @@
 <hr />
 <h2 id="codebase-map">Codebase Map</h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>frontend/src/
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>├── App.tsx                       # Main 5-view SOC Command Center, RBAC auth input &amp; Case History management
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>├── api.ts                        # Relative /api/v1 REST client (SSH/WinRM, Cloud SSO, Copilot, SOAR, schedules, audit, jobs)
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>├── App.tsx                       # Main 5-view SOC Command Center, Cmd/Ctrl+K Command Palette, RBAC auth input &amp; Case History management
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>├── api.ts                        # Relative /api/v1 REST client (SSH/WinRM, Cloud SSO, Copilot, SOAR, live escalation, schedules, audit, jobs)
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>├── types.ts                      # TypeScript schemas matching FastAPI responses
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>└── components/
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    ├── AttackGraphView.tsx       # Interactive HTML5 canvas relationship graph with semantic edge filters
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    ├── AttckMatrixView.tsx       # Responsive MITRE ATT&amp;CK Enterprise coverage matrix + evidence drawer
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    ├── BenchmarkEmulationView.tsx# Benchmark &amp; closed-loop emulation UI
-<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>    ├── InvestigationResults.tsx  # 11-tab investigation dashboard, Copilot, HitL SOAR dispatch &amp; Printable HTML/STIX export
-<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    ├── LiveCollectorView.tsx     # Live host scraper, watch-folder, webhook/syslog &amp; Scheduled Polls UI
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>    ├── InvestigationResults.tsx  # 11-tab investigation dashboard, Copilot, HitL SOAR/SSH dispatch &amp; Printable HTML/STIX export
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    ├── LiveCollectorView.tsx     # Live host scraper + forwarder command, watch-folder, SQLite buffer, Burst Auto-Escalation &amp; Scheduled Polls UI
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    ├── RemoteAcquisitionPanel.tsx# Remote SSH/WinRM Collector &amp; 4-Cloud SSO Connector forms
 <a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>    └── TimelineChartView.tsx     # Chronological artifact swimlane
 <a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>
@@ -833,9 +833,9 @@
 <a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>│   ├── cloud_collector.py        # AWS SigV4, Azure Monitor, GCP Logging v2, and OCI Sig v1 collectors
 <a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>│   ├── cloud_sso.py              # Local SSO session discovery &amp; AWS/Azure/GCP Device-Code SSO flows
 <a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>│   ├── host_scraper.py           # Cross-platform process, socket, auth log scraper &amp; shared Windows parsers
-<a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>│   ├── live_ingest.py            # Webhook normalizer, CEF/LEEF parser, ring buffer, Syslog UDP (`:5140`) &amp; TCP (`:5141`) receivers
+<a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>│   ├── live_ingest.py            # Webhook normalizer, CEF/LEEF parser, SQLite live_events + burst escalation, Syslog UDP (`:5140`) &amp; TCP (`:5141`)
 <a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>│   ├── scheduler.py              # Persistent SQLite ScheduleMonitor &amp; on-demand runner
-<a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>│   ├── ssh_collector.py          # Read-only Paramiko SSH telemetry acquisition, SHA-256 fingerprint pinning &amp; RejectPolicy
+<a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>│   ├── ssh_collector.py          # Paramiko SSH acquisition &amp; verified containment execution, SHA-256 fingerprint pinning &amp; RejectPolicy
 <a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a>│   ├── watch_folder.py           # SHA-256 deduplicated drop-folder poller &amp; CLI daemon
 <a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a>│   └── winrm_collector.py        # Agentless Windows WinRM WS-Management SOAP telemetry collector
 <a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a>├── db/
@@ -849,8 +849,8 @@
 <a id="__codelineno-0-38" name="__codelineno-0-38" href="#__codelineno-0-38"></a>│   ├── benchmark.py              # 6-scenario multi-domain precision/recall/latency evaluator
 <a id="__codelineno-0-39" name="__codelineno-0-39" href="#__codelineno-0-39"></a>│   └── metrics.py                # PRF &amp; causality scoring utilities
 <a id="__codelineno-0-40" name="__codelineno-0-40" href="#__codelineno-0-40"></a>├── kb/
-<a id="__codelineno-0-41" name="__codelineno-0-41" href="#__codelineno-0-41"></a>│   ├── ingest_mitre.py           # MITRE ATT&amp;CK STIX 2.1 embedding ingestion script
-<a id="__codelineno-0-42" name="__codelineno-0-42" href="#__codelineno-0-42"></a>│   └── retriever.py              # Cached ChromaDB vector similarity search
+<a id="__codelineno-0-41" name="__codelineno-0-41" href="#__codelineno-0-41"></a>│   ├── ingest_mitre.py           # MITRE ATT&amp;CK STIX 2.1 multi-entity ingestion (Techniques, Groups, Software, Mitigations)
+<a id="__codelineno-0-42" name="__codelineno-0-42" href="#__codelineno-0-42"></a>│   └── retriever.py              # Cached ChromaDB vector similarity search with category filtering
 <a id="__codelineno-0-43" name="__codelineno-0-43" href="#__codelineno-0-43"></a>├── parsers/
 <a id="__codelineno-0-44" name="__codelineno-0-44" href="#__codelineno-0-44"></a>│   ├── archive_parser.py         # Safe ZIP bundle unpacker, CSV parser &amp; shared file-type dispatcher
 <a id="__codelineno-0-45" name="__codelineno-0-45" href="#__codelineno-0-45"></a>│   ├── cloud_parser.py           # AWS CloudTrail, Azure Activity, GCP Audit &amp; OCI Audit normalizer
@@ -865,7 +865,7 @@
 <a id="__codelineno-0-54" name="__codelineno-0-54" href="#__codelineno-0-54"></a>├── reporting/
 <a id="__codelineno-0-55" name="__codelineno-0-55" href="#__codelineno-0-55"></a>│   ├── custody_exporter.py       # Chain-of-Custody ZIP exporter (HTML/MD/CSV/JSONL/STIX + MANIFEST.sha256)
 <a id="__codelineno-0-56" name="__codelineno-0-56" href="#__codelineno-0-56"></a>│   ├── graph_viz.py              # Relationship graph builder
-<a id="__codelineno-0-57" name="__codelineno-0-57" href="#__codelineno-0-57"></a>│   ├── soar_dispatcher.py        # Human-in-the-Loop SOAR webhook/command dispatcher with SSRF &amp; allowlist checks
+<a id="__codelineno-0-57" name="__codelineno-0-57" href="#__codelineno-0-57"></a>│   ├── soar_dispatcher.py        # HitL SOAR webhook (Jira/Slack/Teams/TheHive) &amp; allowlist-guarded remote SSH containment dispatcher
 <a id="__codelineno-0-58" name="__codelineno-0-58" href="#__codelineno-0-58"></a>│   ├── stix_exporter.py          # OASIS STIX 2.1 bundle &amp; TAXII 2.1 feed exporter
 <a id="__codelineno-0-59" name="__codelineno-0-59" href="#__codelineno-0-59"></a>│   └── timeline_viz.py           # Timeline helpers
 <a id="__codelineno-0-60" name="__codelineno-0-60" href="#__codelineno-0-60"></a>├── api.py                        # FastAPI REST/SSE/TAXII backend (RBAC, rate/upload limits, rule studio)

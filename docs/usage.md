@@ -8,7 +8,7 @@ This guide covers SOC operations in the SENTINEL React Web Console, Remote SSH a
 
 ### 1. Investigation Desk (Three Acquisition Modes)
 
-Navigate to **Investigation Desk** in the left sidebar, pick your Ollama model (`llama3.1`, etc.), optionally supply an API Auth Token if RBAC (`SENTINEL_API_KEY` / `SENTINEL_AUTH_TOKENS`) is enabled, and choose one of three ingestion tabs (or click **Run Bundled Demo Attack** to replay the bundled intrusion suite):
+Navigate to **Investigation Desk** in the left sidebar (or press `Cmd/Ctrl+K` / click **Quick Jump** to open the **Quick Command Palette** across views and archived cases), pick your Ollama model (`llama3.1`, etc.), optionally supply an API Auth Token if RBAC (`SENTINEL_API_KEY` / `SENTINEL_AUTH_TOKENS`) is enabled, and choose one of three ingestion tabs (or click **Run Bundled Demo Attack** to replay the bundled intrusion suite):
 
 #### A. Upload Artifacts
 Drag and drop `.evtx`, `.pcap`, `.pcapng`, `.cap`, `.raw`, `.mem`, `.vmem`, `.eml`, `.log`, `.audit`, `.json`, `.jsonl`, `.csv`, or `.zip` bundles (including Kubernetes API Audit, Zeek JSON, Okta/M365/GitHub IdP, Multi-Cloud logs, and firewall CSVs), optionally enable **Fast Deterministic Triage (0-LLM)** for sub-second non-LLM triage, and click **Run Investigation**.
@@ -45,19 +45,19 @@ Connect to cloud audit APIs cleanly without hardcoding long-lived secrets:
 | **Threat Intel** | Matches from **Air-Gapped Offline Threat Feeds** alongside SQLite-cached opt-in VirusTotal and AbuseIPDB scores. |
 | **SOAR Remediation** | Downloadable Markdown playbook with `netsh`/`iptables` block commands, CrowdStrike/Defender isolation payloads, and custom Sigma/YARA rules. |
 | **Threat Hunting** | Ready-to-run detection queries in **Splunk SPL**, **Microsoft Sentinel KQL**, and **Elastic EQL**. |
-| **SOC Ticket** | Schema-validated Jira REST JSON ticket payload plus **Human-in-the-Loop SOAR Action Dispatch** (Dry-Run preview, SSRF-validated webhook push, and explicit confirmation). |
+| **SOC Ticket** | Schema-validated Jira REST JSON ticket payload plus **Human-in-the-Loop SOAR Action Dispatch** (**Jira REST JSON / Slack Block Kit / MS Teams Card / TheHive Alert** webhook formats, Dry-Run preview, SSRF-validated push, and allowlist-guarded **Approved Remote SSH Firewall Containment**). |
 | **Report & STIX 2.1** | Executive incident report, **Chain-of-Custody `.zip`** archive (`MANIFEST.sha256`), **Printable `.html` Report**, and OASIS **STIX 2.1 JSON bundle**. |
 | **Ask SENTINEL** | Multi-turn interactive DFIR Copilot (`POST /api/v1/cases/{id}/ask`) grounded strictly in ranked case evidence with starter prompt chips. |
 
 ---
 
 ### 3. Live Collector (`Live Collector`)
-* **Live Host Scraper (`POST /api/v1/live/scrape`):** Enumerates active processes, open network sockets, and OS auth logs on the host/container running SENTINEL, applies Sigma evaluation, and opens either an instant snapshot or full LangGraph investigation.
-* **Watch-Folder Poller (`watch_drop/`, `POST /api/v1/live/watch-scan`):** Tracks SHA-256 hashes in `.sentinel_watch_state.json` to ingest dropped evidence files once:
+* **Live Host Scraper (`POST /api/v1/live/scrape`) & Endpoint Forwarder (`scripts/sentinel_forwarder.py`):** Enumerates active processes, open network sockets, and OS auth logs on the host/container running SENTINEL, or push live host telemetry from external macOS/Linux/Windows endpoints into a containerized instance using the zero-dependency `scripts/sentinel_forwarder.py` agent (ready-to-copy CLI snippet shown in the UI).
+* **Watch-Folder Poller (`watch_drop/`, `POST /api/v1/live/watch-scan`):** Bind-mounted directly via Docker Compose (`./watch_drop:/app/watch_drop`); tracks SHA-256 hashes in `.sentinel_watch_state.json` to ingest dropped evidence files once:
   ```bash
   python3 -m src.collectors.watch_folder --dir watch_drop --interval 10 --auto-investigate
   ```
-* **Webhook & Syslog Ring Buffer (`POST /api/v1/ingest/webhook`):** Bounded 500-event ring buffer combining SIEM/EDR HTTP webhooks and auto-started `SyslogUDPReceiver` (`5140/udp`) + `SyslogTCPReceiver` (`5141/tcp`) with RFC 3164/5424, **CEF**, and **LEEF** parsing plus Sigma & in-memory YARA scanning.
+* **Persistent Webhook & Syslog Telemetry (`POST /api/v1/ingest/webhook`):** Bounded 500-event SQLite `live_events` store combining SIEM/EDR HTTP webhooks and auto-started `SyslogUDPReceiver` (`5140/udp`) + `SyslogTCPReceiver` (`5141/tcp`) with RFC 3164/5424, **CEF**, and **LEEF** parsing, Sigma & in-memory YARA scanning, Auto-Refresh (5s), row checkboxes with **Investigate Selected** (`POST /api/v1/live/escalate`), and configurable **Burst Auto-Escalation** rules (`GET` / `PUT /api/v1/live/escalation`).
 * **Scheduled Polls (`GET` / `POST` / `DELETE /api/v1/schedules`):** Persistent SQLite recurring watch-folder or host-scrape schedules with manual **Run Now** triggers and automatic background execution via `ScheduleMonitor`.
 
 ---
@@ -86,8 +86,10 @@ Interactive Swagger UI is available at http://sentinel.localhost:8000/docs.
 | `POST` | `/api/v1/collect/cloud` | Pull & normalize AWS, Azure, GCP, or OCI audit logs via SSO or explicit credentials |
 | `POST` | `/api/v1/live/scrape` | Scrape live processes, sockets, and OS auth logs on host |
 | `POST` | `/api/v1/live/watch-scan` | Scan watch directory for new SHA-256 unique captures |
-| `POST` | `/api/v1/ingest/webhook` | Ingest JSON alerts/logs into live telemetry ring buffer |
-| `GET` / `DELETE` | `/api/v1/live/telemetry` | Read or clear the live webhook & syslog ring buffer |
+| `POST` | `/api/v1/ingest/webhook` | Ingest JSON alerts/logs into persistent SQLite `live_events` buffer |
+| `GET` / `DELETE` | `/api/v1/live/telemetry` | Read or clear the persistent SQLite `live_events` buffer |
+| `POST` | `/api/v1/live/escalate` | Escalate selected live buffer event IDs into an investigation |
+| `GET` / `PUT` | `/api/v1/live/escalation` | Read or configure persistent Burst Auto-Escalation rules |
 | `GET` / `POST` / `DELETE` | `/api/v1/schedules` | Create, list, or remove recurring scheduled telemetry polls |
 | `POST` | `/api/v1/schedules/{id}/run` | Immediately trigger a scheduled poll on demand |
 | `GET` / `DELETE` | `/api/v1/cases` | List archived investigations (with severity scores) or delete a case (`DELETE /api/v1/cases/{case_id}`) |
@@ -99,7 +101,7 @@ Interactive Swagger UI is available at http://sentinel.localhost:8000/docs.
 | `GET` | `/api/v1/cases/{case_id}/status` | Poll real-time LangGraph node progress |
 | `GET` | `/api/v1/cases/{case_id}/stream` | Stream real-time LangGraph node progress via Server-Sent Events (`text/event-stream`) |
 | `POST` | `/api/v1/cases/{case_id}/ask` | Query multi-turn grounded **Ask SENTINEL** Copilot against case evidence |
-| `POST` | `/api/v1/cases/{case_id}/dispatch` | Execute Human-in-the-Loop SOAR webhook dispatch or containment preview |
+| `POST` | `/api/v1/cases/{case_id}/dispatch` | Execute HitL SOAR webhook (`jira`/`slack`/`teams`/`thehive`) or approved remote SSH containment |
 | `GET` | `/api/v1/cases/{case_id}/stix` | Export OASIS STIX 2.1 bundle for a case |
 | `POST` | `/api/v1/stix` | Export ad-hoc STIX 2.1 bundle from arbitrary artifacts |
 | `GET` / `POST` / `DELETE` | `/api/v1/allowlist` | Manage organization false-positive allowlist patterns (IP, CIDR, domain, process, substring) |

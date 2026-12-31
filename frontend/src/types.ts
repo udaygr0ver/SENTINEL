@@ -372,11 +372,22 @@ export interface ScheduleJob {
 export interface SoarDispatchResponse {
   status: string;
   action_type: string;
+  payload_format?: string;
   target?: string;
   http_status?: number;
+  exit_code?: number;
   command?: string;
   note?: string;
   payload?: Record<string, unknown>;
+}
+
+export interface BurstConfig {
+  enabled: boolean;
+  threshold: number;
+  window_minutes: number;
+  cooldown_minutes: number;
+  fast_mode: boolean;
+  llm_model: string;
 }
 
 export interface AuditLogEntry {

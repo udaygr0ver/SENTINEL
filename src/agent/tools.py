@@ -18,15 +18,16 @@ from src.kb.retriever import get_mitre_mapping
 
 
 @tool
-def lookup_mitre(query: str) -> str:
-    """Looks up matching MITRE ATT&CK Enterprise techniques from the local ChromaDB knowledge base."""
-    results = get_mitre_mapping(query, top_k=3)
+def lookup_mitre(query: str, category: str = "") -> str:
+    """Lookup ATT&CK techniques, APT groups, malware/tools, or mitigations in local ChromaDB."""
+    results = get_mitre_mapping(query, top_k=3, category=category or None)
     if not results:
-        return "No matching MITRE techniques found."
+        return "No matching MITRE ATT&CK objects found."
 
     out = []
     for r in results:
-        out.append(f"ID: {r['technique_id']} | Name: {r['name']} | Desc: {r['description']}")
+        cat = str(r.get("category") or "technique").upper()
+        out.append(f"[{cat}] ID: {r['technique_id']} | Name: {r['name']} | Desc: {r['description']}")
     return "\n".join(out)
 
 

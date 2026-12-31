@@ -21,13 +21,13 @@ Instead of uploading sensitive packet captures, memory dumps, or authentication 
 | Domain / Layer | Capabilities |
 | :--- | :--- |
 | **Investigation Desk Acquisition** | Drag-and-drop capture uploads, **Remote Device SSH & WinRM Collector** (read-only Linux/macOS SSH via ephemeral `0600` uploaded keys, SHA-256 host-key pinning & `RejectPolicy`, plus agentless Windows WS-Management SOAP `WinRM`), and **Multi-Cloud SSO Audit Connector** (AWS CloudTrail, Azure Activity Logs, GCP Cloud Audit Logs, and Oracle Cloud Audit Events via browser Device-Code SSO or local CLI sessions). |
-| **Live Automated Collection** | Cross-platform **Live Host Scraper** (`ps`/PowerShell, `lsof`/`ss`/`netstat`, OS auth logs), SHA-256 **Watch-Folder Poller** (`watch_drop/`), **SIEM Webhook**, auto-started **Syslog UDP (`:5140`) & TCP (`:5141`) Receivers** with **CEF / LEEF** parsing, and **Scheduled Polls** (`ScheduleMonitor`). |
+| **Live Automated Collection** | Cross-platform **Live Host Scraper** (`ps`/PowerShell, `lsof`/`ss`/`netstat`, OS auth logs), standalone **`scripts/sentinel_forwarder.py`** endpoint agent, bind-mounted SHA-256 **Watch-Folder Poller** (`./watch_drop:/app/watch_drop`), **SIEM Webhook**, auto-started **Syslog UDP (`:5140`) & TCP (`:5141`) Receivers** with **CEF / LEEF** parsing, persistent SQLite `live_events` buffer with **Burst Auto-Escalation**, and **Scheduled Polls** (`ScheduleMonitor`). |
 | **Multi-Source & Enterprise Ingestion** | Windows Security & Sysmon EVTX (`.evtx`), streaming PCAP/PCAPNG (TLS SNI/JA3, DNS tunneling, HTTP POST, SMB/RDP/WinRM, C2 jitter), Linux `auditd` & `syslog`/`auth.log`, Multi-Cloud Audit (AWS/Azure/GCP/OCI), Kubernetes API Audit, Zeek JSON (`dns`/`http`/`conn`), IdP logs (Okta, M365, GitHub), Windows & Linux RAM images (`.raw`, `.mem`, `.vmem`), Phishing EML (SHA-256, SPF/DKIM, header & HTML link spoofing), CSV logs, and safe ZIP evidence bundles. |
 | **Deterministic Guardrails & Intel** | File & in-memory **YARA** scanning (`rules/yara/`), 8 multi-domain **Sigma** YAML rules (`rules/sigma/`) + writable **Custom Rule Studio & Dry-Run Tester**, base64/UTF-16LE/Gzip decoding, **Organization Allowlist**, and cached VT/AbuseIPDB + **Air-Gapped Offline Threat Feeds**. |
 | **Network Anomaly Detection** | $O(1)$-memory streaming packet parsing via `PcapReader`/`PcapNgReader`, Shannon entropy DNS tunneling detection ($H > 4.5$), HTTP payload extraction, and C2 beacon flow clustering. |
 | **Multi-Agent Correlation & Copilot** | 0-LLM **Fast Deterministic Triage** mode OR parallel LangGraph map-reduce sub-agents, Lead Correlation Analyst, ATT&CK Matrix with sub-technique roll-up, case severity & diffing, IOC verdicts & notes, and multi-turn **Ask SENTINEL** Copilot. |
-| **Automated Response (SOAR & TAXII)** | Firewall containment (`netsh`, `iptables`), EDR isolation payloads, custom Sigma/YARA rules, SPL/KQL/EQL hunts, Jira JSON tickets, CSV/JSONL/Printable HTML/STIX 2.1 exports, **Chain-of-Custody ZIP (`MANIFEST.sha256`)**, **TAXII 2.1 feed (`/taxii2/`)**, and **Human-in-the-Loop SOAR Dispatch**. |
-| **Interfaces, RBAC & Scaling** | Air-gapped React SOC console (`:8501`) with live SSE progress streaming, FastAPI REST backend (`:8000/docs`), configurable CORS/upload/rate-limit guards, optional Token RBAC & immutable `audit_logs`, worker profile (`--profile worker`), optional Caddy HTTPS proxy (`--profile tls`), and stdio MCP server. |
+| **Automated Response (SOAR & TAXII)** | Firewall containment (`netsh`, `iptables`), EDR isolation payloads, custom Sigma/YARA rules, SPL/KQL/EQL hunts, **Jira JSON / Slack Block Kit / MS Teams Card / TheHive Alert** payloads, CSV/JSONL/Printable HTML/STIX 2.1 exports, **Chain-of-Custody ZIP (`MANIFEST.sha256`)**, **TAXII 2.1 feed (`/taxii2/`)**, and **Human-in-the-Loop SOAR Webhook & Verified Remote SSH Containment Dispatch**. |
+| **Interfaces, RBAC & Scaling** | Air-gapped React SOC console (`:8501`) with `Cmd/Ctrl+K` **Quick Command Palette** and live SSE progress streaming, FastAPI REST backend (`:8000/docs`), configurable CORS/upload/rate-limit guards, optional Token RBAC & immutable `audit_logs`, worker profile (`--profile worker`), optional Caddy HTTPS proxy (`--profile tls`), and stdio MCP server. |
 
 ---
 
@@ -202,7 +202,7 @@ docker exec sentinel_api python3 run_demo.py
 docker exec sentinel_api python3 -m src.eval.benchmark
 docker exec sentinel_api python3 -m src.eval.adversary_emulation
 
-# Execute full automated test suite (46 backend tests) + frontend tests
+# Execute full automated test suite (48 backend tests) + frontend tests
 docker exec sentinel_api pytest -v
 cd frontend && npm ci && npm test && cd ..
 ```
@@ -235,25 +235,27 @@ SENTINEL/
 ├── requirements-legacy.txt       # Optional legacy Streamlit / Plotly / agraph fallback dependencies
 ├── scripts/
 │   ├── install.sh                # Cross-device macOS/Linux installer (`sentinel` host setup + Compose)
-│   └── install.ps1               # Windows PowerShell installer (`sentinel` host setup + Compose)
-├── frontend/                     # Air-gapped React + Vite + TypeScript SOC Command Center SPA (ATT&CK Matrix, Rule Studio, Case Diff & Copilot)
+│   ├── install.ps1               # Windows PowerShell installer (`sentinel` host setup + Compose)
+│   └── sentinel_forwarder.py     # Zero-dependency stdlib endpoint telemetry forwarder agent
+├── frontend/                     # Air-gapped React + Vite + TypeScript SOC Command Center SPA (Cmd/Ctrl+K Palette, ATT&CK Matrix, Rule Studio, Case Diff & Copilot)
 ├── rules/
 │   ├── sigma/                    # 8 built-in Sigma YAML rules (+ writable data/custom_rules/sigma/)
 │   └── yara/                     # 3 built-in YARA rule files (+ writable data/custom_rules/yara/)
 ├── src/
 │   ├── agent/                    # 10-node LangGraph DAG, map-reduce specialists & multi-turn Case Copilot
-│   ├── collectors/               # Live host scraper, Remote SSH & WinRM, Cloud/SSO, Scheduler, watch folder, CEF/LEEF UDP/TCP Syslog
+│   ├── collectors/               # Live host scraper, Remote SSH & WinRM, Cloud/SSO, Scheduler, watch folder, SQLite live_events + burst escalation, CEF/LEEF UDP/TCP Syslog
 │   ├── db/                       # SQLite case manager (severity/diff), allowlist manager & immutable RBAC audit trail
 │   ├── enrichment/               # Cached VirusTotal/AbuseIPDB clients & air-gapped SQLite offline threat feeds
 │   ├── eval/                     # 6-scenario benchmark suite and closed-loop emulation harness
-│   ├── kb/                       # MITRE ATT&CK STIX 2.1 ingestion and cached ChromaDB retriever
+│   ├── kb/                       # MITRE ATT&CK STIX 2.1 multi-entity ingestion (Techniques, Groups, Software, Mitigations) and ChromaDB retriever
 │   ├── parsers/                  # EVTX/Sysmon, streaming PCAP (SNI/JA3), Linux, Multi-Cloud, K8s/Zeek/IdP, EML, RAM, ZIP/CSV, Sigma, YARA
-│   ├── reporting/                # Timeline, Canvas graph helpers, STIX/TAXII 2.1, Chain-of-Custody ZIP & HitL SOAR dispatcher
+│   ├── reporting/                # Timeline, Canvas graph helpers, STIX/TAXII 2.1, Chain-of-Custody ZIP & HitL SOAR (Jira/Slack/Teams/TheHive/SSH) dispatcher
 │   ├── api.py                    # FastAPI REST & TAXII 2.1 backend (SSE streaming, fast triage, RBAC, rate/size guards, rule studio)
 │   ├── ui_server.py              # Production SPA static server + SSE/TAXII/API proxy (:8501)
 │   ├── worker.py                 # Persistent SQLite job queue consumer (`--profile worker`)
 │   ├── app.py                    # Legacy Streamlit fallback UI
 │   ├── mcp_server.py             # JSON-RPC 2.0 MCP stdio server
 │   └── schema.py                 # Normalized ForensicArtifact model, UTC helpers & custom rule dirs
-└── tests/                        # Automated unit and FastAPI integration test suite (46 backend tests + Node TS tests)
+├── watch_drop/                   # Bind-mounted automated forensic capture drop folder (`./watch_drop:/app/watch_drop`)
+└── tests/                        # Automated unit and FastAPI/LangGraph integration test suite (48 backend tests + Node TS tests)
 ```

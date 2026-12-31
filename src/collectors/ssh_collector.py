@@ -82,7 +82,7 @@ def _exec_ssh(client: paramiko.SSHClient, cmd: str, timeout: int = 12) -> tuple[
     return rc, out, err
 
 
-def collect_remote_ssh_telemetry(
+def _open_verified_ssh_client(
     host: str,
     username: str,
     port: int = 22,
@@ -90,16 +90,11 @@ def collect_remote_ssh_telemetry(
     key_path: str | None = None,
     private_key_pem: str | None = None,
     key_passphrase: str | None = None,
-    include_processes: bool = True,
-    include_sockets: bool = True,
-    include_logs: bool = True,
-    log_minutes: int = 15,
-    custom_log_path: str | None = None,
     expected_host_fingerprint: str | None = None,
     strict_host_key: bool = False,
     timeout: int = 12,
-) -> dict[str, Any]:
-    """Connect to a remote device over SSH (read-only) and normalize process, socket, and auth telemetry."""
+) -> tuple[paramiko.SSHClient, str]:
+    """Validate targets, enforce known_hosts & SHA-256 fingerprint pinning, and open an SSH session."""
     clean_host = (host or "").strip()
     clean_user = (username or "").strip()
     if not clean_host or not _HOST_RE.fullmatch(clean_host):
@@ -143,26 +138,100 @@ def collect_remote_ssh_telemetry(
     if password:
         connect_kwargs["password"] = password
 
+    client.connect(**connect_kwargs)
+    if expected_host_fingerprint and expected_host_fingerprint.strip():
+        transport = client.get_transport()
+        remote_key = transport.get_remote_server_key() if transport else None
+        if remote_key is None:
+            client.close()
+            raise PermissionError("Unable to verify remote SSH host key fingerprint.")
+        raw_digest = hashlib.sha256(remote_key.asbytes()).digest()
+        actual_b64 = "SHA256:" + base64.b64encode(raw_digest).decode("ascii").rstrip("=")
+        actual_hex = hashlib.sha256(remote_key.asbytes()).hexdigest().lower()
+        expected = expected_host_fingerprint.strip()
+        expected_hex = expected.lower().replace(":", "")
+        if expected != actual_b64 and expected_hex != actual_hex:
+            client.close()
+            raise PermissionError(
+                f"SSH host key fingerprint mismatch! Expected {expected}, got {actual_b64}."
+            )
+    return client, clean_host
+
+
+def run_ssh_containment_command(
+    host: str,
+    username: str,
+    command: str,
+    port: int = 22,
+    password: str | None = None,
+    key_path: str | None = None,
+    private_key_pem: str | None = None,
+    key_passphrase: str | None = None,
+    expected_host_fingerprint: str | None = None,
+    strict_host_key: bool = False,
+    timeout: int = 12,
+) -> dict[str, Any]:
+    """Execute one pre-validated SOAR firewall command on a remote host with strict host verification."""
+    client, clean_host = _open_verified_ssh_client(
+        host=host,
+        username=username,
+        port=port,
+        password=password,
+        key_path=key_path,
+        private_key_pem=private_key_pem,
+        key_passphrase=key_passphrase,
+        expected_host_fingerprint=expected_host_fingerprint,
+        strict_host_key=strict_host_key,
+        timeout=timeout,
+    )
+    try:
+        rc, out, err = _exec_ssh(client, command, timeout=timeout)
+        return {
+            "host": clean_host,
+            "exit_code": rc,
+            "stdout": out.strip()[:400],
+            "stderr": err.strip()[:400],
+        }
+    finally:
+        client.close()
+
+
+def collect_remote_ssh_telemetry(
+    host: str,
+    username: str,
+    port: int = 22,
+    password: str | None = None,
+    key_path: str | None = None,
+    private_key_pem: str | None = None,
+    key_passphrase: str | None = None,
+    include_processes: bool = True,
+    include_sockets: bool = True,
+    include_logs: bool = True,
+    log_minutes: int = 15,
+    custom_log_path: str | None = None,
+    expected_host_fingerprint: str | None = None,
+    strict_host_key: bool = False,
+    timeout: int = 12,
+) -> dict[str, Any]:
+    """Connect to a remote device over SSH (read-only) and normalize process, socket, and auth telemetry."""
+    client, clean_host = _open_verified_ssh_client(
+        host=host,
+        username=username,
+        port=port,
+        password=password,
+        key_path=key_path,
+        private_key_pem=private_key_pem,
+        key_passphrase=key_passphrase,
+        expected_host_fingerprint=expected_host_fingerprint,
+        strict_host_key=strict_host_key,
+        timeout=timeout,
+    )
+
     all_artifacts: list[ForensicArtifact] = []
     sources: dict[str, int] = {"processes": 0, "network_sockets": 0, "auth_security_logs": 0, "sigma_matches": 0}
     warnings: list[str] = []
 
     try:
-        client.connect(**connect_kwargs)
-        if expected_host_fingerprint and expected_host_fingerprint.strip():
-            transport = client.get_transport()
-            remote_key = transport.get_remote_server_key() if transport else None
-            if remote_key is None:
-                raise PermissionError("Unable to verify remote SSH host key fingerprint.")
-            raw_digest = hashlib.sha256(remote_key.asbytes()).digest()
-            actual_b64 = "SHA256:" + base64.b64encode(raw_digest).decode("ascii").rstrip("=")
-            actual_hex = hashlib.sha256(remote_key.asbytes()).hexdigest().lower()
-            expected = expected_host_fingerprint.strip()
-            expected_hex = expected.lower().replace(":", "")
-            if expected != actual_b64 and expected_hex != actual_hex:
-                raise PermissionError(
-                    f"SSH host key fingerprint mismatch! Expected {expected}, got {actual_b64}."
-                )
         _, ident_out, _ = _exec_ssh(client, "uname -s && hostname")
         ident_lines = [ln.strip() for ln in ident_out.splitlines() if ln.strip()]
         remote_os = ident_lines[0] if len(ident_lines) >= 1 else "Linux"

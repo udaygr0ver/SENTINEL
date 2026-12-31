@@ -912,7 +912,7 @@
 <hr />
 <h2 id="web-console-workflow-httpsentinellocalhost8501">Web Console Workflow (http://sentinel.localhost:8501)</h2>
 <h3 id="1-investigation-desk-three-acquisition-modes">1. Investigation Desk (Three Acquisition Modes)</h3>
-<p>Navigate to <strong>Investigation Desk</strong> in the left sidebar, pick your Ollama model (<code>llama3.1</code>, etc.), optionally supply an API Auth Token if RBAC (<code>SENTINEL_API_KEY</code> / <code>SENTINEL_AUTH_TOKENS</code>) is enabled, and choose one of three ingestion tabs (or click <strong>Run Bundled Demo Attack</strong> to replay the bundled intrusion suite):</p>
+<p>Navigate to <strong>Investigation Desk</strong> in the left sidebar (or press <code>Cmd/Ctrl+K</code> / click <strong>Quick Jump</strong> to open the <strong>Quick Command Palette</strong> across views and archived cases), pick your Ollama model (<code>llama3.1</code>, etc.), optionally supply an API Auth Token if RBAC (<code>SENTINEL_API_KEY</code> / <code>SENTINEL_AUTH_TOKENS</code>) is enabled, and choose one of three ingestion tabs (or click <strong>Run Bundled Demo Attack</strong> to replay the bundled intrusion suite):</p>
 <h4 id="a-upload-artifacts">A. Upload Artifacts</h4>
 <p>Drag and drop <code>.evtx</code>, <code>.pcap</code>, <code>.pcapng</code>, <code>.cap</code>, <code>.raw</code>, <code>.mem</code>, <code>.vmem</code>, <code>.eml</code>, <code>.log</code>, <code>.audit</code>, <code>.json</code>, <code>.jsonl</code>, <code>.csv</code>, or <code>.zip</code> bundles (including Kubernetes API Audit, Zeek JSON, Okta/M365/GitHub IdP, Multi-Cloud logs, and firewall CSVs), optionally enable <strong>Fast Deterministic Triage (0-LLM)</strong> for sub-second non-LLM triage, and click <strong>Run Investigation</strong>.</p>
 <h4 id="b-remote-device-ssh-winrm">B. Remote Device (SSH / WinRM)</h4>
@@ -975,7 +975,7 @@
 </tr>
 <tr>
 <td style="text-align: left;"><strong>SOC Ticket</strong></td>
-<td style="text-align: left;">Schema-validated Jira REST JSON ticket payload plus <strong>Human-in-the-Loop SOAR Action Dispatch</strong> (Dry-Run preview, SSRF-validated webhook push, and explicit confirmation).</td>
+<td style="text-align: left;">Schema-validated Jira REST JSON ticket payload plus <strong>Human-in-the-Loop SOAR Action Dispatch</strong> (<strong>Jira REST JSON / Slack Block Kit / MS Teams Card / TheHive Alert</strong> webhook formats, Dry-Run preview, SSRF-validated push, and allowlist-guarded <strong>Approved Remote SSH Firewall Containment</strong>).</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Report &amp; STIX 2.1</strong></td>
@@ -990,11 +990,11 @@
 <hr />
 <h3 id="3-live-collector-live-collector">3. Live Collector (<code>Live Collector</code>)</h3>
 <ul>
-<li><strong>Live Host Scraper (<code>POST /api/v1/live/scrape</code>):</strong> Enumerates active processes, open network sockets, and OS auth logs on the host/container running SENTINEL, applies Sigma evaluation, and opens either an instant snapshot or full LangGraph investigation.</li>
-<li><strong>Watch-Folder Poller (<code>watch_drop/</code>, <code>POST /api/v1/live/watch-scan</code>):</strong> Tracks SHA-256 hashes in <code>.sentinel_watch_state.json</code> to ingest dropped evidence files once:
+<li><strong>Live Host Scraper (<code>POST /api/v1/live/scrape</code>) &amp; Endpoint Forwarder (<code>scripts/sentinel_forwarder.py</code>):</strong> Enumerates active processes, open network sockets, and OS auth logs on the host/container running SENTINEL, or push live host telemetry from external macOS/Linux/Windows endpoints into a containerized instance using the zero-dependency <code>scripts/sentinel_forwarder.py</code> agent (ready-to-copy CLI snippet shown in the UI).</li>
+<li><strong>Watch-Folder Poller (<code>watch_drop/</code>, <code>POST /api/v1/live/watch-scan</code>):</strong> Bind-mounted directly via Docker Compose (<code>./watch_drop:/app/watch_drop</code>); tracks SHA-256 hashes in <code>.sentinel_watch_state.json</code> to ingest dropped evidence files once:
   <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>python3<span class="w"> </span>-m<span class="w"> </span>src.collectors.watch_folder<span class="w"> </span>--dir<span class="w"> </span>watch_drop<span class="w"> </span>--interval<span class="w"> </span><span class="m">10</span><span class="w"> </span>--auto-investigate
 </code></pre></div></li>
-<li><strong>Webhook &amp; Syslog Ring Buffer (<code>POST /api/v1/ingest/webhook</code>):</strong> Bounded 500-event ring buffer combining SIEM/EDR HTTP webhooks and auto-started <code>SyslogUDPReceiver</code> (<code>5140/udp</code>) + <code>SyslogTCPReceiver</code> (<code>5141/tcp</code>) with RFC 3164/5424, <strong>CEF</strong>, and <strong>LEEF</strong> parsing plus Sigma &amp; in-memory YARA scanning.</li>
+<li><strong>Persistent Webhook &amp; Syslog Telemetry (<code>POST /api/v1/ingest/webhook</code>):</strong> Bounded 500-event SQLite <code>live_events</code> store combining SIEM/EDR HTTP webhooks and auto-started <code>SyslogUDPReceiver</code> (<code>5140/udp</code>) + <code>SyslogTCPReceiver</code> (<code>5141/tcp</code>) with RFC 3164/5424, <strong>CEF</strong>, and <strong>LEEF</strong> parsing, Sigma &amp; in-memory YARA scanning, Auto-Refresh (5s), row checkboxes with <strong>Investigate Selected</strong> (<code>POST /api/v1/live/escalate</code>), and configurable <strong>Burst Auto-Escalation</strong> rules (<code>GET</code> / <code>PUT /api/v1/live/escalation</code>).</li>
 <li><strong>Scheduled Polls (<code>GET</code> / <code>POST</code> / <code>DELETE /api/v1/schedules</code>):</strong> Persistent SQLite recurring watch-folder or host-scrape schedules with manual <strong>Run Now</strong> triggers and automatic background execution via <code>ScheduleMonitor</code>.</li>
 </ul>
 <hr />
@@ -1074,12 +1074,22 @@
 <tr>
 <td style="text-align: left;"><code>POST</code></td>
 <td style="text-align: left;"><code>/api/v1/ingest/webhook</code></td>
-<td style="text-align: left;">Ingest JSON alerts/logs into live telemetry ring buffer</td>
+<td style="text-align: left;">Ingest JSON alerts/logs into persistent SQLite <code>live_events</code> buffer</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>GET</code> / <code>DELETE</code></td>
 <td style="text-align: left;"><code>/api/v1/live/telemetry</code></td>
-<td style="text-align: left;">Read or clear the live webhook &amp; syslog ring buffer</td>
+<td style="text-align: left;">Read or clear the persistent SQLite <code>live_events</code> buffer</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>POST</code></td>
+<td style="text-align: left;"><code>/api/v1/live/escalate</code></td>
+<td style="text-align: left;">Escalate selected live buffer event IDs into an investigation</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>GET</code> / <code>PUT</code></td>
+<td style="text-align: left;"><code>/api/v1/live/escalation</code></td>
+<td style="text-align: left;">Read or configure persistent Burst Auto-Escalation rules</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>GET</code> / <code>POST</code> / <code>DELETE</code></td>
@@ -1139,7 +1149,7 @@
 <tr>
 <td style="text-align: left;"><code>POST</code></td>
 <td style="text-align: left;"><code>/api/v1/cases/{case_id}/dispatch</code></td>
-<td style="text-align: left;">Execute Human-in-the-Loop SOAR webhook dispatch or containment preview</td>
+<td style="text-align: left;">Execute HitL SOAR webhook (<code>jira</code>/<code>slack</code>/<code>teams</code>/<code>thehive</code>) or approved remote SSH containment</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>GET</code></td>

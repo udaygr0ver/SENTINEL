@@ -1106,3 +1106,123 @@ def test_zip_csv_parsers_fast_triage_and_chain_of_custody_export(tmp_path):
             for line in manifest:
                 digest, fname = line.split("  ", 1)
                 assert hashlib.sha256(zf.read(fname)).hexdigest() == digest
+
+
+def test_mitre_multi_entity_kb_burst_escalation_soar_formats_and_forwarder(tmp_path):
+    from src.agent.tools import lookup_mitre
+    from src.collectors import live_ingest
+    from src.db import audit_auth, case_manager
+    from src.kb import ingest_mitre, retriever
+    from src.reporting.soar_dispatcher import dispatch_soar_action, format_soar_webhook_payload
+
+    # 1. STIX Multi-Entity ChromaDB ingestion (technique, group, software, mitigation)
+    chroma_dir = str(tmp_path / "chroma_multi")
+    synthetic_stix = {
+        "type": "bundle",
+        "id": "bundle--test",
+        "objects": [
+            {
+                "type": "attack-pattern",
+                "id": "attack-pattern--1",
+                "name": "PowerShell",
+                "description": "Adversaries abuse PowerShell scripts for execution.",
+                "external_references": [{"source_name": "mitre-attack", "external_id": "T1059.001"}],
+            },
+            {
+                "type": "intrusion-set",
+                "id": "intrusion-set--1",
+                "name": "APT29",
+                "description": "Russian espionage group targeting cloud and endpoints.",
+                "external_references": [{"source_name": "mitre-attack", "external_id": "G0016"}],
+            },
+            {
+                "type": "malware",
+                "id": "malware--1",
+                "name": "Cobalt Strike",
+                "description": "Commercial adversary simulation tool used for C2 beacons.",
+                "external_references": [{"source_name": "mitre-attack", "external_id": "S0154"}],
+            },
+            {
+                "type": "course-of-action",
+                "id": "course-of-action--1",
+                "name": "Execution Prevention",
+                "description": "Block unauthorized script interpreters via application allowlisting.",
+                "external_references": [{"source_name": "mitre-attack", "external_id": "M1038"}],
+            },
+            {
+                "type": "relationship",
+                "id": "rel--1",
+                "relationship_type": "uses",
+                "source_ref": "intrusion-set--1",
+                "target_ref": "malware--1",
+            },
+        ],
+    }
+    count = ingest_mitre.ingest_stix_bundle(synthetic_stix, db_path=chroma_dir)
+    assert count == 4
+    grp_hits = retriever.get_mitre_mapping("espionage group cloud", top_k=1, category="group", db_path=chroma_dir)
+    assert grp_hits and grp_hits[0]["technique_id"] == "G0016" and grp_hits[0]["category"] == "group"
+    mit_hits = retriever.get_mitre_mapping("application allowlisting script block", top_k=1, category="mitigation", db_path=chroma_dir)
+    assert mit_hits and mit_hits[0]["technique_id"] == "M1038" and mit_hits[0]["category"] == "mitigation"
+    with patch("src.agent.tools.get_mitre_mapping", return_value=grp_hits):
+        tool_out = lookup_mitre.invoke({"query": "APT29", "category": "group"})
+        assert "[GROUP] ID: G0016" in tool_out
+
+    # 2. Persistent SQLite Live Telemetry + Burst Auto-Escalation + Promote Selected API
+    test_db = str(tmp_path / "burst.db")
+    with patch.object(case_manager, "DB_PATH", test_db), \
+         patch("src.api._enqueue_analysis", return_value="job-burst-1"):
+        case_manager.init_db()
+        audit_auth.init_audit_table()
+        live_ingest.init_live_tables()
+        client = TestClient(app)
+
+        upd = client.put(
+            "/api/v1/live/escalation",
+            json={"enabled": True, "threshold": 2, "window_minutes": 10, "cooldown_minutes": 5, "fast_mode": True, "llm_model": "llama3.1"},
+        )
+        assert upd.status_code == 200 and upd.json()["enabled"] is True
+
+        r1 = client.post("/api/v1/ingest/webhook", json={"host": "h-burst", "source": "sshd", "message": "Failed password from 203.0.113.10", "ioc": "203.0.113.10"})
+        assert r1.status_code == 200 and r1.json()["burst_case_id"] is None
+
+        r2 = client.post("/api/v1/ingest/webhook", json={"host": "h-burst", "source": "sshd", "message": "sudo: ops : COMMAND=/bin/bash -i", "ioc": "203.0.113.11"})
+        assert r2.status_code == 200 and r2.json()["burst_case_id"] is not None
+
+        # Promote selected events manually
+        esc = client.post(
+            "/api/v1/live/escalate",
+            json={"artifacts": [{"timestamp": "2026-10-12T00:00:00Z", "source_type": "WEBHOOK_EVENT", "details": "alert", "ioc_detected": "1.2.3.4"}], "fast_mode": True},
+        )
+        assert esc.status_code == 200 and esc.json()["artifacts_count"] == 1
+
+        # 3. Multi-format SOAR Webhooks (Slack/Teams/TheHive) & Remote SSH Containment
+        sample_case = {"id": "case-soar-1", "severity": "CRITICAL", "severity_score": 85, "artifacts": [{"ioc_detected": "198.51.100.77"}]}
+        slack_p = format_soar_webhook_payload(sample_case, "slack")
+        assert "blocks" in slack_p and "198.51.100.77" in json.dumps(slack_p)
+        teams_p = format_soar_webhook_payload(sample_case, "teams")
+        assert teams_p["@type"] == "MessageCard"
+        hive_p = format_soar_webhook_payload(sample_case, "thehive")
+        assert hive_p["source"] == "SENTINEL" and hive_p["severity"] == 4
+
+        with patch("src.reporting.soar_dispatcher.run_ssh_containment_command", return_value={"host": "10.0.0.5", "exit_code": 0, "stdout": "Rule added", "stderr": ""}) as mock_ssh_exec:
+            dry = dispatch_soar_action(sample_case, "remote_ssh_contain", command="iptables -A OUTPUT -d 198.51.100.77 -j DROP", ssh_host="10.0.0.5", dry_run=True)
+            assert dry["status"] == "dry_run" and mock_ssh_exec.call_count == 0
+
+            live = dispatch_soar_action(
+                sample_case,
+                "remote_ssh_contain",
+                command="iptables -A OUTPUT -d 198.51.100.77 -j DROP",
+                ssh_host="10.0.0.5",
+                ssh_username="ubuntu",
+                ssh_password="pw",
+                dry_run=False,
+                confirmed=True,
+            )
+            assert live["status"] == "executed" and live["exit_code"] == 0 and mock_ssh_exec.call_count == 1
+
+    # 4. Zero-dependency endpoint forwarder dry collect smoke test
+    from scripts import sentinel_forwarder
+    with patch("scripts.sentinel_forwarder._run_cmd", return_value="PID USER COMMAND\n10 root /usr/sbin/sshd"):
+        fev = sentinel_forwarder.collect_host_events(include_processes=True, include_sockets=False, include_logs=False)
+        assert len(fev) == 1 and fev[0]["source_type"] == "HOST_PROCESS"

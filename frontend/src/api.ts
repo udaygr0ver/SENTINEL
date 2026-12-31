@@ -2,6 +2,7 @@ import type {
   AllowlistEntry,
   AuditLogEntry,
   BenchmarkReport,
+  BurstConfig,
   CaseAskResponse,
   CaseDetail,
   CaseDiffReport,
@@ -198,6 +199,20 @@ export const api = {
   clearTelemetryFeed: () =>
     jsonFetch<{ status: string; count: number }>('/api/v1/live/telemetry', { method: 'DELETE' }),
 
+  getBurstConfig: () => jsonFetch<BurstConfig>('/api/v1/live/escalation'),
+  updateBurstConfig: (cfg: BurstConfig) =>
+    jsonFetch<BurstConfig>('/api/v1/live/escalation', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cfg),
+    }),
+  escalateLiveEvents: (artifacts: ForensicArtifact[], fastMode = true, llmModel = 'llama3.1') =>
+    jsonFetch<{ status: string; case_id: string; artifacts_count: number }>('/api/v1/live/escalate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ artifacts, fast_mode: fastMode, llm_model: llmModel }),
+    }),
+
   listSchedules: () => jsonFetch<{ schedules: ScheduleJob[] }>('/api/v1/schedules'),
 
   createSchedule: (payload: {
@@ -338,13 +353,21 @@ export const api = {
   dispatchSoarAction: (
     caseId: string,
     payload: {
-      action_type: 'ticket_webhook' | 'containment_preview';
+      action_type: 'ticket_webhook' | 'containment_preview' | 'remote_ssh_contain';
       target_url?: string;
       command?: string;
+      payload_format?: string;
       allow_internal?: boolean;
       dry_run: boolean;
       confirmed: boolean;
       snapshot_context?: CaseDetail;
+      ssh_host?: string;
+      ssh_username?: string;
+      ssh_port?: number;
+      ssh_password?: string;
+      ssh_private_key_pem?: string;
+      ssh_expected_fingerprint?: string;
+      ssh_strict_host_key?: boolean;
     },
   ) =>
     jsonFetch<SoarDispatchResponse>(`/api/v1/cases/${encodeURIComponent(caseId)}/dispatch`, {

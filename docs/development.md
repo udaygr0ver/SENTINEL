@@ -8,15 +8,15 @@ SENTINEL is built around clean module boundaries so engineers can add detection 
 
 ```
 frontend/src/
-├── App.tsx                       # Main 5-view SOC Command Center, RBAC auth input & Case History management
-├── api.ts                        # Relative /api/v1 REST client (SSH/WinRM, Cloud SSO, Copilot, SOAR, schedules, audit, jobs)
+├── App.tsx                       # Main 5-view SOC Command Center, Cmd/Ctrl+K Command Palette, RBAC auth input & Case History management
+├── api.ts                        # Relative /api/v1 REST client (SSH/WinRM, Cloud SSO, Copilot, SOAR, live escalation, schedules, audit, jobs)
 ├── types.ts                      # TypeScript schemas matching FastAPI responses
 └── components/
     ├── AttackGraphView.tsx       # Interactive HTML5 canvas relationship graph with semantic edge filters
     ├── AttckMatrixView.tsx       # Responsive MITRE ATT&CK Enterprise coverage matrix + evidence drawer
     ├── BenchmarkEmulationView.tsx# Benchmark & closed-loop emulation UI
-    ├── InvestigationResults.tsx  # 11-tab investigation dashboard, Copilot, HitL SOAR dispatch & Printable HTML/STIX export
-    ├── LiveCollectorView.tsx     # Live host scraper, watch-folder, webhook/syslog & Scheduled Polls UI
+    ├── InvestigationResults.tsx  # 11-tab investigation dashboard, Copilot, HitL SOAR/SSH dispatch & Printable HTML/STIX export
+    ├── LiveCollectorView.tsx     # Live host scraper + forwarder command, watch-folder, SQLite buffer, Burst Auto-Escalation & Scheduled Polls UI
     ├── RemoteAcquisitionPanel.tsx# Remote SSH/WinRM Collector & 4-Cloud SSO Connector forms
     └── TimelineChartView.tsx     # Chronological artifact swimlane
 
@@ -31,9 +31,9 @@ src/
 │   ├── cloud_collector.py        # AWS SigV4, Azure Monitor, GCP Logging v2, and OCI Sig v1 collectors
 │   ├── cloud_sso.py              # Local SSO session discovery & AWS/Azure/GCP Device-Code SSO flows
 │   ├── host_scraper.py           # Cross-platform process, socket, auth log scraper & shared Windows parsers
-│   ├── live_ingest.py            # Webhook normalizer, CEF/LEEF parser, ring buffer, Syslog UDP (`:5140`) & TCP (`:5141`) receivers
+│   ├── live_ingest.py            # Webhook normalizer, CEF/LEEF parser, SQLite live_events + burst escalation, Syslog UDP (`:5140`) & TCP (`:5141`)
 │   ├── scheduler.py              # Persistent SQLite ScheduleMonitor & on-demand runner
-│   ├── ssh_collector.py          # Read-only Paramiko SSH telemetry acquisition, SHA-256 fingerprint pinning & RejectPolicy
+│   ├── ssh_collector.py          # Paramiko SSH acquisition & verified containment execution, SHA-256 fingerprint pinning & RejectPolicy
 │   ├── watch_folder.py           # SHA-256 deduplicated drop-folder poller & CLI daemon
 │   └── winrm_collector.py        # Agentless Windows WinRM WS-Management SOAP telemetry collector
 ├── db/
@@ -47,8 +47,8 @@ src/
 │   ├── benchmark.py              # 6-scenario multi-domain precision/recall/latency evaluator
 │   └── metrics.py                # PRF & causality scoring utilities
 ├── kb/
-│   ├── ingest_mitre.py           # MITRE ATT&CK STIX 2.1 embedding ingestion script
-│   └── retriever.py              # Cached ChromaDB vector similarity search
+│   ├── ingest_mitre.py           # MITRE ATT&CK STIX 2.1 multi-entity ingestion (Techniques, Groups, Software, Mitigations)
+│   └── retriever.py              # Cached ChromaDB vector similarity search with category filtering
 ├── parsers/
 │   ├── archive_parser.py         # Safe ZIP bundle unpacker, CSV parser & shared file-type dispatcher
 │   ├── cloud_parser.py           # AWS CloudTrail, Azure Activity, GCP Audit & OCI Audit normalizer
@@ -63,7 +63,7 @@ src/
 ├── reporting/
 │   ├── custody_exporter.py       # Chain-of-Custody ZIP exporter (HTML/MD/CSV/JSONL/STIX + MANIFEST.sha256)
 │   ├── graph_viz.py              # Relationship graph builder
-│   ├── soar_dispatcher.py        # Human-in-the-Loop SOAR webhook/command dispatcher with SSRF & allowlist checks
+│   ├── soar_dispatcher.py        # HitL SOAR webhook (Jira/Slack/Teams/TheHive) & allowlist-guarded remote SSH containment dispatcher
 │   ├── stix_exporter.py          # OASIS STIX 2.1 bundle & TAXII 2.1 feed exporter
 │   └── timeline_viz.py           # Timeline helpers
 ├── api.py                        # FastAPI REST/SSE/TAXII backend (RBAC, rate/upload limits, rule studio)

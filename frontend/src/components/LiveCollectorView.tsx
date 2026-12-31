@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Clock, FolderSearch, Play, Radio, RefreshCw, Send, Server, Trash2 } from 'lucide-react';
 import { api } from '../api';
-import type { CaseDetail, ForensicArtifact, ScheduleJob } from '../types';
+import type { BurstConfig, CaseDetail, ForensicArtifact, ScheduleJob } from '../types';
 import { CodeBlock } from './MarkdownView';
 
 interface LiveCollectorViewProps {
@@ -33,10 +33,21 @@ export const LiveCollectorView: React.FC<LiveCollectorViewProps> = ({
   const [scanning, setScanning] = useState(false);
   const [watchMsg, setWatchMsg] = useState<string>('');
 
-  // Webhook feed state
+  // Webhook feed & burst escalation state
   const [feedEvents, setFeedEvents] = useState<ForensicArtifact[]>([]);
   const [loadingFeed, setLoadingFeed] = useState(false);
+  const [autoRefresh, setAutoRefresh] = useState(false);
+  const [selectedLiveIdx, setSelectedLiveIdx] = useState<number[]>([]);
   const [webhookStatus, setWebhookStatus] = useState('');
+  const [burstCfg, setBurstCfg] = useState<BurstConfig>({
+    enabled: false,
+    threshold: 3,
+    window_minutes: 10,
+    cooldown_minutes: 5,
+    fast_mode: true,
+    llm_model: llmModel,
+  });
+  const [burstMsg, setBurstMsg] = useState('');
 
   // Scheduled polling state
   const [schedules, setSchedules] = useState<ScheduleJob[]>([]);
@@ -65,10 +76,19 @@ export const LiveCollectorView: React.FC<LiveCollectorViewProps> = ({
   useEffect(() => {
     if (subTab === 'webhook') {
       refreshFeed().catch(() => {});
+      api.getBurstConfig().then(setBurstCfg).catch(() => {});
     } else if (subTab === 'schedules') {
       refreshSchedules().catch(() => {});
     }
   }, [subTab]);
+
+  useEffect(() => {
+    if (subTab !== 'webhook' || !autoRefresh) return;
+    const t = window.setInterval(() => {
+      refreshFeed().catch(() => {});
+    }, 5000);
+    return () => window.clearInterval(t);
+  }, [subTab, autoRefresh]);
 
   const handleScrape = async () => {
     setScraping(true);
@@ -190,8 +210,12 @@ export const LiveCollectorView: React.FC<LiveCollectorViewProps> = ({
             <h3 className="panel-title">Cross-Platform OS Telemetry Scraper</h3>
           </div>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginTop: 0 }}>
-            Inspects live processes (<code>ps</code> / PowerShell), active sockets (<code>lsof</code> / <code>netstat</code>), and OS authentication logs on this host.
+            Inspects live processes (<code>ps</code> / PowerShell), active sockets (<code>lsof</code> / <code>netstat</code>), and OS authentication logs inside the runtime environment. To stream telemetry from your physical workstation or external servers directly into SENTINEL, run the zero-dependency push forwarder below.
           </p>
+          <CodeBlock
+            lang="bash"
+            code={`python3 scripts/sentinel_forwarder.py --target "${typeof window !== 'undefined' ? window.location.origin : 'http://sentinel.localhost:8501'}" --interval 15 --include-logs`}
+          />
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px', margin: '14px 0' }}>
             <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.84rem', cursor: 'pointer' }}>
@@ -277,14 +301,31 @@ export const LiveCollectorView: React.FC<LiveCollectorViewProps> = ({
       )}
 
       {subTab === 'webhook' && (
-        <div className="panel-card">
+        <div className="panel-card" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <div className="panel-card-header" style={{ flexWrap: 'wrap' }}>
-            <h3 className="panel-title">Webhook &amp; Syslog Ring Buffer ({feedEvents.length})</h3>
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <h3 className="panel-title">Persistent Webhook &amp; Syslog Buffer ({feedEvents.length})</h3>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.78rem', cursor: 'pointer' }}>
+                <input type="checkbox" checked={autoRefresh} onChange={(e) => setAutoRefresh(e.target.checked)} />
+                Auto-Refresh (5s)
+              </label>
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={selectedLiveIdx.length === 0}
+                onClick={async () => {
+                  const chosen = selectedLiveIdx.map((idx) => feedEvents[idx]).filter(Boolean);
+                  if (!chosen.length) return;
+                  const res = await api.escalateLiveEvents(chosen, true, llmModel);
+                  onCaseStarted(res.case_id);
+                }}
+              >
+                Investigate Selected ({selectedLiveIdx.length})
+              </button>
               <button type="button" className="btn btn-sm btn-primary" onClick={handleSendSampleWebhook}>
                 <Send size={13} /> Test Sample SSH Webhook
               </button>
-              <button type="button" className="btn btn-sm" onClick={refreshFeed} disabled={loadingFeed}>
+              <button type="button" className="btn btn-sm" onClick={refreshFeed} disabled={loadingFeed} aria-label="Refresh Telemetry Buffer">
                 <RefreshCw size={13} /> Refresh
               </button>
               <button
@@ -293,6 +334,7 @@ export const LiveCollectorView: React.FC<LiveCollectorViewProps> = ({
                 onClick={async () => {
                   await api.clearTelemetryFeed();
                   setFeedEvents([]);
+                  setSelectedLiveIdx([]);
                 }}
               >
                 <Trash2 size={13} /> Clear Buffer
@@ -300,8 +342,65 @@ export const LiveCollectorView: React.FC<LiveCollectorViewProps> = ({
             </div>
           </div>
 
+          <div style={{ padding: '10px 12px', borderRadius: '8px', background: '#070b14', border: '1px solid var(--border-subtle)', display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center' }}>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={burstCfg.enabled}
+                onChange={(e) => setBurstCfg({ ...burstCfg, enabled: e.target.checked })}
+              />
+              Burst Auto-Escalation
+            </label>
+            <label style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
+              Alert Threshold:
+              <input
+                type="number"
+                className="input mono"
+                aria-label="Burst Alert Threshold"
+                style={{ width: '64px', marginLeft: '6px', padding: '3px 6px' }}
+                min={1}
+                max={100}
+                value={burstCfg.threshold}
+                onChange={(e) => setBurstCfg({ ...burstCfg, threshold: Number(e.target.value) })}
+              />
+            </label>
+            <label style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
+              Window (m):
+              <input
+                type="number"
+                className="input mono"
+                aria-label="Burst Window Minutes"
+                style={{ width: '64px', marginLeft: '6px', padding: '3px 6px' }}
+                min={1}
+                max={1440}
+                value={burstCfg.window_minutes}
+                onChange={(e) => setBurstCfg({ ...burstCfg, window_minutes: Number(e.target.value) })}
+              />
+            </label>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.76rem', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={burstCfg.fast_mode}
+                onChange={(e) => setBurstCfg({ ...burstCfg, fast_mode: e.target.checked })}
+              />
+              Fast 0-LLM Case
+            </label>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={async () => {
+                const saved = await api.updateBurstConfig({ ...burstCfg, llm_model: llmModel });
+                setBurstCfg(saved);
+                setBurstMsg(`Burst escalation ${saved.enabled ? `enabled (>=${saved.threshold} alerts / ${saved.window_minutes}m)` : 'disabled'}.`);
+              }}
+            >
+              Save Burst Rule
+            </button>
+            {burstMsg && <span style={{ color: '#6ee7b7', fontSize: '0.78rem' }}>{burstMsg}</span>}
+          </div>
+
           {webhookStatus && (
-            <div style={{ marginBottom: '10px', padding: '8px 10px', borderRadius: '6px', background: 'rgba(16, 185, 129, 0.1)', color: '#6ee7b7', fontSize: '0.82rem' }}>
+            <div style={{ marginBottom: '4px', padding: '8px 10px', borderRadius: '6px', background: 'rgba(16, 185, 129, 0.1)', color: '#6ee7b7', fontSize: '0.82rem' }}>
               {webhookStatus}
             </div>
           )}
@@ -312,10 +411,11 @@ export const LiveCollectorView: React.FC<LiveCollectorViewProps> = ({
           />
 
           {feedEvents.length > 0 ? (
-            <div style={{ overflowX: 'auto', maxHeight: '340px', marginTop: '12px' }}>
+            <div style={{ overflowX: 'auto', maxHeight: '340px' }}>
               <table className="data-table">
                 <thead>
                   <tr>
+                    <th style={{ width: '32px' }}>Sel</th>
                     <th>UTC Timestamp</th>
                     <th>Source</th>
                     <th>Host</th>
@@ -325,8 +425,22 @@ export const LiveCollectorView: React.FC<LiveCollectorViewProps> = ({
                   </tr>
                 </thead>
                 <tbody>
-                  {feedEvents.map((ev, i) => (
+                  {feedEvents.map((ev, i) => {
+                    const checked = selectedLiveIdx.includes(i);
+                    return (
                     <tr key={i}>
+                      <td>
+                        <input
+                          type="checkbox"
+                          aria-label={`Select live event ${i}`}
+                          checked={checked}
+                          onChange={(e) =>
+                            setSelectedLiveIdx((prev) =>
+                              e.target.checked ? [...prev, i] : prev.filter((x) => x !== i),
+                            )
+                          }
+                        />
+                      </td>
                       <td className="mono">{ev.timestamp}</td>
                       <td><span className="chip">{ev.source_type}</span></td>
                       <td className="mono">{ev.host || '—'}</td>
@@ -334,7 +448,8 @@ export const LiveCollectorView: React.FC<LiveCollectorViewProps> = ({
                       <td>{ev.ioc_detected ? <span className="chip chip-ioc">{ev.ioc_detected}</span> : '—'}</td>
                       <td>{ev.details}</td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

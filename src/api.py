@@ -48,8 +48,12 @@ from src.collectors.live_ingest import (
     SyslogTCPReceiver,
     SyslogUDPReceiver,
     clear_live_buffer,
+    get_burst_config,
     get_live_buffer,
     ingest_webhook_events,
+    init_live_tables,
+    set_burst_escalation_callback,
+    update_burst_config,
 )
 from src.collectors.scheduler import (
     ScheduleMonitor,
@@ -146,9 +150,9 @@ def _enqueue_analysis(
     )
 
 
-def _launch_scheduled_case(model: str, arts: list[ForensicArtifact]) -> str:
+def _launch_scheduled_case(model: str, arts: list[ForensicArtifact], fast_mode: bool = False) -> str:
     cid = create_case(model)
-    _enqueue_analysis(cid, [], model, "", "", arts)
+    _enqueue_analysis(cid, [], model, "", "", arts, fast_mode=fast_mode)
     return cid
 
 
@@ -162,6 +166,8 @@ async def lifespan(application: FastAPI):
     init_audit_table()
     init_allowlist_table()
     init_intel_tables()
+    init_live_tables()
+    set_burst_escalation_callback(_launch_scheduled_case)
     syslog_rx: Optional[SyslogUDPReceiver] = None
     syslog_tcp_rx: Optional[SyslogTCPReceiver] = None
     if os.environ.get("SENTINEL_ENABLE_SYSLOG", "1") == "1":
@@ -728,13 +734,36 @@ class CustomRuleTestRequest(BaseModel):
 
 
 class SoarDispatchRequest(BaseModel):
-    action_type: str  # "ticket_webhook" or "containment_preview"
+    action_type: str  # "ticket_webhook", "containment_preview", or "remote_ssh_contain"
     target_url: Optional[str] = None
     command: Optional[str] = None
+    payload_format: str = "jira"
     allow_internal: bool = False
     dry_run: bool = True
     confirmed: bool = False
     snapshot_context: Optional[dict[str, Any]] = None
+    ssh_host: Optional[str] = None
+    ssh_username: Optional[str] = None
+    ssh_port: int = 22
+    ssh_password: Optional[str] = None
+    ssh_private_key_pem: Optional[str] = None
+    ssh_expected_fingerprint: Optional[str] = None
+    ssh_strict_host_key: bool = False
+
+
+class BurstConfigRequest(BaseModel):
+    enabled: bool
+    threshold: int = 3
+    window_minutes: int = 10
+    cooldown_minutes: int = 5
+    fast_mode: bool = True
+    llm_model: str = "llama3.1"
+
+
+class EscalateLiveRequest(BaseModel):
+    artifacts: list[dict[str, Any]]
+    fast_mode: bool = True
+    llm_model: str = "llama3.1"
 
 
 def _finalize_ssh_collection(
@@ -1132,9 +1161,43 @@ def live_telemetry_feed(limit: int = 100):
 
 @app.delete("/api/v1/live/telemetry")
 def clear_live_telemetry_feed():
-    """Clear the live syslog and webhook ring buffer."""
+    """Clear the persistent SQLite webhook & syslog event buffer."""
     clear_live_buffer()
     return {"status": "cleared", "count": 0}
+
+
+@app.get("/api/v1/live/escalation")
+def get_live_escalation_rule():
+    """Return burst auto-escalation settings for live webhook & syslog telemetry."""
+    return get_burst_config()
+
+
+@app.put("/api/v1/live/escalation")
+def update_live_escalation_rule(req: BurstConfigRequest, request: Request):
+    """Update burst auto-escalation settings for live webhook & syslog telemetry."""
+    cfg = update_burst_config(
+        enabled=req.enabled,
+        threshold=req.threshold,
+        window_minutes=req.window_minutes,
+        cooldown_minutes=req.cooldown_minutes,
+        fast_mode=req.fast_mode,
+        llm_model=req.llm_model,
+    )
+    principal = getattr(request.state, "principal", {"user": "analyst"})
+    record_audit_event(principal.get("user", "analyst"), "BURST_RULE_UPDATE", "live_events", "OK", f"enabled={cfg['enabled']},threshold={cfg['threshold']}")
+    return cfg
+
+
+@app.post("/api/v1/live/escalate")
+def escalate_live_events_endpoint(req: EscalateLiveRequest, request: Request):
+    """Promote selected live buffer events directly into a full SENTINEL investigation case."""
+    if not req.artifacts:
+        raise HTTPException(status_code=400, detail="Select at least one live event to investigate.")
+    arts = [ForensicArtifact(**a) for a in req.artifacts[:100]]
+    cid = _launch_scheduled_case(req.llm_model, arts, fast_mode=req.fast_mode)
+    principal = getattr(request.state, "principal", {"user": "analyst"})
+    record_audit_event(principal.get("user", "analyst"), "LIVE_ESCALATE_CASE", cid, "STARTED", f"{len(arts)} events")
+    return {"status": "Analysis Started", "case_id": cid, "artifacts_count": len(arts)}
 
 
 @app.get("/api/v1/cases")
@@ -1190,10 +1253,18 @@ def dispatch_soar_endpoint(case_id: str, req: SoarDispatchRequest, request: Requ
             action_type=req.action_type,
             target_url=req.target_url,
             command=req.command,
+            payload_format=req.payload_format,
             allow_internal=req.allow_internal,
             dry_run=req.dry_run,
             confirmed=req.confirmed,
             actor=principal.get("user", "analyst"),
+            ssh_host=req.ssh_host,
+            ssh_username=req.ssh_username,
+            ssh_port=req.ssh_port,
+            ssh_password=req.ssh_password,
+            ssh_private_key_pem=req.ssh_private_key_pem,
+            ssh_expected_fingerprint=req.ssh_expected_fingerprint,
+            ssh_strict_host_key=req.ssh_strict_host_key,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))

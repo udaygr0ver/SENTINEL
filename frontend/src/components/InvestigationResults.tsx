@@ -104,11 +104,17 @@ export const InvestigationResults: React.FC<{ activeCase: CaseDetail }> = ({ act
   const [copilotErr, setCopilotErr] = useState('');
   const [copilotHistory, setCopilotHistory] = useState<CaseAskResponse[]>([]);
   const [soarUrl, setSoarUrl] = useState('');
+  const [soarFormat, setSoarFormat] = useState<'jira' | 'slack' | 'teams' | 'thehive'>('jira');
   const [soarAllowInternal, setSoarAllowInternal] = useState(false);
   const [soarConfirmed, setSoarConfirmed] = useState(false);
   const [soarBusy, setSoarBusy] = useState(false);
   const [soarMsg, setSoarMsg] = useState('');
   const [soarErr, setSoarErr] = useState('');
+  const [sshHost, setSshHost] = useState('');
+  const [sshUser, setSshUser] = useState('ubuntu');
+  const [sshPass, setSshPass] = useState('');
+  const [sshCmd, setSshCmd] = useState('iptables -A OUTPUT -d 10.10.10.50 -j DROP');
+  const [sshConfirm, setSshConfirm] = useState(false);
   const [triageNotes, setTriageNotes] = useState(activeCase.notes || '');
   const [iocVerdicts, setIocVerdicts] = useState<Record<string, string>>(activeCase.ioc_verdicts || {});
   const [triageMsg, setTriageMsg] = useState('');
@@ -596,20 +602,37 @@ export const InvestigationResults: React.FC<{ activeCase: CaseDetail }> = ({ act
 
           <div className="panel-card" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
             <div className="panel-card-header">
-              <h3 className="panel-title">Human-in-the-Loop SOAR Ticket Webhook Dispatch</h3>
+              <h3 className="panel-title">Human-in-the-Loop SOAR Ticket &amp; Alert Webhook Dispatch</h3>
               <span className="status-pill warn">Explicit Approval Required</span>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr auto auto', gap: '10px', alignItems: 'end' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 165px auto auto', gap: '10px', alignItems: 'end' }}>
               <div>
                 <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>
-                  Jira / ServiceNow / Slack Webhook URL
+                  Jira / Slack / MS Teams / TheHive Webhook URL
                 </label>
                 <input
+                  aria-label="SOAR Webhook URL"
                   className="input mono"
                   placeholder="https://hooks.slack.com/services/... or https://jira.corp/rest/api/2/issue"
                   value={soarUrl}
                   onChange={(e) => setSoarUrl(e.target.value)}
                 />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>
+                  Payload Format
+                </label>
+                <select
+                  aria-label="SOAR Payload Format"
+                  className="select"
+                  value={soarFormat}
+                  onChange={(e) => setSoarFormat(e.target.value as 'jira' | 'slack' | 'teams' | 'thehive')}
+                >
+                  <option value="jira">Jira REST JSON</option>
+                  <option value="slack">Slack Block Kit</option>
+                  <option value="teams">MS Teams Card</option>
+                  <option value="thehive">TheHive Alert</option>
+                </select>
               </div>
               <button
                 type="button"
@@ -622,13 +645,14 @@ export const InvestigationResults: React.FC<{ activeCase: CaseDetail }> = ({ act
                   try {
                     const r = await api.dispatchSoarAction(activeCase.id, {
                       action_type: 'ticket_webhook',
+                      payload_format: soarFormat,
                       target_url: soarUrl,
                       allow_internal: soarAllowInternal,
                       dry_run: true,
                       confirmed: false,
                       snapshot_context: activeCase,
                     });
-                    setSoarMsg(`Dry-run validated -> Target: ${r.target} (audit-logged).`);
+                    setSoarMsg(`Dry-run validated (${r.payload_format || soarFormat}) -> Target: ${r.target} (audit-logged).`);
                   } catch (e) {
                     setSoarErr(e instanceof Error ? e.message : String(e));
                   } finally {
@@ -649,13 +673,14 @@ export const InvestigationResults: React.FC<{ activeCase: CaseDetail }> = ({ act
                   try {
                     const r = await api.dispatchSoarAction(activeCase.id, {
                       action_type: 'ticket_webhook',
+                      payload_format: soarFormat,
                       target_url: soarUrl,
                       allow_internal: soarAllowInternal,
                       dry_run: false,
                       confirmed: soarConfirmed,
                       snapshot_context: activeCase,
                     });
-                    setSoarMsg(`Dispatched -> HTTP ${r.http_status} (${r.target})`);
+                    setSoarMsg(`Dispatched (${r.payload_format || soarFormat}) -> HTTP ${r.http_status} (${r.target})`);
                   } catch (e) {
                     setSoarErr(e instanceof Error ? e.message : String(e));
                   } finally {
@@ -669,11 +694,85 @@ export const InvestigationResults: React.FC<{ activeCase: CaseDetail }> = ({ act
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', fontSize: '0.8rem' }}>
               <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
                 <input type="checkbox" checked={soarConfirmed} onChange={(e) => setSoarConfirmed(e.target.checked)} />
-                I confirm transmitting this SOC ticket to the target URL
+                I confirm transmitting this SOC alert to the target URL
               </label>
               <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
                 <input type="checkbox" checked={soarAllowInternal} onChange={(e) => setSoarAllowInternal(e.target.checked)} />
                 Allow internal/loopback webhook host
+              </label>
+            </div>
+
+            <div style={{ marginTop: '8px', paddingTop: '10px', borderTop: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#e2e8f0' }}>
+                Approved Remote SSH Firewall Containment (Allowlist &amp; Audit Guarded)
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 140px 140px', gap: '8px' }}>
+                <input aria-label="Containment SSH Host" className="input mono" placeholder="Target SSH host/IP" value={sshHost} onChange={(e) => setSshHost(e.target.value)} />
+                <input aria-label="Containment SSH User" className="input mono" placeholder="Username" value={sshUser} onChange={(e) => setSshUser(e.target.value)} />
+                <input aria-label="Containment SSH Password" type="password" className="input" placeholder="Password" value={sshPass} onChange={(e) => setSshPass(e.target.value)} />
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr auto auto', gap: '8px', alignItems: 'center' }}>
+                <input aria-label="Firewall Containment Command" className="input mono" value={sshCmd} onChange={(e) => setSshCmd(e.target.value)} />
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={soarBusy || !sshCmd.trim()}
+                  onClick={async () => {
+                    setSoarBusy(true);
+                    setSoarErr('');
+                    setSoarMsg('');
+                    try {
+                      const r = await api.dispatchSoarAction(activeCase.id, {
+                        action_type: 'remote_ssh_contain',
+                        ssh_host: sshHost || 'preview-host',
+                        command: sshCmd,
+                        dry_run: true,
+                        confirmed: false,
+                        snapshot_context: activeCase,
+                      });
+                      setSoarMsg(r.note || 'Dry-run validated SSH containment command.');
+                    } catch (e) {
+                      setSoarErr(e instanceof Error ? e.message : String(e));
+                    } finally {
+                      setSoarBusy(false);
+                    }
+                  }}
+                >
+                  Validate Command
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-danger"
+                  disabled={soarBusy || !sshConfirm || !sshHost.trim() || !sshCmd.trim()}
+                  onClick={async () => {
+                    setSoarBusy(true);
+                    setSoarErr('');
+                    setSoarMsg('');
+                    try {
+                      const r = await api.dispatchSoarAction(activeCase.id, {
+                        action_type: 'remote_ssh_contain',
+                        ssh_host: sshHost,
+                        ssh_username: sshUser,
+                        ssh_password: sshPass,
+                        command: sshCmd,
+                        dry_run: false,
+                        confirmed: sshConfirm,
+                        snapshot_context: activeCase,
+                      });
+                      setSoarMsg(`Remote SSH containment (${r.status}, exit=${r.exit_code}): ${r.note}`);
+                    } catch (e) {
+                      setSoarErr(e instanceof Error ? e.message : String(e));
+                    } finally {
+                      setSoarBusy(false);
+                    }
+                  }}
+                >
+                  Execute Block Rule
+                </button>
+              </div>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', cursor: 'pointer' }}>
+                <input type="checkbox" checked={sshConfirm} onChange={(e) => setSshConfirm(e.target.checked)} />
+                I confirm executing this validated firewall command over SSH on the target host
               </label>
             </div>
             {soarMsg && (
