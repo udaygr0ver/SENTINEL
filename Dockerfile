@@ -14,18 +14,22 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     SENTINEL_AIRGAPPED=1
 
-# System dependencies for yara-python, scapy, pyshark/tshark, and libpcap
+# System dependencies for yara-python, scapy, pyshark/tshark, libpcap, and live scraper tools
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     libssl-dev \
     libpcap-dev \
     tshark \
     curl \
+    procps \
+    lsof \
+    iproute2 \
     && rm -rf /var/lib/apt/lists/*
 
+RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu "torch>=2.2,<3"
+
 COPY requirements.txt .
-RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu "torch>=2.2,<3" \
-    && pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 COPY --from=frontend-builder /frontend/dist /app/frontend/dist
