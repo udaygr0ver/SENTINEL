@@ -5,6 +5,10 @@ __pycache__/
 .pytest_cache/
 temp_uploads/
 temp_api_uploads/
+temp_ssh_keys/
+watch_drop/
+frontend/node_modules/
+data/
 site/
 .DS_Store
 .env

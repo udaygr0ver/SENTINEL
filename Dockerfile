@@ -29,7 +29,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 COPY --from=frontend-builder /frontend/dist /app/frontend/dist
 
-RUN mkdir -p /app/data /app/temp_uploads /app/temp_api_uploads
+RUN mkdir -p /app/data /app/temp_uploads /app/temp_api_uploads /app/temp_ssh_keys /app/watch_drop
 
 EXPOSE 8000 8501
 

@@ -25,9 +25,29 @@ EOF
   esac
 done
 
+export PATH="/Applications/Docker.app/Contents/Resources/bin:/opt/homebrew/bin:/usr/local/bin:${PATH}"
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 cd "$ROOT_DIR"
+
+ensure_docker_daemon() {
+  if docker info >/dev/null 2>&1; then
+    return 0
+  fi
+  if [ "$(uname -s)" = "Darwin" ] && [ -d "/Applications/Docker.app" ]; then
+    echo "[*] Starting Docker Desktop..."
+    open -a Docker || true
+    for _ in $(seq 1 45); do
+      if docker info >/dev/null 2>&1; then
+        return 0
+      fi
+      sleep 2
+    done
+  fi
+  echo "[!] Docker daemon is not running. Start Docker Desktop / Docker Engine and re-run." >&2
+  exit 1
+}
 
 configure_hosts() {
   if grep -qE '^[[:space:]]*(127\.0\.0\.1|::1)[[:space:]].*\bsentinel\b' /etc/hosts; then
@@ -67,6 +87,7 @@ if ! command -v docker >/dev/null 2>&1; then
   exit 1
 fi
 
+ensure_docker_daemon
 echo "[*] Building and starting SENTINEL containers..."
 docker compose up -d --build
 
