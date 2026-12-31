@@ -183,7 +183,7 @@ export default function App() {
           </div>
           <div>
             <p className="brand-title">SENTINEL</p>
-            <div className="brand-sub">AUTONOMOUS DFIR v3.0</div>
+            <div className="brand-sub">AUTONOMOUS DFIR</div>
           </div>
         </div>
 
@@ -270,7 +270,7 @@ export default function App() {
 
         <div style={{ marginTop: 'auto', fontSize: '0.72rem', color: 'var(--text-muted)', borderTop: '1px solid var(--border-subtle)', paddingTop: '10px', lineHeight: 1.5 }}>
           <div>Formats: <code>.evtx</code> <code>.pcap/ng</code> <code>.mem</code> <code>.eml</code> <code>.log</code> <code>.json</code></div>
-          <div style={{ marginTop: '4px' }}>UPES Dehradun • FastAPI + React + LangGraph</div>
+          <div style={{ marginTop: '4px' }}>FastAPI • React • LangGraph</div>
         </div>
       </aside>
 
