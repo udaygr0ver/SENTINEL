@@ -27,6 +27,7 @@ _EXPECTED_COLUMNS = {
     "severity_score": "INTEGER",
     "notes": "TEXT",
     "ioc_verdicts_json": "TEXT",
+    "copilot_history_json": "TEXT",
 }
 
 _TTP_RE = re.compile(r"T\d{4}(?:\.\d{3})?")
@@ -221,6 +222,7 @@ def get_case(case_id: str):
         case['artifacts'] = json.loads(case['artifacts_json']) if case['artifacts_json'] else []
         case['threat_intel'] = json.loads(case['threat_intel_json']) if case.get('threat_intel_json') else {}
         case['ioc_verdicts'] = json.loads(case['ioc_verdicts_json']) if case.get('ioc_verdicts_json') else {}
+        case['copilot_history'] = json.loads(case['copilot_history_json']) if case.get('copilot_history_json') else []
         case['notes'] = case.get('notes') or ''
         if not case.get('severity'):
             sev, score = compute_case_severity(case['artifacts'], case.get('report') or '')
@@ -277,6 +279,25 @@ def update_case_threat_intel(case_id: str, threat_intel: dict[str, Any]) -> dict
     conn.commit()
     conn.close()
     return {"case_id": case_id, "threat_intel": threat_intel}
+
+
+def append_copilot_turn(case_id: str, turn: dict[str, Any]) -> list[dict[str, Any]] | None:
+    """Append a grounded Ask SENTINEL Copilot Q&A exchange to persistent SQLite case history."""
+    init_db()
+    existing = get_case(case_id)
+    if not existing:
+        return None
+    history = list(existing.get("copilot_history") or [])
+    history.append(turn)
+    history = history[-40:]
+    conn = get_db_connection()
+    conn.execute(
+        "UPDATE cases SET copilot_history_json = ? WHERE id = ?",
+        (json.dumps(history), case_id),
+    )
+    conn.commit()
+    conn.close()
+    return history
 
 
 def _artifact_diff_key(art: dict[str, Any]) -> str:

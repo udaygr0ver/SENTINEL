@@ -19,6 +19,7 @@ import type {
   EmulationReport,
   ForensicArtifact,
   IocSearchResponse,
+  KBSearchResponse,
   KBStats,
   LiveScrapeResponse,
   OfflineFeedSummary,
@@ -212,6 +213,11 @@ export const api = {
     ),
 
   getKbStatus: () => jsonFetch<KBStats>('/api/v1/kb/status'),
+
+  searchKb: (q: string, category = '', topK = 5) =>
+    jsonFetch<KBSearchResponse>(
+      `/api/v1/kb/search?q=${encodeURIComponent(q)}&category=${encodeURIComponent(category)}&top_k=${topK}`,
+    ),
 
   ingestKbBundle: async (file: File) => {
     const fd = new FormData();

@@ -12,13 +12,16 @@ frontend/src/
 ├── api.ts                        # Relative /api/v1 REST client (SSH/WinRM, Cloud SSO, Copilot, SOAR, live escalation, schedules, audit, jobs)
 ├── types.ts                      # TypeScript schemas matching FastAPI responses
 └── components/
-    ├── AttackGraphView.tsx       # Interactive HTML5 canvas relationship graph with semantic edge filters
-    ├── AttckMatrixView.tsx       # Responsive MITRE ATT&CK Enterprise coverage matrix + evidence drawer
+    ├── AttackGraphView.tsx       # Interactive HTML5 canvas relationship graph with semantic edge filters & SVG export
+    ├── AttckMatrixView.tsx       # Responsive MITRE ATT&CK Enterprise coverage matrix, KB drilldown & Navigator export
     ├── BenchmarkEmulationView.tsx# Benchmark & closed-loop emulation UI
-    ├── InvestigationResults.tsx  # 11-tab investigation dashboard, Copilot, HitL SOAR/SSH dispatch & Printable HTML/STIX export
+    ├── InvestigationResults.tsx  # 11-tab investigation dashboard, Copilot, HitL SOAR/SSH dispatch & Printable HTML/STIX/SARIF export
     ├── LiveCollectorView.tsx     # Live host scraper + forwarder command, watch-folder, SQLite buffer, Burst Auto-Escalation & Scheduled Polls UI
-    ├── RemoteAcquisitionPanel.tsx# Remote SSH/WinRM Collector & 4-Cloud SSO Connector forms
+    ├── RemoteAcquisitionPanel.tsx# Remote SSH/WinRM Collector (Single & Batch) & 4-Cloud SSO Connector forms
     └── TimelineChartView.tsx     # Chronological artifact swimlane
+
+scripts/                          # Installers, sentinel_forwarder.py (HMAC webhook agent), sentinel_backup.py (WAL backup CLI)
+monitoring/                       # Prometheus scrape config & pre-provisioned Grafana SOC dashboard (`--profile monitoring`)
 
 src/
 ├── agent/
@@ -108,8 +111,7 @@ Drop `.yml` or `.yaml` files into `rules/sigma/`. The scanner supports field mod
 
 1. Add a parser module under `src/parsers/` returning `list[ForensicArtifact]` using `utc_now_iso()` from `src.schema`.
 2. Register the file extension routing in:
-   * `parse_forensic_path()` in `src/parsers/archive_parser.py` (shared by `nodes.py`, ZIP unpacking, and `mcp_server.py`)
-   * `SUPPORTED_EXTENSIONS` in `src/collectors/watch_folder.py`
+   * `SUPPORTED_FORENSIC_EXTENSIONS` in `src/schema.py` and `parse_forensic_path()` in `src/parsers/archive_parser.py` (shared by `nodes.py`, ZIP unpacking, `watch_folder.py`, and `mcp_server.py`)
    * Accepted extensions list in `frontend/src/App.tsx`
 3. Add deterministic mocked/fixture unit tests in `tests/`.
 

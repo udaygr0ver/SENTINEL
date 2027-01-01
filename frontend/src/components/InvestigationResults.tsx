@@ -93,6 +93,7 @@ function buildPrintableHtmlReport(
   <pre>${esc(activeCase.remediation_plan || 'N/A')}</pre>
   <h2>Normalized Forensic Evidence (Top 200)</h2>
   <table><thead><tr><th>UTC Timestamp</th><th>Source</th><th>Host</th><th>User</th><th>IOC</th><th>Details</th></tr></thead><tbody>${rows}</tbody></table>
+  ${(activeCase.copilot_history || []).length > 0 ? `<h2>Ask SENTINEL Copilot Transcript</h2>${(activeCase.copilot_history || []).map((t) => `<p><strong>Q:</strong> ${esc(t.question)}</p><pre>${esc(t.answer)}</pre>`).join('')}` : ''}
 </body>
 </html>`;
 }
@@ -112,7 +113,7 @@ export const InvestigationResults: React.FC<{
   const [copilotQ, setCopilotQ] = useState('');
   const [copilotBusy, setCopilotBusy] = useState(false);
   const [copilotErr, setCopilotErr] = useState('');
-  const [copilotHistory, setCopilotHistory] = useState<CaseAskResponse[]>([]);
+  const [copilotHistory, setCopilotHistory] = useState<CaseAskResponse[]>(activeCase.copilot_history || []);
   const [soarUrl, setSoarUrl] = useState('');
   const [soarFormat, setSoarFormat] = useState<'jira' | 'slack' | 'teams' | 'thehive'>('jira');
   const [soarAllowInternal, setSoarAllowInternal] = useState(false);
@@ -136,7 +137,7 @@ export const InvestigationResults: React.FC<{
   const [reanalyzeBusy, setReanalyzeBusy] = useState(false);
 
   useEffect(() => {
-    setCopilotHistory([]);
+    setCopilotHistory(activeCase.copilot_history || []);
     setCopilotErr('');
     setTriageNotes(activeCase.notes || '');
     setIocVerdicts(activeCase.ioc_verdicts || {});
@@ -144,7 +145,7 @@ export const InvestigationResults: React.FC<{
     setTriageErr('');
     setLocalIntel(activeCase.threat_intel || {});
     setEnrichMsg('');
-  }, [activeCase.id, activeCase.notes, activeCase.ioc_verdicts, activeCase.threat_intel]);
+  }, [activeCase.id, activeCase.notes, activeCase.ioc_verdicts, activeCase.threat_intel, activeCase.copilot_history]);
 
   const artifacts = activeCase.artifacts || [];
   const uniqueIocs = useMemo(

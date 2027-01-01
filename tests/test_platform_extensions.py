@@ -401,3 +401,89 @@ def test_pcap_dropper_ja3s_stix_graph_reanalyze_enrich_ssh_batch_and_backup(tmp_
         rres = sentinel_backup.restore_backup(in_zip=str(bkp_zip), data_dir=str(restored_dir))
         assert rres["verified"] is True and (restored_dir / "sentinel.db").is_file()
         assert (restored_dir / "custom_rules" / "sigma" / "demo.yml").is_file()
+
+
+def test_kb_search_persistent_copilot_and_hmac_webhook(tmp_path):
+    from scripts import sentinel_forwarder
+    from src.collectors import live_ingest
+
+    test_db = str(tmp_path / "kb_copilot_hmac.db")
+    chroma_dir = str(tmp_path / "chroma_kb_search")
+    stix_bundle = {
+        "type": "bundle",
+        "objects": [
+            {
+                "type": "intrusion-set",
+                "id": "intrusion-set--apt29-s",
+                "name": "APT29",
+                "description": "Espionage actor compromising cloud tokens.",
+                "external_references": [{"source_name": "mitre-attack", "external_id": "G0016"}],
+            },
+            {
+                "type": "course-of-action",
+                "id": "course-of-action--mfa",
+                "name": "Multi-factor Authentication",
+                "description": "Require phishing-resistant MFA to mitigate credential theft.",
+                "external_references": [{"source_name": "mitre-attack", "external_id": "M1032"}],
+            },
+        ],
+    }
+
+    with patch.object(case_manager, "DB_PATH", test_db), \
+         patch.object(ingest_mitre, "CHROMA_DB_PATH", chroma_dir), \
+         patch.object(retriever, "CHROMA_DB_PATH", chroma_dir):
+        case_manager.init_db()
+        live_ingest.init_live_tables()
+        retriever.clear_mitre_cache()
+        assert ingest_mitre.ingest_stix_bundle(stix_bundle, db_path=chroma_dir) == 2
+
+        cid = case_manager.create_case("llama3.1")
+        case_manager.update_case(cid, {
+            "artifacts": [
+                ForensicArtifact(timestamp="2026-08-19T10:00:00Z", source_type="EVTX_4625", host="DC-1", user="admin", details="Failed logon T1110")
+            ],
+            "report": "Password spray attempt",
+        })
+        client = TestClient(app)
+
+        # 1. Interactive KB Search API
+        kb_q = client.get("/api/v1/kb/search", params={"q": "espionage cloud tokens", "category": "group", "top_k": 2})
+        assert kb_q.status_code == 200
+        kb_matches = kb_q.json()["matches"]
+        assert kb_matches and kb_matches[0]["technique_id"] == "G0016"
+
+        # 2. Persistent Copilot Turn in SQLite + Custody ZIP export
+        mock_ans = {"case_id": cid, "llm_model": "llama3.1", "question": "Who attacked DC-1?", "answer": "Failed logon against admin.", "referenced_artifacts": 1}
+        with patch("src.api.answer_case_question", return_value=mock_ans):
+            ask_r = client.post(f"/api/v1/cases/{cid}/ask", json={"question": "Who attacked DC-1?"})
+            assert ask_r.status_code == 200
+
+        fetched = client.get(f"/api/v1/cases/{cid}").json()
+        assert len(fetched["copilot_history"]) == 1
+        assert fetched["copilot_history"][0]["question"] == "Who attacked DC-1?"
+
+        z_r = client.get(f"/api/v1/cases/{cid}/export-zip")
+        assert z_r.status_code == 200
+        with zipfile.ZipFile(io.BytesIO(z_r.content), "r") as zf:
+            triage_json = json.loads(zf.read("triage_notes.json").decode("utf-8"))
+            assert len(triage_json["copilot_history"]) == 1
+            assert "Ask SENTINEL Copilot Transcript" in zf.read("report.html").decode("utf-8")
+
+        # 3. HMAC-SHA256 webhook verification with SENTINEL_WEBHOOK_SECRET
+        raw_payload = json.dumps({"events": [{"host": "h1", "source": "sshd", "message": "Accepted publickey"}]}).encode("utf-8")
+        with patch.dict(os.environ, {"SENTINEL_WEBHOOK_SECRET": "top-secret-hmac"}):
+            bad1 = client.post("/api/v1/ingest/webhook", content=raw_payload, headers={"Content-Type": "application/json"})
+            assert bad1.status_code == 401
+            bad2 = client.post(
+                "/api/v1/ingest/webhook",
+                content=raw_payload,
+                headers={"Content-Type": "application/json", "X-Sentinel-Signature": "sha256=deadbeef"},
+            )
+            assert bad2.status_code == 401
+            good_sig = sentinel_forwarder.sign_webhook_payload(raw_payload, "top-secret-hmac")
+            ok_r = client.post(
+                "/api/v1/ingest/webhook",
+                content=raw_payload,
+                headers={"Content-Type": "application/json", "X-Sentinel-Signature": good_sig},
+            )
+            assert ok_r.status_code == 200 and ok_r.json()["ingested_events"] == 1

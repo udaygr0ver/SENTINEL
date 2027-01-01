@@ -951,7 +951,7 @@
 </tr>
 <tr>
 <td style="text-align: left;"><strong>ATT&amp;CK Matrix</strong></td>
-<td style="text-align: left;">Responsive interactive MITRE ATT&amp;CK Enterprise grid across 9 tactics with parent sub-technique roll-up, evidence drawer, and <strong>ATT&amp;CK Navigator v4.5 (.json)</strong> export.</td>
+<td style="text-align: left;">Responsive interactive MITRE ATT&amp;CK Enterprise grid across 9 tactics with parent sub-technique roll-up, evidence + ChromaDB Mitigation/Group drawer, and <strong>ATT&amp;CK Navigator v4.5 (.json)</strong> export.</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Agent Summaries</strong></td>
@@ -983,7 +983,7 @@
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Ask SENTINEL</strong></td>
-<td style="text-align: left;">Multi-turn interactive DFIR Copilot (<code>POST /api/v1/cases/{id}/ask</code>) grounded strictly in ranked case evidence with starter prompt chips.</td>
+<td style="text-align: left;">SQLite-persisted multi-turn interactive DFIR Copilot (<code>POST /api/v1/cases/{id}/ask</code>) grounded in ranked case evidence, archived inside Chain-of-Custody ZIP &amp; HTML reports.</td>
 </tr>
 </tbody>
 </table>
@@ -1002,7 +1002,7 @@
 <ul>
 <li><strong>Case History:</strong> Searchable, severity-triaged (<code>CRITICAL</code>–<code>LOW</code>) archive of persisted SQLite investigations (<code>data/sentinel.db</code>) with safe deletion (<code>DELETE /api/v1/cases/{id}</code>), startup cleanup of interrupted runs, <strong>Cross-Case SOC Posture Analytics</strong> (<code>GET /api/v1/cases/analytics</code>), <strong>Cross-Case IOC &amp; Entity Pivot Search</strong> (<code>GET /api/v1/iocs/search</code>), and <strong>Case &amp; Snapshot Diff Comparison</strong> (<code>GET /api/v1/cases/diff</code>).</li>
 <li><strong>Benchmark &amp; Emulation:</strong> Executes deterministic 6-scenario multi-domain precision/recall/latency benchmarks (<code>GET /api/v1/benchmark</code>) and 5-technique Sigma closed-loop containment tests (<code>GET /api/v1/emulation</code>).</li>
-<li><strong>Rules &amp; Stack:</strong> Displays loaded Sigma YAML &amp; YARA rules, <strong>MITRE ATT&amp;CK Knowledge Base (ChromaDB) Inspector &amp; Offline STIX <code>.json</code> Uploader</strong> (<code>GET /api/v1/kb/status</code>, <code>POST /api/v1/kb/ingest</code>), <strong>Custom Detection Rule Studio &amp; Dry-Run Tester</strong> (<code>data/custom_rules/</code>), <strong>Organization Allowlist Manager</strong>, <strong>Air-Gapped Offline Threat Feeds Importer</strong>, <strong>Portable Governance Bundle Export/Import</strong> (<code>GET /api/v1/governance/export</code>, <code>POST /api/v1/governance/import</code>), Ollama/Syslog/worker state, Prometheus <code>/metrics</code>, and <strong>Immutable Analyst Audit Log</strong>.</li>
+<li><strong>Rules &amp; Stack:</strong> Displays loaded Sigma YAML &amp; YARA rules, <strong>MITRE ATT&amp;CK Knowledge Base (ChromaDB) Search, Inspector &amp; Offline STIX <code>.json</code> Uploader</strong> (<code>GET /api/v1/kb/status</code>, <code>GET /api/v1/kb/search</code>, <code>POST /api/v1/kb/ingest</code>), <strong>Custom Detection Rule Studio &amp; Dry-Run Tester</strong> (<code>data/custom_rules/</code>), <strong>Organization Allowlist Manager</strong>, <strong>Air-Gapped Offline Threat Feeds Importer</strong>, <strong>Portable Governance Bundle Export/Import</strong> (<code>GET /api/v1/governance/export</code>, <code>POST /api/v1/governance/import</code>), Ollama/Syslog/worker state, Prometheus <code>/metrics</code>, and <strong>Immutable Analyst Audit Log</strong>.</li>
 </ul>
 <hr />
 <h2 id="rest-api-reference-httpsentinellocalhost8000">REST API Reference (http://sentinel.localhost:8000)</h2>
@@ -1255,6 +1255,11 @@
 <td style="text-align: left;"><code>GET</code></td>
 <td style="text-align: left;"><code>/api/v1/kb/status</code></td>
 <td style="text-align: left;">Inspect indexed ChromaDB ATT&amp;CK document counts by category</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>GET</code></td>
+<td style="text-align: left;"><code>/api/v1/kb/search</code></td>
+<td style="text-align: left;">Query local ChromaDB ATT&amp;CK vectors (<code>?q=&amp;category=&amp;top_k=</code>)</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>POST</code></td>

@@ -4,6 +4,8 @@ from contextlib import asynccontextmanager
 import asyncio
 from collections import defaultdict, deque
 import glob
+import hashlib
+import hmac
 import json
 import os
 import re
@@ -82,6 +84,7 @@ from src.db.audit_auth import (
 )
 from src.db.case_manager import (
     cleanup_stale_cases,
+    append_copilot_turn,
     create_case,
     delete_case,
     diff_cases,
@@ -104,7 +107,7 @@ from src.enrichment.threat_intel import (
 from src.eval.adversary_emulation import run_adversary_emulation
 from src.eval.benchmark import run_benchmark
 from src.kb.ingest_mitre import get_kb_stats, ingest_stix_bundle
-from src.kb.retriever import clear_mitre_cache
+from src.kb.retriever import clear_mitre_cache, get_mitre_mapping
 from src.mcp_server import handle_mcp_request
 from src.parsers.sigma_scanner import evaluate_artifact_against_sigma, scan_artifacts_with_sigma, validate_sigma_yaml
 from src.parsers.yara_scanner import scan_data_with_yara, validate_yara_source
@@ -572,14 +575,33 @@ async def run_bundled_demo(
     }
 
 
+def _verify_webhook_signature(raw_body: bytes, sig_header: str) -> None:
+    secret = os.environ.get("SENTINEL_WEBHOOK_SECRET", "").strip()
+    if not secret:
+        return
+    provided = (sig_header or "").strip()
+    if provided.lower().startswith("sha256="):
+        provided = provided[7:]
+    expected = hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
+    if not provided or not hmac.compare_digest(provided.lower(), expected.lower()):
+        raise HTTPException(status_code=401, detail="Invalid or missing X-Sentinel-Signature webhook HMAC.")
+
+
 @app.post("/api/v1/ingest/webhook")
 async def ingest_webhook(
+    request: Request,
     background_tasks: BackgroundTasks,
-    payload: Any = Body(...),
     auto_investigate: bool = False,
     llm_model: str = "llama3.1",
 ):
     """Ingest JSON security alerts/logs from SIEMs, EDR webhooks, or log shippers (FluentBit/Vector)."""
+    raw_body = await request.body()
+    _verify_webhook_signature(raw_body, request.headers.get("X-Sentinel-Signature", ""))
+    try:
+        payload = json.loads(raw_body.decode("utf-8")) if raw_body else None
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid JSON payload: {exc}")
+
     if isinstance(payload, list):
         events = [p for p in payload if isinstance(p, dict)]
     elif isinstance(payload, dict) and isinstance(payload.get("events"), list):
@@ -1456,14 +1478,19 @@ def enrich_case_endpoint(case_id: str, request: Request, req: Optional[CaseEnric
 @app.post("/api/v1/cases/{case_id}/ask")
 def ask_case_copilot_endpoint(case_id: str, req: CaseAskRequest):
     """Ask SENTINEL Copilot a follow-up question strictly grounded in the case's forensic evidence."""
-    case = get_case(case_id)
-    if not case:
+    persisted = get_case(case_id)
+    if not persisted:
         if req.snapshot_context:
             case = {**req.snapshot_context, "id": case_id}
         else:
             raise HTTPException(status_code=404, detail="Case not found")
+    else:
+        case = persisted
     try:
-        return answer_case_question(case, question=req.question, llm_model=req.llm_model, history=req.history)
+        ans = answer_case_question(case, question=req.question, llm_model=req.llm_model, history=req.history)
+        if persisted:
+            append_copilot_turn(case_id, ans)
+        return ans
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
@@ -1938,6 +1965,19 @@ def _check_ollama_status(timeout: float = 2.0) -> tuple[str, bool, list[str]]:
 def kb_status_endpoint():
     """Return local ChromaDB MITRE ATT&CK STIX 2.1 embedding counts by category."""
     return get_kb_stats()
+
+
+@app.get("/api/v1/kb/search")
+def kb_search_endpoint(q: str, category: str = "", top_k: int = 5):
+    """Query local ChromaDB MITRE ATT&CK vector store across techniques, groups, software, and mitigations."""
+    if not (q or "").strip():
+        raise HTTPException(status_code=400, detail="Query parameter 'q' is required.")
+    matches = get_mitre_mapping(
+        q.strip(),
+        top_k=max(1, min(int(top_k), 15)),
+        category=category.strip() or None,
+    )
+    return {"query": q.strip(), "category": category.strip() or "all", "matches": matches}
 
 
 @app.post("/api/v1/kb/ingest")

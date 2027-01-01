@@ -45,6 +45,11 @@ services:
       - SENTINEL_AIRGAPPED=${SENTINEL_AIRGAPPED:-1}
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8501/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
     depends_on:
       sentinel-api:
         condition: service_healthy
@@ -69,6 +74,11 @@ services:
       - SENTINEL_WORKER_MODE=external
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8501/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
     depends_on:
       sentinel-api:
         condition: service_healthy
@@ -85,6 +95,37 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
     depends_on:
       - sentinel-ui
+    networks:
+      - sentinel_net
+
+  sentinel-prometheus:
+    image: prom/prometheus:latest
+    container_name: sentinel_prometheus
+    profiles: ["monitoring"]
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    depends_on:
+      sentinel-api:
+        condition: service_healthy
+    networks:
+      - sentinel_net
+
+  sentinel-grafana:
+    image: grafana/grafana:latest
+    container_name: sentinel_grafana
+    profiles: ["monitoring"]
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-sentinel}
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - sentinel-prometheus
     networks:
       - sentinel_net
 

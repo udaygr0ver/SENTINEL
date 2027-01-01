@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
+import hmac
 import json
 import platform
 import socket
@@ -108,12 +110,25 @@ def collect_host_events(include_processes: bool = True, include_sockets: bool = 
     return events
 
 
-def push_events(target_base: str, events: list[dict[str, Any]], api_key: str = "", auto_investigate: bool = False) -> dict[str, Any]:
+def sign_webhook_payload(body: bytes, secret: str) -> str:
+    digest = hmac.new(secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
+    return f"sha256={digest}"
+
+
+def push_events(
+    target_base: str,
+    events: list[dict[str, Any]],
+    api_key: str = "",
+    auto_investigate: bool = False,
+    webhook_secret: str = "",
+) -> dict[str, Any]:
     url = f"{target_base.rstrip('/')}/api/v1/ingest/webhook?auto_investigate={'true' if auto_investigate else 'false'}"
     body = json.dumps({"events": events}).encode("utf-8")
     headers = {"Content-Type": "application/json"}
     if api_key.strip():
         headers["X-API-Key"] = api_key.strip()
+    if webhook_secret.strip():
+        headers["X-Sentinel-Signature"] = sign_webhook_payload(body, webhook_secret.strip())
     req = urllib.request.Request(url, data=body, headers=headers, method="POST")
     # Bypass system HTTP proxies cleanly for internal LAN/sentinel hosts
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -125,6 +140,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="SENTINEL Lightweight Endpoint Telemetry Forwarder")
     parser.add_argument("--target", default="http://sentinel.localhost:8501", help="SENTINEL base URL")
     parser.add_argument("--api-key", default="", help="Optional SENTINEL API key for RBAC servers")
+    parser.add_argument("--webhook-secret", default="", help="Optional HMAC-SHA256 webhook shared secret")
     parser.add_argument("--interval", type=int, default=0, help="Poll interval seconds (0 = single push)")
     parser.add_argument("--include-logs", action="store_true", help="Include recent auth/security logs")
     parser.add_argument("--auto-investigate", action="store_true", help="Trigger pipeline on push")
@@ -136,7 +152,13 @@ def main() -> None:
         if args.dry_run:
             print(json.dumps({"count": len(ev), "events": ev[:5]}, indent=2))
         else:
-            res = push_events(args.target, ev, api_key=args.api_key, auto_investigate=args.auto_investigate)
+            res = push_events(
+                args.target,
+                ev,
+                api_key=args.api_key,
+                auto_investigate=args.auto_investigate,
+                webhook_secret=args.webhook_secret,
+            )
             print(f"[{_utc_now()}] Pushed {res.get('ingested_events')} events (sigma={res.get('sigma_alerts')})")
         if args.interval <= 0:
             break

@@ -36,6 +36,7 @@ import type {
   CustomRuleItem,
   CustomRuleTestResult,
   IocSearchResponse,
+  KBSearchMatch,
   KBStats,
   OfflineFeedSummary,
   SystemStatus,
@@ -101,6 +102,10 @@ export default function App() {
   const [kbUploading, setKbUploading] = useState(false);
   const kbInputRef = useRef<HTMLInputElement | null>(null);
   const govInputRef = useRef<HTMLInputElement | null>(null);
+  const [kbSearchQ, setKbSearchQ] = useState('');
+  const [kbSearchCat, setKbSearchCat] = useState('');
+  const [kbSearchHits, setKbSearchHits] = useState<KBSearchMatch[]>([]);
+  const [kbSearchBusy, setKbSearchBusy] = useState(false);
   const [allowlist, setAllowlist] = useState<AllowlistEntry[]>([]);
   const [allowPattern, setAllowPattern] = useState('');
   const [allowKind, setAllowKind] = useState('auto');
@@ -729,6 +734,55 @@ export default function App() {
                 <span className="chip">Software/Tools: {kbStats?.categories.software ?? 0}</span>
                 <span className="chip">Mitigations: {kbStats?.categories.mitigation ?? 0}</span>
               </div>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!kbSearchQ.trim()) return;
+                  setKbSearchBusy(true);
+                  setGovErr('');
+                  try {
+                    const res = await api.searchKb(kbSearchQ, kbSearchCat, 5);
+                    setKbSearchHits(res.matches || []);
+                  } catch (err) {
+                    setGovErr(err instanceof Error ? err.message : String(err));
+                  } finally {
+                    setKbSearchBusy(false);
+                  }
+                }}
+                style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '4px' }}
+              >
+                <input
+                  className="input mono"
+                  style={{ flex: 1 }}
+                  aria-label="Search MITRE ATT&CK knowledge base"
+                  placeholder="Search ATT&CK Techniques, Groups, Software, Mitigations (e.g. PowerShell, APT29, vssadmin)..."
+                  value={kbSearchQ}
+                  onChange={(e) => setKbSearchQ(e.target.value)}
+                />
+                <select className="select" style={{ width: '160px' }} value={kbSearchCat} onChange={(e) => setKbSearchCat(e.target.value)}>
+                  <option value="">All Categories</option>
+                  <option value="technique">Techniques</option>
+                  <option value="group">APT Groups</option>
+                  <option value="software">Software/Tools</option>
+                  <option value="mitigation">Mitigations</option>
+                </select>
+                <button type="submit" className="btn btn-sm btn-primary" disabled={kbSearchBusy || !kbSearchQ.trim()}>
+                  <Search size={13} /> {kbSearchBusy ? 'Searching...' : 'Search KB'}
+                </button>
+              </form>
+              {kbSearchHits.length > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  {kbSearchHits.map((m) => (
+                    <div key={`${m.category}-${m.technique_id}`} style={{ padding: '7px 9px', borderRadius: '6px', background: '#070b14', border: '1px solid var(--border-subtle)', fontSize: '0.78rem' }}>
+                      <span className="chip">{m.category.toUpperCase()}</span>{' '}
+                      <span className="mono" style={{ color: '#38bdf8', fontWeight: 700 }}>{m.technique_id}</span>{' '}
+                      <strong>{m.name}</strong>{' '}
+                      <span className="mono" style={{ color: 'var(--text-muted)', fontSize: '0.72rem' }}>(dist={m.distance.toFixed(3)})</span>
+                      <div style={{ color: '#cbd5e1', marginTop: '3px' }}>{m.description}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="panel-card" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -1173,6 +1227,55 @@ export default function App() {
                 <span className="chip">Software/Tools: {kbStats?.categories.software ?? 0}</span>
                 <span className="chip">Mitigations: {kbStats?.categories.mitigation ?? 0}</span>
               </div>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!kbSearchQ.trim()) return;
+                  setKbSearchBusy(true);
+                  setGovErr('');
+                  try {
+                    const res = await api.searchKb(kbSearchQ, kbSearchCat, 5);
+                    setKbSearchHits(res.matches || []);
+                  } catch (err) {
+                    setGovErr(err instanceof Error ? err.message : String(err));
+                  } finally {
+                    setKbSearchBusy(false);
+                  }
+                }}
+                style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '4px' }}
+              >
+                <input
+                  className="input mono"
+                  style={{ flex: 1 }}
+                  aria-label="Search MITRE ATT&CK knowledge base"
+                  placeholder="Search ATT&CK Techniques, Groups, Software, Mitigations (e.g. PowerShell, APT29, vssadmin)..."
+                  value={kbSearchQ}
+                  onChange={(e) => setKbSearchQ(e.target.value)}
+                />
+                <select className="select" style={{ width: '160px' }} value={kbSearchCat} onChange={(e) => setKbSearchCat(e.target.value)}>
+                  <option value="">All Categories</option>
+                  <option value="technique">Techniques</option>
+                  <option value="group">APT Groups</option>
+                  <option value="software">Software/Tools</option>
+                  <option value="mitigation">Mitigations</option>
+                </select>
+                <button type="submit" className="btn btn-sm btn-primary" disabled={kbSearchBusy || !kbSearchQ.trim()}>
+                  <Search size={13} /> {kbSearchBusy ? 'Searching...' : 'Search KB'}
+                </button>
+              </form>
+              {kbSearchHits.length > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  {kbSearchHits.map((m) => (
+                    <div key={`${m.category}-${m.technique_id}`} style={{ padding: '7px 9px', borderRadius: '6px', background: '#070b14', border: '1px solid var(--border-subtle)', fontSize: '0.78rem' }}>
+                      <span className="chip">{m.category.toUpperCase()}</span>{' '}
+                      <span className="mono" style={{ color: '#38bdf8', fontWeight: 700 }}>{m.technique_id}</span>{' '}
+                      <strong>{m.name}</strong>{' '}
+                      <span className="mono" style={{ color: 'var(--text-muted)', fontSize: '0.72rem' }}>(dist={m.distance.toFixed(3)})</span>
+                      <div style={{ color: '#cbd5e1', marginTop: '3px' }}>{m.description}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="panel-card" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>

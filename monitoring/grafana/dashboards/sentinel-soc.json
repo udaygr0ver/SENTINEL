@@ -1,0 +1,54 @@
+{
+  "title": "SENTINEL DFIR & SOC Telemetry",
+  "uid": "sentinel-soc-v3",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Ollama Runtime Up",
+      "gridPos": { "x": 0, "y": 0, "w": 6, "h": 4 },
+      "targets": [{ "expr": "sentinel_ollama_up", "refId": "A" }]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Active Sigma Rules",
+      "gridPos": { "x": 6, "y": 0, "w": 6, "h": 4 },
+      "targets": [{ "expr": "sentinel_sigma_rules_loaded", "refId": "A" }]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Indexed ATT&CK KB Docs",
+      "gridPos": { "x": 12, "y": 0, "w": 6, "h": 4 },
+      "targets": [{ "expr": "sentinel_kb_documents_total", "refId": "A" }]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Buffered Live Events",
+      "gridPos": { "x": 18, "y": 0, "w": 6, "h": 4 },
+      "targets": [{ "expr": "sentinel_live_events_buffered", "refId": "A" }]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Forensic Cases by Status & Severity",
+      "gridPos": { "x": 0, "y": 4, "w": 12, "h": 8 },
+      "targets": [{ "expr": "sentinel_cases_total", "legendFormat": "{{status}} ({{severity}})", "refId": "A" }]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Audit Events & Job Queue",
+      "gridPos": { "x": 12, "y": 4, "w": 12, "h": 8 },
+      "targets": [
+        { "expr": "sentinel_audit_events_total", "legendFormat": "Audit Events", "refId": "A" },
+        { "expr": "sentinel_jobs_total", "legendFormat": "Jobs {{status}}", "refId": "B" }
+      ]
+    }
+  ]
+}

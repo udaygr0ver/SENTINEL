@@ -49,6 +49,7 @@ export interface CaseDetail {
   severity_score?: number;
   notes?: string;
   ioc_verdicts?: Record<string, string>;
+  copilot_history?: CaseAskResponse[];
   endpoint_summary?: string | null;
   network_summary?: string | null;
   memory_summary?: string | null;
@@ -504,4 +505,18 @@ export interface CasesAnalyticsResponse {
   top_ttps: Array<{ technique: string; cases: number }>;
   top_iocs: Array<{ ioc: string; cases: number }>;
   top_hosts: Array<{ host: string; cases: number }>;
+}
+
+export interface KBSearchMatch {
+  technique_id: string;
+  category: string;
+  name: string;
+  description: string;
+  distance: number;
+}
+
+export interface KBSearchResponse {
+  query: string;
+  category: string;
+  matches: KBSearchMatch[];
 }

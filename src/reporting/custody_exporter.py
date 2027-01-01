@@ -93,6 +93,13 @@ def _printable_html_bytes(case: dict[str, Any]) -> bytes:
   <pre>{esc(str(case.get('timeline') or 'N/A'))}</pre>
   <h2>Normalized Forensic Evidence (Top 300)</h2>
   <table><thead><tr><th>UTC Timestamp</th><th>Source</th><th>Host</th><th>User</th><th>IOC</th><th>Details</th></tr></thead><tbody>{rows}</tbody></table>
+  {"".join([
+      "<h2>Ask SENTINEL Copilot Transcript</h2>",
+      "".join(
+          f"<div><p><strong>Q:</strong> {esc(str(t.get('question', '')))}</p><pre>{esc(str(t.get('answer', '')))}</pre></div>"
+          for t in (case.get("copilot_history") or [])
+      ),
+  ]) if case.get("copilot_history") else ""}
 </body>
 </html>"""
     return doc.encode("utf-8")
@@ -242,6 +249,7 @@ def build_chain_of_custody_zip(case: dict[str, Any], audit_events: list[dict[str
                 "severity_score": case.get("severity_score"),
                 "notes": case.get("notes") or "",
                 "ioc_verdicts": case.get("ioc_verdicts") or {},
+                "copilot_history": case.get("copilot_history") or [],
                 "audit_events": audit_events or [],
             },
             indent=2,

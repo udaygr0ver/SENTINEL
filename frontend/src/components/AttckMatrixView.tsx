@@ -1,7 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Download, Grid } from 'lucide-react';
 import { api, downloadTextFile, extractTtps } from '../api';
-import type { ForensicArtifact } from '../types';
+import type { ForensicArtifact, KBSearchMatch } from '../types';
 
 interface TechniqueDef {
   id: string;
@@ -100,6 +100,24 @@ export const AttckMatrixView: React.FC<{
   caseId?: string;
 }> = ({ artifacts, reportText = '', summaryTexts = [], caseId }) => {
   const [selectedTtp, setSelectedTtp] = useState<string | null>(null);
+  const [kbContext, setKbContext] = useState<KBSearchMatch[]>([]);
+
+  useEffect(() => {
+    if (!selectedTtp) {
+      setKbContext([]);
+      return;
+    }
+    let cancelled = false;
+    Promise.all([
+      api.searchKb(selectedTtp, 'mitigation', 3).catch(() => ({ matches: [] })),
+      api.searchKb(selectedTtp, 'group', 2).catch(() => ({ matches: [] })),
+    ]).then(([mitRes, grpRes]) => {
+      if (!cancelled) setKbContext([...(mitRes.matches || []), ...(grpRes.matches || [])]);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedTtp]);
 
   const detectedTtps = useMemo(() => {
     return extractTtps(artifacts, [reportText, ...summaryTexts]);
@@ -259,6 +277,20 @@ export const AttckMatrixView: React.FC<{
             <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
               Technique referenced in executive narrative/summary; check Agent Summaries or Report tab for context.
             </p>
+          )}
+          {kbContext.length > 0 && (
+            <div style={{ marginTop: '10px', paddingTop: '8px', borderTop: '1px solid var(--border-subtle)', display: 'flex', flexDirection: 'column', gap: '5px' }}>
+              <div style={{ fontSize: '0.74rem', color: '#94a3b8', fontWeight: 700 }}>
+                ChromaDB ATT&amp;CK Mitigations &amp; Groups Related to {selectedTtp}:
+              </div>
+              {kbContext.map((m) => (
+                <div key={`${m.category}-${m.technique_id}`} style={{ fontSize: '0.76rem', color: '#cbd5e1', background: '#0f172a', padding: '6px 8px', borderRadius: '5px' }}>
+                  <span className="chip">{m.category.toUpperCase()}</span>{' '}
+                  <span className="mono" style={{ color: '#38bdf8', fontWeight: 700 }}>{m.technique_id}</span>{' '}
+                  <strong>{m.name}</strong> — {m.description.slice(0, 180)}
+                </div>
+              ))}
+            </div>
           )}
         </div>
       )}

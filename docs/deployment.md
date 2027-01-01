@@ -130,6 +130,7 @@ uvicorn src.ui_server:ui_app --host 0.0.0.0 --port 8501
 | `SENTINEL_CHROMA_DIR` | `<repo>/data/chroma_db` | Persistent ChromaDB directory for MITRE ATT&CK embeddings. |
 | `SENTINEL_GCP_OAUTH_CLIENT_ID` | unset | Optional Google Desktop OAuth Client ID for interactive GCP Device-Code SSO. |
 | `SENTINEL_API_KEY` | unset | Single admin API key protecting `/api/v1/*` via `X-API-Key` / `Bearer`. |
+| `SENTINEL_WEBHOOK_SECRET` | unset | Optional shared secret enforcing HMAC-SHA256 `X-Sentinel-Signature` on `/api/v1/ingest/webhook`. |
 | `SENTINEL_AUTH_TOKENS` | unset | JSON map `{token: {user, role}}` enabling `admin`, `analyst`, and `viewer` RBAC roles. |
 | `SENTINEL_WORKER_MODE` | `embedded` | `embedded` runs a 4-thread worker pool; `external` queues jobs in SQLite for `sentinel_worker`. |
 | `SENTINEL_SYSLOG_PORT` | `5140` | UDP Syslog ingestion listener port bound at API startup. |
@@ -145,9 +146,12 @@ uvicorn src.ui_server:ui_app --host 0.0.0.0 --port 8501
 ## Running Tests & Utilities Inside Docker
 
 ```bash
-# Execute full automated test suite (46 backend tests) + frontend tests
+# Execute full automated test suite (52 backend tests) + frontend tests
 docker exec sentinel_api pytest -v
 cd frontend && npm ci && npm test && cd ..
+
+# Optional Prometheus (:9090) + pre-provisioned Grafana (:3000) monitoring profile
+docker compose --profile monitoring up -d
 
 # Run quantitative detection benchmark & adversary emulation
 docker exec sentinel_api python3 -m src.eval.benchmark
