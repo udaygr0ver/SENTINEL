@@ -514,7 +514,7 @@ with st.sidebar:
 
     st.markdown("##### ⚙️ Engine Configuration")
     llm_model = st.selectbox(
-        "LLM Model", ["llama3.1", "mistral", "llama3.1:70b"], index=0)
+        "LLM Model", ["qwen3.5:9b", "llama3.1", "mistral", "llama3.1:70b"], index=0)
     embedding_model = st.selectbox(
         "Embedding Model", ["all-MiniLM-L6-v2"], index=0)
     top_k = st.slider("RAG Top-K Results", 1, 10, 3)

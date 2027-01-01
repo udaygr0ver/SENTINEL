@@ -61,7 +61,8 @@ const DAG_NODES = [
 export default function App() {
   const [nav, setNav] = useState<NavMode>('investigate');
   const [sysStatus, setSysStatus] = useState<SystemStatus | null>(null);
-  const [llmModel, setLlmModel] = useState('llama3.1');
+  const [llmModel, setLlmModel] = useState('qwen3.5:9b');
+  const userPickedModelRef = useRef(false);
   const [showApiKeys, setShowApiKeys] = useState(false);
   const [vtKey, setVtKey] = useState('');
   const [abuseKey, setAbuseKey] = useState('');
@@ -146,9 +147,18 @@ export default function App() {
       setOfflineFeeds(feedsRes.feeds);
       setCustomRules(crRes.rules);
       if (st.kb_stats) setKbStats(st.kb_stats);
-      if (st.ollama_models.length > 0 && !st.ollama_models.some((m) => m.startsWith(llmModel))) {
-        setLlmModel(st.ollama_models[0]);
-      }
+      const preferred = st.default_model || 'qwen3.5:9b';
+      setLlmModel((prev) => {
+        if (st.ollama_models.length > 0) {
+          const matchedPrev = st.ollama_models.find((m) => m === prev || m.startsWith(`${prev}:`));
+          const matchedDefault = st.ollama_models.find((m) => m === preferred || m.startsWith(`${preferred}:`));
+          if (userPickedModelRef.current && matchedPrev) {
+            return matchedPrev;
+          }
+          return matchedDefault || matchedPrev || st.ollama_models[0];
+        }
+        return userPickedModelRef.current ? prev : preferred;
+      });
     } catch {
       // Backend unreachable briefly during startup
     }
@@ -327,8 +337,14 @@ export default function App() {
     await refreshCases();
   };
 
+  const installedModels = sysStatus?.ollama_models || [];
+  const defaultModel = sysStatus?.default_model || 'qwen3.5:9b';
   const modelChoices = Array.from(
-    new Set([...(sysStatus?.ollama_models || []), 'llama3.1', 'mistral', 'llama3.1:70b']),
+    new Set(
+      installedModels.length > 0
+        ? [defaultModel, ...installedModels, llmModel]
+        : [defaultModel, llmModel, 'mistral', 'llama3.1'],
+    ),
   );
 
   return (
@@ -391,7 +407,14 @@ export default function App() {
           <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '5px' }}>
             Ollama Model
           </label>
-          <select className="select mono" value={llmModel} onChange={(e) => setLlmModel(e.target.value)}>
+          <select
+            className="select mono"
+            value={llmModel}
+            onChange={(e) => {
+              userPickedModelRef.current = true;
+              setLlmModel(e.target.value);
+            }}
+          >
             {modelChoices.map((m) => (
               <option key={m} value={m}>{m}</option>
             ))}
@@ -635,6 +658,7 @@ export default function App() {
             {activeCase && (
               <InvestigationResults
                 activeCase={activeCase}
+                selectedLlmModel={llmModel}
                 onPivotIoc={handlePivotIoc}
                 vtKey={vtKey}
                 abuseKey={abuseKey}
@@ -658,7 +682,13 @@ export default function App() {
               }}
               onLoadSnapshot={(snap) => setCollectorSnapshot(snap)}
             />
-            {collectorSnapshot && <InvestigationResults activeCase={collectorSnapshot} onPivotIoc={handlePivotIoc} />}
+            {collectorSnapshot && (
+              <InvestigationResults
+                activeCase={collectorSnapshot}
+                selectedLlmModel={llmModel}
+                onPivotIoc={handlePivotIoc}
+              />
+            )}
           </div>
         )}
 
@@ -1042,6 +1072,7 @@ export default function App() {
             {archivedCase && (
               <InvestigationResults
                 activeCase={archivedCase}
+                selectedLlmModel={llmModel}
                 onPivotIoc={handlePivotIoc}
                 vtKey={vtKey}
                 abuseKey={abuseKey}

@@ -7,6 +7,7 @@ from typing import Any
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
 from src.agent.nodes import get_llm
+from src.schema import get_default_llm_model
 
 _WORD_RE = re.compile(r"[a-z0-9_.-]{3,}", re.IGNORECASE)
 
@@ -45,7 +46,7 @@ def answer_case_question(
     if not q:
         raise ValueError("Question cannot be empty.")
 
-    model = (llm_model or case.get("llm_model") or "llama3.1").strip()
+    model = (llm_model or case.get("llm_model") or get_default_llm_model()).strip()
     artifacts = case.get("artifacts") or []
     selected = _select_relevant_artifacts(artifacts, q, limit=30)
 

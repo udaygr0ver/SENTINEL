@@ -268,7 +268,7 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(cfg),
     }),
-  escalateLiveEvents: (artifacts: ForensicArtifact[], fastMode = true, llmModel = 'llama3.1') =>
+  escalateLiveEvents: (artifacts: ForensicArtifact[], fastMode = true, llmModel = 'qwen3.5:9b') =>
     jsonFetch<{ status: string; case_id: string; artifacts_count: number }>('/api/v1/live/escalate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -312,7 +312,7 @@ export const api = {
       { method: 'POST' },
     ),
 
-  sendWebhookEvent: (payload: unknown, autoInvestigate = false, llmModel = 'llama3.1') =>
+  sendWebhookEvent: (payload: unknown, autoInvestigate = false, llmModel = 'qwen3.5:9b') =>
     jsonFetch<{ ingested_events: number; sigma_alerts: number; case_id: string | null }>(
       `/api/v1/ingest/webhook?auto_investigate=${autoInvestigate}&llm_model=${encodeURIComponent(llmModel)}`,
       {

@@ -11,7 +11,7 @@ from typing import Any, Callable
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.db.case_manager import get_db_connection
-from src.schema import utc_now_iso
+from src.schema import get_default_llm_model, utc_now_iso
 
 
 def init_jobs_table() -> None:
@@ -139,7 +139,7 @@ def run_worker_loop(poll_interval: float = 2.0) -> None:
             run_analysis_task(
                 job["case_id"],
                 p.get("file_paths") or [],
-                p.get("llm_model") or "llama3.1",
+                p.get("llm_model") or get_default_llm_model(),
                 p.get("vt_key") or "",
                 p.get("abuse_key") or "",
                 arts or None,

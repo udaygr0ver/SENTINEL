@@ -9,7 +9,7 @@ SENTINEL is engineered primarily for **containerized deployment via Docker Compo
 | Component | Minimum | Recommended |
 | :--- | :--- | :--- |
 | **CPU / GPU** | 4-core CPU | Apple Silicon (M1/M2/M3/M4) or NVIDIA GPU (8GB+ VRAM) |
-| **RAM** | 16 GB | 32 GB (for `llama3.1` + Volatility memory analysis) |
+| **RAM** | 16 GB | 32 GB (for larger models + Volatility memory analysis) |
 | **Disk** | 15 GB free | 50 GB+ SSD (for Ollama weights, Docker image, and case archives) |
 | **OS** | macOS, Linux, Windows | macOS, Ubuntu 22.04+, or Windows 11 with Docker Desktop |
 
@@ -37,7 +37,7 @@ Docker Compose builds one shared multi-stage `sentinel:latest` image (Node 20 Re
 Containers reach Ollama via `http://host.docker.internal:11434` so inference runs natively on your host GPU / Apple Silicon Metal engine.
 
 ```bash
-ollama pull llama3.1
+ollama pull qwen3.5:9b
 ```
 
 > **Linux Docker Engine Note:** Ensure Ollama binds to `0.0.0.0` rather than `127.0.0.1` (e.g., `OLLAMA_HOST=0.0.0.0:11434 ollama serve`), or export `OLLAMA_BASE_URL` pointing to your inference host IP.
@@ -140,13 +140,17 @@ uvicorn src.ui_server:ui_app --host 0.0.0.0 --port 8501
 | `SENTINEL_RATE_LIMIT_PER_MIN` | `120` | Sliding-window POST rate limit per client IP on compute/inference routes (`0` disables). |
 | `SENTINEL_INTEL_CACHE_TTL` | `86400` | SQLite cache TTL (seconds) for VirusTotal / AbuseIPDB lookups. |
 | `SENTINEL_CUSTOM_RULES_DIR` | `./data/custom_rules` | Writable directory storing analyst-authored Sigma YAML & YARA rules. |
+| `SENTINEL_DEFAULT_MODEL` | `qwen3.5:9b` | Default Ollama model across API, UI, scheduler, worker, and copilot (uninstalled case models fall back to installed Ollama tags). |
+| `SENTINEL_OLLAMA_KEEP_ALIVE` | `2m` | Duration Ollama retains model weights in RAM after inference before automatic unload (`0` unloads immediately). |
+| `SENTINEL_OLLAMA_NUM_CTX` | `8192` | Ollama context window token budget per inference call to bound KV-cache memory on 16 GB machines. |
+| `SENTINEL_OLLAMA_REASONING` | `0` | Thinking-trace toggle for `qwen3*` models (`0` disables `<think>` traces across DAG nodes; `1` enables reasoning mode). |
 
 ---
 
 ## Running Tests & Utilities Inside Docker
 
 ```bash
-# Execute full automated test suite (52 backend tests) + frontend tests
+# Execute full automated test suite (53 backend tests) + frontend tests
 docker exec sentinel_api pytest -v
 cd frontend && npm ci && npm test && cd ..
 

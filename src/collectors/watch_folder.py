@@ -10,7 +10,7 @@ from typing import Any
 from src.agent.graph import build_forensic_graph
 from src.agent.nodes import parser_node
 from src.db.case_manager import create_case, update_case
-from src.schema import SUPPORTED_FORENSIC_EXTENSIONS, utc_now_iso
+from src.schema import SUPPORTED_FORENSIC_EXTENSIONS, get_default_llm_model, utc_now_iso
 
 SUPPORTED_EXTENSIONS = SUPPORTED_FORENSIC_EXTENSIONS
 
@@ -44,9 +44,10 @@ def scan_watch_folder(
     watch_dir: str = "watch_drop",
     state_file: str | None = None,
     auto_investigate: bool = False,
-    llm_model: str = "llama3.1",
+    llm_model: str | None = None,
 ) -> dict[str, Any]:
     """Scan watch_dir for new/modified forensic artifacts, parse deterministically, and optionally invoke full AI triage."""
+    selected_model = (llm_model or "").strip() or get_default_llm_model()
     os.makedirs(watch_dir, exist_ok=True)
     tracker_path = state_file or os.path.join(watch_dir, ".sentinel_watch_state.json")
     seen_hashes = _load_state(tracker_path)
@@ -74,7 +75,7 @@ def scan_watch_folder(
         }
 
     # Deterministic ingest first
-    parsed = parser_node({"file_paths": new_files, "llm_model": llm_model, "artifacts": []})
+    parsed = parser_node({"file_paths": new_files, "llm_model": selected_model, "artifacts": []})
     artifacts = parsed["artifacts"]
     sigma_hits = sum(1 for a in artifacts if a.source_type == "SIGMA_MATCH")
 
@@ -82,11 +83,11 @@ def scan_watch_folder(
     final_state: dict[str, Any] | None = None
 
     if auto_investigate and artifacts:
-        case_id = create_case(llm_model)
+        case_id = create_case(selected_model)
         graph = build_forensic_graph()
         state_input: dict[str, Any] = {
             "file_paths": [],
-            "llm_model": llm_model,
+            "llm_model": selected_model,
             "artifacts": artifacts,
             "endpoint_summary": "",
             "network_summary": "",
@@ -121,16 +122,17 @@ def run_watch_daemon(
     watch_dir: str = "watch_drop",
     interval_seconds: int = 10,
     auto_investigate: bool = True,
-    llm_model: str = "llama3.1",
+    llm_model: str | None = None,
 ) -> None:
     """Continuously poll watch_dir on a fixed interval until interrupted."""
+    selected_model = (llm_model or "").strip() or get_default_llm_model()
     print(f"🛰️ Watching {os.path.abspath(watch_dir)} every {interval_seconds}s (auto_investigate={auto_investigate})")
     try:
         while True:
             res = scan_watch_folder(
                 watch_dir=watch_dir,
                 auto_investigate=auto_investigate,
-                llm_model=llm_model,
+                llm_model=selected_model,
             )
             if res["new_files"]:
                 print(
@@ -148,7 +150,7 @@ if __name__ == "__main__":
     parser.add_argument("--interval", type=int, default=10, help="Polling interval in seconds")
     parser.add_argument("--once", action="store_true", help="Run a single scan and exit")
     parser.add_argument("--auto-investigate", action="store_true", help="Trigger full Ollama LLM pipeline for new files")
-    parser.add_argument("--model", default="llama3.1", help="Ollama model name")
+    parser.add_argument("--model", default=get_default_llm_model(), help="Ollama model name")
     args = parser.parse_args()
 
     if args.once:

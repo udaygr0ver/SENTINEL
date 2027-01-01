@@ -15,7 +15,7 @@ from src.kb import ingest_mitre, retriever
 from src.parsers.archive_parser import parse_forensic_path
 from src.parsers.enterprise_parser import parse_enterprise_logs
 from src.parsers.sigma_scanner import scan_artifacts_with_sigma
-from src.schema import ForensicArtifact
+from src.schema import ForensicArtifact, get_default_llm_model
 
 
 def _build_synthetic_pe(payload_strings: bytes, high_entropy_blob: bytes) -> bytes:
@@ -487,3 +487,61 @@ def test_kb_search_persistent_copilot_and_hmac_webhook(tmp_path):
                 headers={"Content-Type": "application/json", "X-Sentinel-Signature": good_sig},
             )
             assert ok_r.status_code == 200 and ok_r.json()["ingested_events"] == 1
+
+
+def test_default_qwen35_model_fallback_and_mac_tuning(tmp_path):
+    """Verify configurable qwen3.5:9b defaults, Mac memory tuning, and legacy model fallback."""
+    from src.agent import nodes
+
+    with patch.dict(os.environ, {}, clear=False):
+        os.environ.pop("SENTINEL_DEFAULT_MODEL", None)
+        assert get_default_llm_model() == "qwen3.5:9b"
+
+    with patch.dict(os.environ, {"SENTINEL_DEFAULT_MODEL": "qwen3.5:4b"}):
+        assert get_default_llm_model() == "qwen3.5:4b"
+
+    captured: list[dict[str, object]] = []
+
+    class _MockChatClass:
+        model_fields = {"model": None, "base_url": None, "keep_alive": None, "num_ctx": None, "reasoning": None}
+
+        def __init__(self, **kwargs):
+            captured.append(kwargs)
+
+    with patch.object(nodes, "ChatOllama", _MockChatClass), \
+         patch.object(nodes, "_fetch_ollama_model_names", return_value=["qwen3.5:9b"]):
+        # Default invocation disables Qwen3 thinking traces and sets 2m keep_alive + 8192 ctx
+        nodes.get_llm({})
+        assert captured[-1]["model"] == "qwen3.5:9b"
+        assert captured[-1]["keep_alive"] == "2m"
+        assert captured[-1]["num_ctx"] == 8192
+        assert captured[-1]["reasoning"] is False
+
+        # Legacy archived case requesting removed llama3.1 automatically falls back to qwen3.5:9b
+        nodes.get_llm({"llm_model": "llama3.1"})
+        assert captured[-1]["model"] == "qwen3.5:9b"
+        assert captured[-1]["reasoning"] is False
+
+        # Explicit env overrides apply cleanly
+        with patch.dict(os.environ, {
+            "SENTINEL_OLLAMA_KEEP_ALIVE": "0",
+            "SENTINEL_OLLAMA_NUM_CTX": "4096",
+            "SENTINEL_OLLAMA_REASONING": "1",
+        }):
+            nodes.get_llm({"llm_model": "qwen3.5:9b"})
+            assert captured[-1]["keep_alive"] == 0
+            assert captured[-1]["num_ctx"] == 4096
+            assert captured[-1]["reasoning"] is True
+
+    test_db = str(tmp_path / "sys_status.db")
+    with patch.object(case_manager, "DB_PATH", test_db), \
+         patch("src.api._check_ollama_status", return_value=("http://localhost:11434", True, ["qwen3.5:9b"])):
+        case_manager.init_db()
+        client = TestClient(app)
+        st = client.get("/api/v1/system/status")
+        assert st.status_code == 200
+        body = st.json()
+        assert body["default_model"] == "qwen3.5:9b"
+        assert body["ollama_keep_alive"] == "2m"
+        assert body["ollama_num_ctx"] == 8192
+        assert body["ollama_reasoning"] is False

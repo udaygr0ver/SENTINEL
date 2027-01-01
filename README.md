@@ -39,7 +39,7 @@ Docker Compose packages the **FastAPI backend (`:8000`)** and **React UI reverse
 * **Docker Engine / Docker Desktop** with Compose v2 installed and running.
 * **Ollama** running on the host machine (or reachable GPU node) with a pulled model:
   ```bash
-  ollama pull llama3.1
+  ollama pull qwen3.5:9b
   ```
   > **Linux host networking note:** If running Ollama natively on Linux, ensure Ollama listens for bridge traffic (`OLLAMA_HOST=0.0.0.0:11434 ollama serve`) or set `OLLAMA_BASE_URL` to your inference server address.
 
@@ -93,7 +93,10 @@ For native Apple Silicon Metal execution or frontend/backend development without
 
 ### Prerequisites
 * **Python 3.11+** and **Node.js 20+**
-* **Ollama** installed and running (`ollama pull llama3.1`)
+* **Ollama** running on the host machine (or reachable GPU node) with a pulled model:
+  ```bash
+  ollama pull qwen3.5:9b
+  ```
 * Optional: `wireshark`/`tshark` (`brew install wireshark` or `apt install tshark`)
 
 ### Setup & Launch
@@ -142,6 +145,10 @@ python -m src.kb.ingest_mitre
 | `SENTINEL_RATE_LIMIT_PER_MIN` | `120` | Sliding-window POST rate limit per client IP on compute/inference routes (`0` disables). |
 | `SENTINEL_INTEL_CACHE_TTL` | `86400` | SQLite TTL cache duration (seconds) for VirusTotal / AbuseIPDB lookups. |
 | `SENTINEL_CUSTOM_RULES_DIR` | `./data/custom_rules` | Writable directory for analyst-authored Sigma YAML & YARA rules. |
+| `SENTINEL_DEFAULT_MODEL` | `qwen3.5:9b` | Default Ollama model across API, UI, scheduler, and copilot (legacy case models auto-fallback to installed tags). |
+| `SENTINEL_OLLAMA_KEEP_ALIVE` | `2m` | Ollama weight idle retention window before unloading from unified/GPU RAM (`0` unloads immediately). |
+| `SENTINEL_OLLAMA_NUM_CTX` | `8192` | Ollama context window token cap per node call to bound KV-cache memory on 16 GB hosts. |
+| `SENTINEL_OLLAMA_REASONING` | `0` | Thinking-trace toggle for `qwen3*` models (`0` disables multi-paragraph think traces across DAG nodes; `1` enables). |
 
 ---
 
@@ -154,7 +161,7 @@ curl -X POST "http://sentinel.localhost:8000/api/v1/analyze" \
   -F "files=@demo_data/phishing_attack.eml" \
   -F "files=@demo_data/lateral_movement.pcap" \
   -F "files=@demo_data/security_log.evtx" \
-  -F "llm_model=llama3.1"
+  -F "llm_model=qwen3.5:9b"
 
 # Collect live telemetry from another host over SSH (temporary 0600 uploaded key, auto-purged)
 curl -X POST "http://sentinel.localhost:8000/api/v1/collect/ssh/upload" \
@@ -203,7 +210,7 @@ docker exec sentinel_api python3 run_demo.py
 docker exec sentinel_api python3 -m src.eval.benchmark
 docker exec sentinel_api python3 -m src.eval.adversary_emulation
 
-# Execute full automated test suite (52 backend tests) + frontend tests
+# Execute full automated test suite (53 backend tests) + frontend tests
 docker exec sentinel_api pytest -v
 cd frontend && npm ci && npm test && cd ..
 
@@ -263,5 +270,5 @@ SENTINEL/
 │   ├── mcp_server.py             # JSON-RPC 2.0 MCP stdio & HTTP handler (12 tools, 3 resources)
 │   └── schema.py                 # Normalized ForensicArtifact model, shared extensions, UTC helpers & custom rule dirs
 ├── watch_drop/                   # Bind-mounted automated forensic capture drop folder (`./watch_drop:/app/watch_drop`)
-└── tests/                        # Automated unit and FastAPI/LangGraph integration test suite (52 backend tests + Node TS tests)
+└── tests/                        # Automated unit and FastAPI/LangGraph integration test suite (53 backend tests + Node TS tests)
 ```

@@ -25,7 +25,7 @@ from fastapi import BackgroundTasks, Body, FastAPI, File, Form, HTTPException, R
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from src.agent.copilot import answer_case_question
 from src.agent.graph import build_forensic_graph
@@ -123,7 +123,7 @@ from src.reporting.stix_exporter import (
     build_taxii_objects_envelope,
     generate_stix_bundle,
 )
-from src.schema import ForensicArtifact, get_custom_rules_dir, utc_now_iso
+from src.schema import ForensicArtifact, get_custom_rules_dir, get_default_llm_model, utc_now_iso
 from src.worker import JobDispatcher, list_jobs
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -496,13 +496,14 @@ def run_analysis_task(
 async def analyze_artifacts(
     background_tasks: BackgroundTasks,
     files: list[UploadFile] = File(...),
-    llm_model: str = Form("llama3.1"),
+    llm_model: Optional[str] = Form(None),
     vt_key: Optional[str] = Form(""),
     abuse_key: Optional[str] = Form(""),
     fast_mode: bool = Form(False),
 ):
     """Uploads forensic artifacts and starts analysis asynchronously."""
-    case_id = create_case(llm_model)
+    selected_model = (llm_model or "").strip() or get_default_llm_model()
+    case_id = create_case(selected_model)
 
     try:
         max_mb = max(1, int(os.environ.get("SENTINEL_MAX_UPLOAD_MB", "100")))
@@ -534,7 +535,7 @@ async def analyze_artifacts(
                 buffer.write(chunk)
         file_paths.append(fp)
 
-    _enqueue_analysis(case_id, file_paths, llm_model, vt_key or "", abuse_key or "", fast_mode=fast_mode)
+    _enqueue_analysis(case_id, file_paths, selected_model, vt_key or "", abuse_key or "", fast_mode=fast_mode)
     record_audit_event("analyst", "ANALYZE_UPLOAD", case_id, "STARTED", f"{len(file_paths)} file(s), fast_mode={fast_mode}")
     return {"status": "Analysis Started", "case_id": case_id}
 
@@ -542,10 +543,11 @@ async def analyze_artifacts(
 @app.post("/api/v1/demo")
 async def run_bundled_demo(
     background_tasks: BackgroundTasks,
-    llm_model: str = "llama3.1",
+    llm_model: Optional[str] = None,
     fast_mode: bool = False,
 ):
     """Stages bundled multi-domain demo evidence and runs the full investigation pipeline."""
+    selected_model = (llm_model or "").strip() or get_default_llm_model()
     demo_dir = os.path.join(ROOT_DIR, "demo_data")
     if not os.path.isdir(demo_dir):
         raise HTTPException(status_code=404, detail="demo_data directory not found")
@@ -558,7 +560,7 @@ async def run_bundled_demo(
     if not source_files:
         raise HTTPException(status_code=404, detail="No demo evidence files found")
 
-    case_id = create_case(llm_model)
+    case_id = create_case(selected_model)
     os.makedirs("temp_api_uploads", exist_ok=True)
     staged_paths: list[str] = []
     for src_fp in source_files:
@@ -566,7 +568,7 @@ async def run_bundled_demo(
         shutil.copy2(src_fp, dst_fp)
         staged_paths.append(dst_fp)
 
-    _enqueue_analysis(case_id, staged_paths, llm_model, "", "", fast_mode=fast_mode)
+    _enqueue_analysis(case_id, staged_paths, selected_model, "", "", fast_mode=fast_mode)
     record_audit_event("analyst", "DEMO_ANALYSIS", case_id, "STARTED", f"Bundled demo attack trace, fast_mode={fast_mode}")
     return {
         "status": "Analysis Started",
@@ -592,9 +594,10 @@ async def ingest_webhook(
     request: Request,
     background_tasks: BackgroundTasks,
     auto_investigate: bool = False,
-    llm_model: str = "llama3.1",
+    llm_model: Optional[str] = None,
 ):
     """Ingest JSON security alerts/logs from SIEMs, EDR webhooks, or log shippers (FluentBit/Vector)."""
+    selected_model = (llm_model or "").strip() or get_default_llm_model()
     raw_body = await request.body()
     _verify_webhook_signature(raw_body, request.headers.get("X-Sentinel-Signature", ""))
     try:
@@ -614,9 +617,9 @@ async def ingest_webhook(
     result = ingest_webhook_events(events)
     case_id = None
     if auto_investigate and result["artifacts"]:
-        case_id = create_case(llm_model)
+        case_id = create_case(selected_model)
         arts = [ForensicArtifact(**a) for a in result["artifacts"]]
-        _enqueue_analysis(case_id, [], llm_model, "", "", arts)
+        _enqueue_analysis(case_id, [], selected_model, "", "", arts)
 
     return {**result, "case_id": case_id}
 
@@ -629,9 +632,10 @@ async def scrape_live_host(
     include_logs: bool = True,
     log_minutes: int = 15,
     auto_investigate: bool = False,
-    llm_model: str = "llama3.1",
+    llm_model: Optional[str] = None,
 ):
     """Scrape live process, network socket, and OS authentication telemetry from the host."""
+    selected_model = (llm_model or "").strip() or get_default_llm_model()
     res = collect_live_host_telemetry(
         include_processes=include_processes,
         include_sockets=include_sockets,
@@ -640,8 +644,8 @@ async def scrape_live_host(
     )
     case_id = None
     if auto_investigate and res["artifacts"]:
-        case_id = create_case(llm_model)
-        _enqueue_analysis(case_id, [], llm_model, "", "", res["artifacts"])
+        case_id = create_case(selected_model)
+        _enqueue_analysis(case_id, [], selected_model, "", "", res["artifacts"])
 
     return {
         "os_platform": res["os_platform"],
@@ -671,7 +675,7 @@ class SSHCollectRequest(BaseModel):
     expected_host_fingerprint: Optional[str] = None
     strict_host_key: bool = False
     auto_investigate: bool = True
-    llm_model: str = "llama3.1"
+    llm_model: str = Field(default_factory=get_default_llm_model)
 
 
 class SSHBatchCollectRequest(BaseModel):
@@ -690,7 +694,7 @@ class SSHBatchCollectRequest(BaseModel):
     expected_host_fingerprint: Optional[str] = None
     strict_host_key: bool = False
     auto_investigate: bool = True
-    llm_model: str = "llama3.1"
+    llm_model: str = Field(default_factory=get_default_llm_model)
 
 
 class WinRMCollectRequest(BaseModel):
@@ -704,7 +708,7 @@ class WinRMCollectRequest(BaseModel):
     include_sockets: bool = True
     include_logs: bool = True
     auto_investigate: bool = True
-    llm_model: str = "llama3.1"
+    llm_model: str = Field(default_factory=get_default_llm_model)
 
 
 class CloudCollectRequest(BaseModel):
@@ -712,7 +716,7 @@ class CloudCollectRequest(BaseModel):
     lookback_hours: int = 24
     max_events: int = 50
     auto_investigate: bool = True
-    llm_model: str = "llama3.1"
+    llm_model: str = Field(default_factory=get_default_llm_model)
     use_sso: bool = False
     sso_flow_id: Optional[str] = None
     # AWS fields
@@ -809,25 +813,26 @@ class BurstConfigRequest(BaseModel):
     window_minutes: int = 10
     cooldown_minutes: int = 5
     fast_mode: bool = True
-    llm_model: str = "llama3.1"
+    llm_model: Optional[str] = Field(default_factory=get_default_llm_model)
 
 
 class EscalateLiveRequest(BaseModel):
     artifacts: list[dict[str, Any]]
     fast_mode: bool = True
-    llm_model: str = "llama3.1"
+    llm_model: Optional[str] = Field(default_factory=get_default_llm_model)
 
 
 def _finalize_ssh_collection(
     background_tasks: BackgroundTasks,
     res: dict[str, Any],
     auto_investigate: bool,
-    llm_model: str,
+    llm_model: Optional[str],
     action_name: str = "SSH_COLLECT",
 ) -> dict[str, Any]:
+    selected_model = (llm_model or "").strip() or get_default_llm_model()
     case_id = None
     if auto_investigate and res["artifacts"]:
-        case_id = create_case(llm_model)
+        case_id = create_case(selected_model)
         _set_progress(
             case_id,
             status="IN_PROGRESS",
@@ -836,7 +841,7 @@ def _finalize_ssh_collection(
             completed_nodes=[],
             logs=[],
         )
-        _enqueue_analysis(case_id, [], llm_model, "", "", res["artifacts"])
+        _enqueue_analysis(case_id, [], selected_model, "", "", res["artifacts"])
     record_audit_event("analyst", action_name, res.get("hostname", res["target_host"]), "OK", f"{len(res['artifacts'])} artifacts")
 
     return {
@@ -952,7 +957,7 @@ async def collect_ssh_with_uploaded_key(
     expected_host_fingerprint: Optional[str] = Form(None),
     strict_host_key: bool = Form(False),
     auto_investigate: bool = Form(True),
-    llm_model: str = Form("llama3.1"),
+    llm_model: Optional[str] = Form(None),
 ):
     """Store an uploaded SSH private key in a restricted 0600 temp file, collect telemetry, and purge the key."""
     key_bytes = await key_file.read()
@@ -1011,7 +1016,12 @@ async def collect_ssh_with_uploaded_key(
             except OSError:
                 pass
 
-    return _finalize_ssh_collection(background_tasks, res, auto_investigate, llm_model)
+    return _finalize_ssh_collection(
+        background_tasks,
+        res,
+        auto_investigate,
+        (llm_model or "").strip() or get_default_llm_model(),
+    )
 
 
 @app.get("/api/v1/collect/cloud/sso/status")
@@ -1146,8 +1156,9 @@ async def collect_cloud_endpoint(background_tasks: BackgroundTasks, req: CloudCo
         raise HTTPException(status_code=502, detail=f"Cloud log collection failed: {exc}")
 
     case_id = None
+    selected_model = (req.llm_model or "").strip() or get_default_llm_model()
     if req.auto_investigate and res["artifacts"]:
-        case_id = create_case(req.llm_model)
+        case_id = create_case(selected_model)
         _set_progress(
             case_id,
             status="IN_PROGRESS",
@@ -1156,7 +1167,7 @@ async def collect_cloud_endpoint(background_tasks: BackgroundTasks, req: CloudCo
             completed_nodes=[],
             logs=[],
         )
-        _enqueue_analysis(case_id, [], req.llm_model, "", "", res["artifacts"])
+        _enqueue_analysis(case_id, [], selected_model, "", "", res["artifacts"])
     record_audit_event("analyst", "CLOUD_PULL", res["provider"], "OK", f"{len(res['artifacts'])} artifacts")
 
     return {
@@ -1168,9 +1179,10 @@ async def collect_cloud_endpoint(background_tasks: BackgroundTasks, req: CloudCo
 
 
 @app.post("/api/v1/live/watch-scan")
-def trigger_watch_scan(watch_dir: str = "watch_drop", auto_investigate: bool = False, llm_model: str = "llama3.1"):
+def trigger_watch_scan(watch_dir: str = "watch_drop", auto_investigate: bool = False, llm_model: Optional[str] = None):
     """Scan the watch directory for newly landed evidence files."""
-    res = scan_watch_folder(watch_dir=watch_dir, auto_investigate=auto_investigate, llm_model=llm_model)
+    selected_model = (llm_model or "").strip() or get_default_llm_model()
+    res = scan_watch_folder(watch_dir=watch_dir, auto_investigate=auto_investigate, llm_model=selected_model)
     return {
         "watch_dir": res["watch_dir"],
         "scanned_at": res["scanned_at"],
@@ -1188,7 +1200,7 @@ class ScheduleCreateRequest(BaseModel):
     interval_minutes: int = 15
     watch_dir: str = "watch_drop"
     auto_investigate: bool = True
-    llm_model: str = "llama3.1"
+    llm_model: Optional[str] = Field(default_factory=get_default_llm_model)
     webhook_url: str = ""
     webhook_format: str = "slack"
     allow_internal: bool = False
@@ -1226,7 +1238,7 @@ def create_schedule_endpoint(req: ScheduleCreateRequest):
             interval_minutes=req.interval_minutes,
             config=cfg,
             auto_investigate=req.auto_investigate,
-            llm_model=req.llm_model,
+            llm_model=(req.llm_model or "").strip() or get_default_llm_model(),
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
@@ -1311,7 +1323,7 @@ def escalate_live_events_endpoint(req: EscalateLiveRequest, request: Request):
     if not req.artifacts:
         raise HTTPException(status_code=400, detail="Select at least one live event to investigate.")
     arts = [ForensicArtifact(**a) for a in req.artifacts[:100]]
-    cid = _launch_scheduled_case(req.llm_model, arts, fast_mode=req.fast_mode)
+    cid = _launch_scheduled_case((req.llm_model or "").strip() or get_default_llm_model(), arts, fast_mode=req.fast_mode)
     principal = getattr(request.state, "principal", {"user": "analyst"})
     record_audit_event(principal.get("user", "analyst"), "LIVE_ESCALATE_CASE", cid, "STARTED", f"{len(arts)} events")
     return {"status": "Analysis Started", "case_id": cid, "artifacts_count": len(arts)}
@@ -1444,7 +1456,7 @@ def reanalyze_case_endpoint(case_id: str, request: Request, req: Optional[CaseRe
         raise HTTPException(status_code=400, detail="Case contains no stored artifacts to re-analyze.")
 
     body = req or CaseReanalyzeRequest()
-    model = (body.llm_model or case.get("llm_model") or "llama3.1").strip()
+    model = (body.llm_model or case.get("llm_model") or get_default_llm_model()).strip()
     new_case_id = create_case(model)
     _set_progress(
         new_case_id,
@@ -2021,12 +2033,29 @@ def system_status():
 
     syslog_rx = getattr(app.state, "syslog_receiver", None)
     syslog_tcp_rx = getattr(app.state, "syslog_tcp_receiver", None)
+    try:
+        num_ctx = max(1024, int(os.environ.get("SENTINEL_OLLAMA_NUM_CTX", "8192").strip() or "8192"))
+    except ValueError:
+        num_ctx = 8192
+    default_model = get_default_llm_model()
+    reasoning_env = os.environ.get("SENTINEL_OLLAMA_REASONING", "").strip().lower()
+    if reasoning_env in ("1", "true", "yes"):
+        reasoning_enabled = True
+    elif reasoning_env in ("0", "false", "no"):
+        reasoning_enabled = False
+    else:
+        reasoning_enabled = not default_model.lower().startswith("qwen3")
+
     return {
         "version": "3.0.0",
         "airgapped": os.environ.get("SENTINEL_AIRGAPPED", "1") == "1",
         "ollama_base_url": base_url,
         "ollama_online": ollama_online,
         "ollama_models": models,
+        "default_model": default_model,
+        "ollama_keep_alive": os.environ.get("SENTINEL_OLLAMA_KEEP_ALIVE", "2m").strip() or "2m",
+        "ollama_num_ctx": num_ctx,
+        "ollama_reasoning": reasoning_enabled,
         "sigma_rules": sigma_rules,
         "yara_files": yara_files,
         "yara_total_rules": sum(f["count"] for f in yara_files),

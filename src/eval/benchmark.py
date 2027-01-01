@@ -292,7 +292,7 @@ def _evaluate_scenario(scenario: BenchmarkScenario, file_paths: list[str], use_r
 
     state_out = parser_node({
         "file_paths": file_paths,
-        "llm_model": "llama3.1",
+        "llm_model": "deterministic-parser",
         "artifacts": list(scenario.extra_artifacts),
     })
     artifacts = state_out["artifacts"]

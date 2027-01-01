@@ -109,15 +109,80 @@ def parser_node(state: AgentState):
     return {"artifacts": artifacts}
 
 
+def _fetch_ollama_model_names(base_url: str, timeout: float = 0.5) -> list[str]:
+    """Best-effort lookup of locally installed Ollama model tags via direct loopback."""
+    try:
+        import requests
+
+        sess = requests.Session()
+        sess.trust_env = False
+        resp = sess.get(f"{base_url.rstrip('/')}/api/tags", timeout=timeout)
+        if resp.status_code != 200:
+            return []
+        models = resp.json().get("models") or []
+        return [str(m.get("name")).strip() for m in models if isinstance(m, dict) and m.get("name")]
+    except Exception:
+        return []
+
+
+def _resolve_ollama_model(requested: str, base_url: str) -> str:
+    """Resolve requested model against installed Ollama models so legacy cases fall back cleanly."""
+    from src.schema import get_default_llm_model
+
+    default_model = get_default_llm_model()
+    target = (requested or "").strip() or default_model
+    installed = _fetch_ollama_model_names(base_url)
+    if not installed:
+        return target
+    if any(m == target or m.startswith(f"{target}:") for m in installed):
+        return target
+    if any(m == default_model or m.startswith(f"{default_model}:") for m in installed):
+        return default_model
+    return installed[0]
+
+
+def _ollama_num_ctx() -> int:
+    raw = os.environ.get("SENTINEL_OLLAMA_NUM_CTX", "8192").strip()
+    try:
+        return max(1024, int(raw))
+    except ValueError:
+        return 8192
+
+
 def get_llm(state: AgentState):
-    model_name = state.get("llm_model", "llama3.1")
+    from src.schema import get_default_llm_model
+
     base_url = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434")
     # Bypass shell HTTP(S)_PROXY variables for local loopback / sentinel inference.
     no_proxy_hosts = {"localhost", "127.0.0.1", "0.0.0.0", "::1", "sentinel", "sentinel.local", "sentinel.localhost"}
     for key in ("NO_PROXY", "no_proxy"):
         existing = {h.strip() for h in os.environ.get(key, "").split(",") if h.strip()}
         os.environ[key] = ",".join(sorted(existing | no_proxy_hosts))
-    return ChatOllama(model=model_name, base_url=base_url)
+
+    model_name = _resolve_ollama_model(str(state.get("llm_model") or "") or get_default_llm_model(), base_url)
+
+    kwargs: dict[str, Any] = {"model": model_name, "base_url": base_url}
+    model_fields = getattr(ChatOllama, "model_fields", {}) or {}
+
+    keep_alive_raw = os.environ.get("SENTINEL_OLLAMA_KEEP_ALIVE", "2m").strip()
+    if keep_alive_raw and "keep_alive" in model_fields:
+        try:
+            kwargs["keep_alive"] = int(keep_alive_raw)
+        except ValueError:
+            kwargs["keep_alive"] = keep_alive_raw
+
+    if "num_ctx" in model_fields:
+        kwargs["num_ctx"] = _ollama_num_ctx()
+
+    if "reasoning" in model_fields:
+        reasoning_env = os.environ.get("SENTINEL_OLLAMA_REASONING", "").strip().lower()
+        if reasoning_env in ("1", "true", "yes"):
+            kwargs["reasoning"] = True
+        elif reasoning_env in ("0", "false", "no") or model_name.lower().startswith("qwen3"):
+            # Disable multi-paragraph thinking traces across 10-node DAG by default for Apple Silicon speed.
+            kwargs["reasoning"] = False
+
+    return ChatOllama(**kwargs)
 
 
 def endpoint_analyst_node(state: AgentState):

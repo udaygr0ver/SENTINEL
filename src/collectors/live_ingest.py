@@ -11,7 +11,7 @@ from typing import Any, Callable
 from src.db.case_manager import get_db_connection
 from src.parsers.sigma_scanner import scan_artifacts_with_sigma
 from src.parsers.yara_scanner import scan_data_with_yara
-from src.schema import ForensicArtifact, utc_now_iso
+from src.schema import ForensicArtifact, get_default_llm_model, utc_now_iso
 
 _IP_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 _PRI_RE = re.compile(r"^<\d+>(?:\d+\s+)?")
@@ -54,15 +54,22 @@ def init_live_tables() -> None:
             window_minutes INTEGER NOT NULL DEFAULT 10,
             cooldown_minutes INTEGER NOT NULL DEFAULT 5,
             fast_mode INTEGER NOT NULL DEFAULT 1,
-            llm_model TEXT NOT NULL DEFAULT 'llama3.1',
+            llm_model TEXT NOT NULL DEFAULT 'qwen3.5:9b',
             last_escalated_epoch REAL NOT NULL DEFAULT 0
         )
         """
     )
+    default_model = get_default_llm_model()
     conn.execute(
         "INSERT OR IGNORE INTO burst_config (id, enabled, threshold, window_minutes, cooldown_minutes, fast_mode, llm_model, last_escalated_epoch) "
-        "VALUES (1, 0, 3, 10, 5, 1, 'llama3.1', 0)"
+        "VALUES (1, 0, 3, 10, 5, 1, ?, 0)",
+        (default_model,),
     )
+    if default_model != "llama3.1":
+        conn.execute(
+            "UPDATE burst_config SET llm_model = ? WHERE id = 1 AND enabled = 0 AND llm_model = 'llama3.1'",
+            (default_model,),
+        )
     conn.commit()
     conn.close()
 
@@ -85,7 +92,7 @@ def update_burst_config(
     window_minutes: int = 10,
     cooldown_minutes: int = 5,
     fast_mode: bool = True,
-    llm_model: str = "llama3.1",
+    llm_model: str | None = None,
 ) -> dict[str, Any]:
     """Update burst auto-escalation rule settings."""
     init_live_tables()
@@ -102,7 +109,7 @@ def update_burst_config(
             max(1, min(int(window_minutes), 1440)),
             max(1, min(int(cooldown_minutes), 1440)),
             1 if fast_mode else 0,
-            (llm_model or "llama3.1").strip(),
+            (llm_model or "").strip() or get_default_llm_model(),
         ),
     )
     conn.commit()
@@ -165,7 +172,7 @@ def _persist_live_artifacts(items: list[ForensicArtifact]) -> str | None:
 
     if escalate_arts and _ESCALATION_CALLBACK is not None:
         escalate_case_id = _ESCALATION_CALLBACK(
-            str(cfg.get("llm_model") or "llama3.1"),
+            str(cfg.get("llm_model") or get_default_llm_model()),
             escalate_arts,
             bool(cfg.get("fast_mode", 1)),
         )

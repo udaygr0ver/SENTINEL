@@ -28,6 +28,14 @@ SUPPORTED_FORENSIC_EXTENSIONS = (
     ".dylib",
 )
 
+DEFAULT_LLM_MODEL = "qwen3.5:9b"
+
+
+def get_default_llm_model() -> str:
+    """Return the configured default Ollama model name (overridable via SENTINEL_DEFAULT_MODEL)."""
+    val = os.environ.get("SENTINEL_DEFAULT_MODEL", DEFAULT_LLM_MODEL).strip()
+    return val or DEFAULT_LLM_MODEL
+
 
 def get_custom_rules_dir(kind: str) -> str:
     """Return writable custom rules subdirectory (sigma or yara) under data/custom_rules."""

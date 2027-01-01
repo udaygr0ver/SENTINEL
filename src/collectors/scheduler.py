@@ -9,7 +9,7 @@ from typing import Any, Callable
 from src.collectors.host_scraper import collect_live_host_telemetry
 from src.collectors.watch_folder import scan_watch_folder
 from src.db.case_manager import get_db_connection
-from src.schema import utc_now_iso
+from src.schema import get_default_llm_model, utc_now_iso
 
 
 def init_schedule_table() -> None:
@@ -23,7 +23,7 @@ def init_schedule_table() -> None:
             interval_minutes INTEGER NOT NULL,
             config_json TEXT NOT NULL,
             auto_investigate INTEGER NOT NULL DEFAULT 1,
-            llm_model TEXT NOT NULL DEFAULT 'llama3.1',
+            llm_model TEXT NOT NULL DEFAULT 'qwen3.5:9b',
             enabled INTEGER NOT NULL DEFAULT 1,
             last_run_at TEXT,
             last_run_epoch REAL DEFAULT 0,
@@ -42,7 +42,7 @@ def create_schedule(
     interval_minutes: int = 15,
     config: dict[str, Any] | None = None,
     auto_investigate: bool = True,
-    llm_model: str = "llama3.1",
+    llm_model: str | None = None,
 ) -> dict[str, Any]:
     init_schedule_table()
     tt = (target_type or "").strip().lower()
@@ -51,13 +51,14 @@ def create_schedule(
     mins = max(1, min(int(interval_minutes), 1440))
     sid = str(uuid.uuid4())
     cfg_json = json.dumps(config or {})
+    selected_model = (llm_model or "").strip() or get_default_llm_model()
     conn = get_db_connection()
     conn.execute(
         """
         INSERT INTO schedules (id, name, target_type, interval_minutes, config_json, auto_investigate, llm_model, enabled, last_run_at, last_run_epoch, last_status, last_hits)
         VALUES (?, ?, ?, ?, ?, ?, ?, 1, NULL, 0, 'PENDING', 0)
         """,
-        (sid, name.strip() or f"Schedule-{sid[:6]}", tt, mins, cfg_json, 1 if auto_investigate else 0, llm_model),
+        (sid, name.strip() or f"Schedule-{sid[:6]}", tt, mins, cfg_json, 1 if auto_investigate else 0, selected_model),
     )
     conn.commit()
     conn.close()
@@ -146,7 +147,7 @@ def execute_schedule(
     tt = schedule["target_type"]
     cfg = schedule.get("config") or {}
     auto_inv = bool(schedule.get("auto_investigate"))
-    model = str(schedule.get("llm_model") or "llama3.1")
+    model = str(schedule.get("llm_model") or get_default_llm_model())
     now_iso = utc_now_iso()
     now_ep = time.time()
     hits = 0

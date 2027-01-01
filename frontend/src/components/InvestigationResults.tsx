@@ -100,11 +100,12 @@ function buildPrintableHtmlReport(
 
 export const InvestigationResults: React.FC<{
   activeCase: CaseDetail;
+  selectedLlmModel?: string;
   onPivotIoc?: (ioc: string) => void;
   onReanalyzed?: (newCaseId: string) => void;
   vtKey?: string;
   abuseKey?: string;
-}> = ({ activeCase, onPivotIoc, onReanalyzed, vtKey = '', abuseKey = '' }) => {
+}> = ({ activeCase, selectedLlmModel, onPivotIoc, onReanalyzed, vtKey = '', abuseKey = '' }) => {
   const [tab, setTab] = useState<TabKey>('timeline');
   const [searchTerm, setSearchTerm] = useState('');
   const [onlyIocRows, setOnlyIocRows] = useState(false);
@@ -239,7 +240,7 @@ export const InvestigationResults: React.FC<{
       const resp = await api.askCaseCopilot(
         activeCase.id,
         q,
-        activeCase.llm_model,
+        selectedLlmModel || activeCase.llm_model,
         activeCase,
         copilotHistory,
       );
@@ -291,7 +292,12 @@ export const InvestigationResults: React.FC<{
               onClick={async () => {
                 setReanalyzeBusy(true);
                 try {
-                  const res = await api.reanalyzeCase(activeCase.id, activeCase.llm_model, vtKey, abuseKey);
+                  const res = await api.reanalyzeCase(
+                    activeCase.id,
+                    selectedLlmModel || activeCase.llm_model,
+                    vtKey,
+                    abuseKey,
+                  );
                   onReanalyzed(res.case_id);
                 } catch {
                   // Ignore inline; error surfaced elsewhere if needed
@@ -994,7 +1000,7 @@ export const InvestigationResults: React.FC<{
           <div className="panel-card-header">
             <h3 className="panel-title">
               <MessageSquare size={16} color="#34d399" />
-              Ask SENTINEL Copilot ({activeCase.llm_model})
+              Ask SENTINEL Copilot ({selectedLlmModel || activeCase.llm_model})
             </h3>
             <span className="status-pill online">Grounded in {artifacts.length} Case Artifacts</span>
           </div>

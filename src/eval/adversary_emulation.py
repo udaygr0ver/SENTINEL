@@ -157,7 +157,7 @@ def run_adversary_emulation() -> dict[str, Any]:
             fps, seed_arts = _simulate_atomic_telemetry(tech, tmpdir)
             parsed_state = parser_node({
                 "file_paths": fps,
-                "llm_model": "llama3.1",
+                "llm_model": "deterministic-parser",
                 "artifacts": list(seed_arts),
             })
             pass1_artifacts = parsed_state["artifacts"]
@@ -169,7 +169,7 @@ def run_adversary_emulation() -> dict[str, Any]:
 
             # 3. Re-Run Emulated Attack Telemetry against Newly Generated Rule (Pass 2)
             fps2, seed2 = _simulate_atomic_telemetry(tech, tmpdir)
-            pass2_raw = parser_node({"file_paths": fps2, "llm_model": "llama3.1", "artifacts": list(seed2)})["artifacts"]
+            pass2_raw = parser_node({"file_paths": fps2, "llm_model": "deterministic-parser", "artifacts": list(seed2)})["artifacts"]
             # Evaluate generated rule directly
             verified_hits = scan_artifacts_with_sigma(pass2_raw, extra_rules=[generated_rule])
             containment_verified = len(verified_hits) > 0 or len(defense["blocked_iocs"]) > 0

@@ -1038,7 +1038,7 @@
 <tr>
 <td style="text-align: left;"><strong>RAM</strong></td>
 <td style="text-align: left;">16 GB</td>
-<td style="text-align: left;">32 GB (for <code>llama3.1</code> + Volatility memory analysis)</td>
+<td style="text-align: left;">32 GB (for larger models + Volatility memory analysis)</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Disk</strong></td>
@@ -1071,7 +1071,7 @@
 </ul>
 <h3 id="step-1-prepare-ollama-on-the-host">Step 1: Prepare Ollama on the Host</h3>
 <p>Containers reach Ollama via <code>http://host.docker.internal:11434</code> so inference runs natively on your host GPU / Apple Silicon Metal engine.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>ollama<span class="w"> </span>pull<span class="w"> </span>llama3.1
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>ollama<span class="w"> </span>pull<span class="w"> </span>qwen3.5:9b
 </code></pre></div>
 <blockquote>
 <p><strong>Linux Docker Engine Note:</strong> Ensure Ollama binds to <code>0.0.0.0</code> rather than <code>127.0.0.1</code> (e.g., <code>OLLAMA_HOST=0.0.0.0:11434 ollama serve</code>), or export <code>OLLAMA_BASE_URL</code> pointing to your inference host IP.</p>
@@ -1224,11 +1224,31 @@
 <td style="text-align: left;"><code>./data/custom_rules</code></td>
 <td style="text-align: left;">Writable directory storing analyst-authored Sigma YAML &amp; YARA rules.</td>
 </tr>
+<tr>
+<td style="text-align: left;"><code>SENTINEL_DEFAULT_MODEL</code></td>
+<td style="text-align: left;"><code>qwen3.5:9b</code></td>
+<td style="text-align: left;">Default Ollama model across API, UI, scheduler, worker, and copilot (uninstalled case models fall back to installed Ollama tags).</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>SENTINEL_OLLAMA_KEEP_ALIVE</code></td>
+<td style="text-align: left;"><code>2m</code></td>
+<td style="text-align: left;">Duration Ollama retains model weights in RAM after inference before automatic unload (<code>0</code> unloads immediately).</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>SENTINEL_OLLAMA_NUM_CTX</code></td>
+<td style="text-align: left;"><code>8192</code></td>
+<td style="text-align: left;">Ollama context window token budget per inference call to bound KV-cache memory on 16 GB machines.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>SENTINEL_OLLAMA_REASONING</code></td>
+<td style="text-align: left;"><code>0</code></td>
+<td style="text-align: left;">Thinking-trace toggle for <code>qwen3*</code> models (<code>0</code> disables <code>&lt;think&gt;</code> traces across DAG nodes; <code>1</code> enables reasoning mode).</td>
+</tr>
 </tbody>
 </table>
 <hr />
 <h2 id="running-tests-utilities-inside-docker">Running Tests &amp; Utilities Inside Docker</h2>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="c1"># Execute full automated test suite (52 backend tests) + frontend tests</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="c1"># Execute full automated test suite (53 backend tests) + frontend tests</span>
 <a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>docker<span class="w"> </span><span class="nb">exec</span><span class="w"> </span>sentinel_api<span class="w"> </span>pytest<span class="w"> </span>-v
 <a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="nb">cd</span><span class="w"> </span>frontend<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>npm<span class="w"> </span>ci<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>npm<span class="w"> </span><span class="nb">test</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">cd</span><span class="w"> </span>..
 <a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>

@@ -104,6 +104,10 @@ export interface SystemStatus {
   ollama_base_url: string;
   ollama_online: boolean;
   ollama_models: string[];
+  default_model?: string;
+  ollama_keep_alive?: string;
+  ollama_num_ctx?: number;
+  ollama_reasoning?: boolean;
   sigma_rules: SigmaRuleMeta[];
   yara_files: YaraFileMeta[];
   yara_total_rules: number;
