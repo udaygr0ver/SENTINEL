@@ -37,10 +37,15 @@ Docker Compose packages the **FastAPI backend (`:8000`)** and **React UI reverse
 
 ### 1. Prerequisites
 * **Docker Engine / Docker Desktop** with Compose v2 installed and running.
-* **Ollama** running on the host machine (or reachable GPU node) with a pulled model:
+* **Ollama** running on the host machine (or reachable GPU node) with `qwen3.5:9b` (default) or any compatible tool/chat model suited to your hardware (e.g., `llama3.1`, `mistral`, `qwen3.5:4b` on 8–16 GB hosts, or larger models on 32 GB+ GPUs):
   ```bash
-  ollama pull qwen3.5:9b
+  ollama pull qwen3.5:9b          # Default (~7.6 GB; recommended for 16 GB+ hosts)
+  # Compatible alternatives (pick one suited to your RAM/disk):
+  # ollama pull llama3.1          # Legacy 8B default (~4.9 GB)
+  # ollama pull mistral           # Lightweight 7B model
+  # ollama pull qwen3.5:4b        # Compact 4B model for 8-12 GB hosts
   ```
+  Any model pulled into Ollama can be selected from the UI sidebar or configured globally with `SENTINEL_DEFAULT_MODEL=<model>` (for example, `SENTINEL_DEFAULT_MODEL=llama3.1 docker compose up -d`). If an archived case references a removed model, SENTINEL automatically falls back to your installed Ollama model.
   > **Linux host networking note:** If running Ollama natively on Linux, ensure Ollama listens for bridge traffic (`OLLAMA_HOST=0.0.0.0:11434 ollama serve`) or set `OLLAMA_BASE_URL` to your inference server address.
 
 ### 2. Clone & Launch the Stack
@@ -93,9 +98,9 @@ For native Apple Silicon Metal execution or frontend/backend development without
 
 ### Prerequisites
 * **Python 3.11+** and **Node.js 20+**
-* **Ollama** running on the host machine (or reachable GPU node) with a pulled model:
+* **Ollama** running on the host machine (or reachable GPU node) with `qwen3.5:9b` (default) or any compatible model (`llama3.1`, `mistral`, `qwen3.5:4b`, etc.):
   ```bash
-  ollama pull qwen3.5:9b
+  ollama pull qwen3.5:9b          # Or pull llama3.1 / mistral and set SENTINEL_DEFAULT_MODEL
   ```
 * Optional: `wireshark`/`tshark` (`brew install wireshark` or `apt install tshark`)
 

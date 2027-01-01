@@ -8,7 +8,7 @@ This guide covers SOC operations in the SENTINEL React Web Console, Remote SSH a
 
 ### 1. Investigation Desk (Three Acquisition Modes)
 
-Navigate to **Investigation Desk** in the left sidebar (or press `Cmd/Ctrl+K` / click **Quick Jump** to open the **Quick Command Palette** across views and archived cases), pick your Ollama model (`qwen3.5:9b` by default, etc.), optionally supply an API Auth Token if RBAC (`SENTINEL_API_KEY` / `SENTINEL_AUTH_TOKENS`) is enabled, and choose one of three ingestion tabs (or click **Run Bundled Demo Attack** to replay the bundled intrusion suite):
+Navigate to **Investigation Desk** in the left sidebar (or press `Cmd/Ctrl+K` / click **Quick Jump** to open the **Quick Command Palette** across views and archived cases), pick your Ollama model (`qwen3.5:9b` by default, or any locally installed compatible model such as `llama3.1`, `mistral`, `qwen3.5:4b`, etc.—archived cases automatically fall back to your installed model if needed), optionally supply an API Auth Token if RBAC (`SENTINEL_API_KEY` / `SENTINEL_AUTH_TOKENS`) is enabled, and choose one of three ingestion tabs (or click **Run Bundled Demo Attack** to replay the bundled intrusion suite):
 
 #### A. Upload Artifacts
 Drag and drop `.evtx`, `.pcap`, `.pcapng`, `.cap`, `.raw`, `.mem`, `.vmem`, `.eml`, `.log`, `.audit`, `.json`, `.jsonl`, `.csv`, or `.zip` bundles (including Kubernetes API Audit, Zeek JSON, Okta/M365/GitHub IdP, Multi-Cloud logs, and firewall CSVs), optionally enable **Fast Deterministic Triage (0-LLM)** for sub-second non-LLM triage, and click **Run Investigation**.

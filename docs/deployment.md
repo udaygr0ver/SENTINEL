@@ -9,9 +9,23 @@ SENTINEL is engineered primarily for **containerized deployment via Docker Compo
 | Component | Minimum | Recommended |
 | :--- | :--- | :--- |
 | **CPU / GPU** | 4-core CPU | Apple Silicon (M1/M2/M3/M4) or NVIDIA GPU (8GB+ VRAM) |
-| **RAM** | 16 GB | 32 GB (for larger models + Volatility memory analysis) |
+| **RAM** | 8–16 GB (smaller models like `qwen3.5:4b`, `llama3.1`, or `mistral`) | 16–32 GB+ (`qwen3.5:9b` + Volatility memory analysis, or larger models) |
 | **Disk** | 15 GB free | 50 GB+ SSD (for Ollama weights, Docker image, and case archives) |
 | **OS** | macOS, Linux, Windows | macOS, Ubuntu 22.04+, or Windows 11 with Docker Desktop |
+
+### Compatible Ollama Models by Hardware
+
+SENTINEL defaults to `qwen3.5:9b`, which is **not mandatory**—any Ollama chat model can be used depending on your machine's RAM, disk budget, and speed preferences:
+
+| Model Tag | Tier / Footprint | Best For |
+| :--- | :--- | :--- |
+| `qwen3.5:9b` *(default)* | 9B (`~7.6 GB` on disk; 16 GB+ RAM) | Strongest default quality/speed balance; tuned with `keep_alive=2m`, `num_ctx=8192`, `SENTINEL_OLLAMA_REASONING=0`. |
+| `llama3.1` *(legacy default)* | 8B (`~4.9 GB` on disk; 16 GB RAM) | Lighter disk/memory footprint and fast single-pass responses without thinking traces. |
+| `mistral` | 7B (~16 GB RAM) | Widely supported compact 7B alternative. |
+| `qwen3.5:4b` | 4B (~8–12 GB RAM) | Tight disk/memory budgets or heavy multitasking on base laptops. |
+| Larger models (e.g., `llama3.1:70b`) | 32 GB–64 GB+ RAM / multi-GPU | Dedicated high-VRAM SOC servers prioritizing maximum reasoning depth. |
+
+To switch the default system-wide without modifying source files, set `SENTINEL_DEFAULT_MODEL=<model_tag>` (and select any pulled model live from the sidebar dropdown). If an archived investigation or schedule references an uninstalled model such as `llama3.1`, SENTINEL automatically falls back to your installed Ollama model.
 
 ---
 
@@ -36,9 +50,18 @@ Docker Compose builds one shared multi-stage `sentinel:latest` image (Node 20 Re
 ### Step 1: Prepare Ollama on the Host
 Containers reach Ollama via `http://host.docker.internal:11434` so inference runs natively on your host GPU / Apple Silicon Metal engine.
 
+Pull the default model (`qwen3.5:9b`) or any compatible model from the hardware table above:
+
 ```bash
 ollama pull qwen3.5:9b
+
+# Compatible alternatives (choose based on your RAM, VRAM, and disk budget):
+# ollama pull llama3.1
+# ollama pull mistral
+# ollama pull qwen3.5:4b
 ```
+
+If using an alternative model globally, pass `SENTINEL_DEFAULT_MODEL=<model>` when starting Compose (or pick any installed model directly in the UI sidebar).
 
 > **Linux Docker Engine Note:** Ensure Ollama binds to `0.0.0.0` rather than `127.0.0.1` (e.g., `OLLAMA_HOST=0.0.0.0:11434 ollama serve`), or export `OLLAMA_BASE_URL` pointing to your inference host IP.
 

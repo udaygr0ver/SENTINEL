@@ -483,6 +483,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="System Requirements">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#compatible-ollama-models-by-hardware" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Compatible Ollama Models by Hardware
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -829,6 +846,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="System Requirements">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#compatible-ollama-models-by-hardware" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Compatible Ollama Models by Hardware
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1037,8 +1071,8 @@
 </tr>
 <tr>
 <td style="text-align: left;"><strong>RAM</strong></td>
-<td style="text-align: left;">16 GB</td>
-<td style="text-align: left;">32 GB (for larger models + Volatility memory analysis)</td>
+<td style="text-align: left;">8–16 GB (smaller models like <code>qwen3.5:4b</code>, <code>llama3.1</code>, or <code>mistral</code>)</td>
+<td style="text-align: left;">16–32 GB+ (<code>qwen3.5:9b</code> + Volatility memory analysis, or larger models)</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Disk</strong></td>
@@ -1052,6 +1086,45 @@
 </tr>
 </tbody>
 </table>
+<h3 id="compatible-ollama-models-by-hardware">Compatible Ollama Models by Hardware</h3>
+<p>SENTINEL defaults to <code>qwen3.5:9b</code>, which is <strong>not mandatory</strong>—any Ollama chat model can be used depending on your machine's RAM, disk budget, and speed preferences:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Model Tag</th>
+<th style="text-align: left;">Tier / Footprint</th>
+<th style="text-align: left;">Best For</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>qwen3.5:9b</code> <em>(default)</em></td>
+<td style="text-align: left;">9B (<code>~7.6 GB</code> on disk; 16 GB+ RAM)</td>
+<td style="text-align: left;">Strongest default quality/speed balance; tuned with <code>keep_alive=2m</code>, <code>num_ctx=8192</code>, <code>SENTINEL_OLLAMA_REASONING=0</code>.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>llama3.1</code> <em>(legacy default)</em></td>
+<td style="text-align: left;">8B (<code>~4.9 GB</code> on disk; 16 GB RAM)</td>
+<td style="text-align: left;">Lighter disk/memory footprint and fast single-pass responses without thinking traces.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>mistral</code></td>
+<td style="text-align: left;">7B (~16 GB RAM)</td>
+<td style="text-align: left;">Widely supported compact 7B alternative.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>qwen3.5:4b</code></td>
+<td style="text-align: left;">4B (~8–12 GB RAM)</td>
+<td style="text-align: left;">Tight disk/memory budgets or heavy multitasking on base laptops.</td>
+</tr>
+<tr>
+<td style="text-align: left;">Larger models (e.g., <code>llama3.1:70b</code>)</td>
+<td style="text-align: left;">32 GB–64 GB+ RAM / multi-GPU</td>
+<td style="text-align: left;">Dedicated high-VRAM SOC servers prioritizing maximum reasoning depth.</td>
+</tr>
+</tbody>
+</table>
+<p>To switch the default system-wide without modifying source files, set <code>SENTINEL_DEFAULT_MODEL=&lt;model_tag&gt;</code> (and select any pulled model live from the sidebar dropdown). If an archived investigation or schedule references an uninstalled model such as <code>llama3.1</code>, SENTINEL automatically falls back to your installed Ollama model.</p>
 <hr />
 <h2 id="option-1-docker-compose-deployment-recommended">Option 1: Docker Compose Deployment (Recommended)</h2>
 <p>Docker Compose builds one shared multi-stage <code>sentinel:latest</code> image (Node 20 React UI builder + Python 3.11 runtime with <code>libpcap-dev</code>, <code>tshark</code>, <code>procps</code>, <code>lsof</code>, <code>iproute2</code>, <code>yara-python</code>, <code>paramiko</code>, and CPU-only PyTorch) and orchestrates two isolated microservices:</p>
@@ -1071,8 +1144,15 @@
 </ul>
 <h3 id="step-1-prepare-ollama-on-the-host">Step 1: Prepare Ollama on the Host</h3>
 <p>Containers reach Ollama via <code>http://host.docker.internal:11434</code> so inference runs natively on your host GPU / Apple Silicon Metal engine.</p>
+<p>Pull the default model (<code>qwen3.5:9b</code>) or any compatible model from the hardware table above:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>ollama<span class="w"> </span>pull<span class="w"> </span>qwen3.5:9b
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="c1"># Compatible alternatives (choose based on your RAM, VRAM, and disk budget):</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="c1"># ollama pull llama3.1</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="c1"># ollama pull mistral</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="c1"># ollama pull qwen3.5:4b</span>
 </code></pre></div>
+<p>If using an alternative model globally, pass <code>SENTINEL_DEFAULT_MODEL=&lt;model&gt;</code> when starting Compose (or pick any installed model directly in the UI sidebar).</p>
 <blockquote>
 <p><strong>Linux Docker Engine Note:</strong> Ensure Ollama binds to <code>0.0.0.0</code> rather than <code>127.0.0.1</code> (e.g., <code>OLLAMA_HOST=0.0.0.0:11434 ollama serve</code>), or export <code>OLLAMA_BASE_URL</code> pointing to your inference host IP.</p>
 </blockquote>
