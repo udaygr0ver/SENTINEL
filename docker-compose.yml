@@ -13,12 +13,26 @@ services:
       - ./data:/app/data
       - ./rules:/app/rules:ro
       - ./watch_drop:/app/watch_drop
+      - sentinel_hf_cache:/root/.cache
+    tmpfs:
+      - /tmp
+      - /app/temp_api_uploads
+      - /app/temp_uploads
+      - /app/temp_ssh_keys
+      - /app/.pytest_cache
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
     environment:
       - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
       - SENTINEL_DEFAULT_MODEL=${SENTINEL_DEFAULT_MODEL:-qwen3.5:9b}
       - SENTINEL_OLLAMA_KEEP_ALIVE=${SENTINEL_OLLAMA_KEEP_ALIVE:-2m}
       - SENTINEL_OLLAMA_NUM_CTX=${SENTINEL_OLLAMA_NUM_CTX:-8192}
       - SENTINEL_OLLAMA_REASONING=${SENTINEL_OLLAMA_REASONING:-0}
+      - SENTINEL_CUSTODY_SIGNING_KEY=${SENTINEL_CUSTODY_SIGNING_KEY:-}
+      - SENTINEL_RETENTION_DAYS=${SENTINEL_RETENTION_DAYS:-0}
       - SENTINEL_AIRGAPPED=${SENTINEL_AIRGAPPED:-1}
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -34,11 +48,19 @@ services:
 
   sentinel-ui:
     image: sentinel:latest
+    pull_policy: never
     container_name: sentinel_ui
     hostname: sentinel
     command: uvicorn src.ui_server:ui_app --host 0.0.0.0 --port 8501
     ports:
       - "8501:8501"
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
     volumes:
       - ./data:/app/data
       - ./rules:/app/rules:ro
@@ -65,6 +87,7 @@ services:
 
   sentinel-worker:
     image: sentinel:latest
+    pull_policy: never
     container_name: sentinel_worker
     profiles: ["worker"]
     command: python3 -m src.worker
@@ -72,12 +95,26 @@ services:
       - ./data:/app/data
       - ./rules:/app/rules:ro
       - ./watch_drop:/app/watch_drop
+      - sentinel_hf_cache:/root/.cache
+    tmpfs:
+      - /tmp
+      - /app/temp_api_uploads
+      - /app/temp_uploads
+      - /app/temp_ssh_keys
+      - /app/.pytest_cache
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
     environment:
       - OLLAMA_BASE_URL=${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
       - SENTINEL_DEFAULT_MODEL=${SENTINEL_DEFAULT_MODEL:-qwen3.5:9b}
       - SENTINEL_OLLAMA_KEEP_ALIVE=${SENTINEL_OLLAMA_KEEP_ALIVE:-2m}
       - SENTINEL_OLLAMA_NUM_CTX=${SENTINEL_OLLAMA_NUM_CTX:-8192}
       - SENTINEL_OLLAMA_REASONING=${SENTINEL_OLLAMA_REASONING:-0}
+      - SENTINEL_CUSTODY_SIGNING_KEY=${SENTINEL_CUSTODY_SIGNING_KEY:-}
+      - SENTINEL_RETENTION_DAYS=${SENTINEL_RETENTION_DAYS:-0}
       - SENTINEL_AIRGAPPED=${SENTINEL_AIRGAPPED:-1}
       - SENTINEL_WORKER_MODE=external
     extra_hosts:
@@ -140,3 +177,6 @@ services:
 networks:
   sentinel_net:
     driver: bridge
+
+volumes:
+  sentinel_hf_cache:

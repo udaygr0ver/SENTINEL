@@ -59,14 +59,16 @@ src/
 │   ├── eml_parser.py             # RFC 5322 email, spoofing, deceptive HTML links & SHA-256/MD5 parser
 │   ├── enterprise_parser.py      # Kubernetes Audit, Zeek JSON, Suricata EVE, osquery & Okta/M365/GitHub IdP normalizers
 │   ├── evtx_parser.py            # Windows Security, PowerShell & Sysmon EVTX XML parser
+│   ├── history_parser.py         # Read-only Chrome/Edge/Firefox SQLite browser history & zsh/bash shell history parsers
 │   ├── linux_parser.py           # Linux auditd & syslog/auth.log parser (`parse_linux_log_text`)
-│   ├── mem_parser.py             # Volatility 3 Windows & Linux RAM plugin wrapper
+│   ├── mem_parser.py             # Volatility 3 Windows & Linux RAM plugin wrapper + bounded YARA dump scanner
 │   ├── pcap_parser.py            # Streaming Scapy PCAP/PCAPNG, TLS SNI/JA3/JA3S, HTTP dropper carving, lateral port & C2 jitter parser
-│   ├── sigma_scanner.py          # YAML Sigma evaluator (built-in + writable data/custom_rules/sigma/)
+│   ├── sigma_scanner.py          # YAML Sigma evaluator (built-in + writable data/custom_rules/sigma/) + one-click Sigma rule synthesizer
 │   └── yara_scanner.py           # File & in-memory YARA scanner (built-in + writable data/custom_rules/yara/)
 ├── reporting/
-│   ├── custody_exporter.py       # Chain-of-Custody ZIP & SARIF 2.1.0 exporter (HTML/MD/CSV/JSONL/STIX/SARIF + MANIFEST.sha256)
-│   ├── graph_viz.py              # Relationship graph builder
+│   ├── custody_exporter.py       # Chain-of-Custody ZIP & SARIF exporter (redacted PII/secret sanitization, ingest SHA-256 table, MANIFEST.sha256 & HMAC MANIFEST.sig)
+│   ├── graph_analytics.py        # Entity graph Brandes betweenness centrality & multi-hop lateral movement path detector
+│   ├── graph_viz.py              # Relationship graph builder (legacy Streamlit)
 │   ├── soar_dispatcher.py        # HitL SOAR webhook (Jira/Slack/Teams/TheHive) & allowlist-guarded remote SSH containment dispatcher
 │   ├── stix_exporter.py          # OASIS STIX 2.1 bundle (`indicator`/`attack-pattern`/`relationship`) & TAXII 2.1 feed exporter
 │   └── timeline_viz.py           # Timeline helpers

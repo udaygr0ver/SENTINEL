@@ -17,6 +17,7 @@ from src.collectors.host_scraper import (
     _is_external_ip,
     parse_linux_journal_json,
     parse_macos_unified_log_json,
+    parse_persistence_text,
     parse_posix_lsof_output,
     parse_posix_ps_output,
 )
@@ -208,6 +209,7 @@ def collect_remote_ssh_telemetry(
     include_processes: bool = True,
     include_sockets: bool = True,
     include_logs: bool = True,
+    include_persistence: bool = False,
     log_minutes: int = 15,
     custom_log_path: str | None = None,
     expected_host_fingerprint: str | None = None,
@@ -229,7 +231,7 @@ def collect_remote_ssh_telemetry(
     )
 
     all_artifacts: list[ForensicArtifact] = []
-    sources: dict[str, int] = {"processes": 0, "network_sockets": 0, "auth_security_logs": 0, "sigma_matches": 0}
+    sources: dict[str, int] = {"processes": 0, "network_sockets": 0, "auth_security_logs": 0, "persistence": 0, "sigma_matches": 0}
     warnings: list[str] = []
 
     try:
@@ -299,6 +301,26 @@ def collect_remote_ssh_telemetry(
             log_arts = log_arts[-80:]
             all_artifacts.extend(log_arts)
             sources["auth_security_logs"] = len(log_arts)
+
+        if include_persistence:
+            if remote_os == "Darwin":
+                p_cmd = (
+                    "grep -HE 'Program|Label' /Library/LaunchDaemons/*.plist /Library/LaunchAgents/*.plist "
+                    "~/Library/LaunchAgents/*.plist ~/.ssh/authorized_keys 2>/dev/null | head -n 80"
+                )
+                mitre_tag = "T1543.001"
+            else:
+                p_cmd = (
+                    "grep -HEnv '^#|^$' /etc/crontab /etc/cron.d/* ~/.ssh/authorized_keys /etc/ld.so.preload "
+                    "2>/dev/null | head -n 60; "
+                    "grep -HE '^ExecStart=' /etc/systemd/system/*.service 2>/dev/null | head -n 40"
+                )
+                mitre_tag = "T1053.003"
+            rc_p, out_p, _ = _exec_ssh(client, p_cmd, timeout=12)
+            if rc_p in (0, 1) and out_p.strip():
+                pers_arts = parse_persistence_text(out_p, remote_hostname, mitre_id=mitre_tag)
+                all_artifacts.extend(pers_arts)
+                sources["persistence"] = len(pers_arts)
     finally:
         client.close()
 
@@ -328,6 +350,7 @@ def collect_remote_ssh_batch(
     include_processes: bool = True,
     include_sockets: bool = True,
     include_logs: bool = True,
+    include_persistence: bool = False,
     log_minutes: int = 15,
     custom_log_path: str | None = None,
     expected_host_fingerprint: str | None = None,
@@ -359,6 +382,7 @@ def collect_remote_ssh_batch(
             include_processes=include_processes,
             include_sockets=include_sockets,
             include_logs=include_logs,
+            include_persistence=include_persistence,
             log_minutes=log_minutes,
             custom_log_path=custom_log_path,
             expected_host_fingerprint=expected_host_fingerprint,
@@ -367,7 +391,7 @@ def collect_remote_ssh_batch(
         )
 
     merged_artifacts: list[ForensicArtifact] = []
-    merged_sources: dict[str, int] = {"processes": 0, "network_sockets": 0, "auth_security_logs": 0, "sigma_matches": 0}
+    merged_sources: dict[str, int] = {"processes": 0, "network_sockets": 0, "auth_security_logs": 0, "persistence": 0, "sigma_matches": 0}
     warnings: list[str] = []
     host_results: list[dict[str, Any]] = []
 
@@ -378,7 +402,7 @@ def collect_remote_ssh_batch(
                 res = fut.result()
                 non_sigma = [a for a in res["artifacts"] if a.source_type != "SIGMA_MATCH"]
                 merged_artifacts.extend(non_sigma)
-                for k in ("processes", "network_sockets", "auth_security_logs"):
+                for k in ("processes", "network_sockets", "auth_security_logs", "persistence"):
                     merged_sources[k] += int(res["sources"].get(k) or 0)
                 warnings.extend(f"[{h}] {w}" for w in res.get("warnings") or [])
                 host_results.append({

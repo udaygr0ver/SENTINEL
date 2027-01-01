@@ -21,6 +21,7 @@ export const LiveCollectorView: React.FC<LiveCollectorViewProps> = ({
   const [incProc, setIncProc] = useState(true);
   const [incSock, setIncSock] = useState(true);
   const [incLogs, setIncLogs] = useState(true);
+  const [incPersistence, setIncPersistence] = useState(true);
   const [runAi, setRunAi] = useState(false);
   const [logMinutes, setLogMinutes] = useState(15);
   const [scraping, setScraping] = useState(false);
@@ -100,6 +101,7 @@ export const LiveCollectorView: React.FC<LiveCollectorViewProps> = ({
         includeProcesses: incProc,
         includeSockets: incSock,
         includeLogs: incLogs,
+        includePersistence: incPersistence,
         logMinutes,
         autoInvestigate: runAi,
         llmModel,
@@ -230,6 +232,10 @@ export const LiveCollectorView: React.FC<LiveCollectorViewProps> = ({
             <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.84rem', cursor: 'pointer' }}>
               <input type="checkbox" checked={incLogs} onChange={(e) => setIncLogs(e.target.checked)} />
               OS Auth / Security Logs
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.84rem', cursor: 'pointer' }}>
+              <input type="checkbox" checked={incPersistence} onChange={(e) => setIncPersistence(e.target.checked)} />
+              Persistence (Cron / LaunchAgents)
             </label>
             <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.84rem', cursor: 'pointer' }}>
               <input type="checkbox" checked={runAi} onChange={(e) => setRunAi(e.target.checked)} />

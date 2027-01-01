@@ -61,6 +61,41 @@ export interface CaseDetail {
   jira_ticket?: string | null;
   artifacts: ForensicArtifact[];
   threat_intel: Record<string, ThreatIntelEntry>;
+  checkpoint?: {
+    completed_nodes: string[];
+    last_node?: string | null;
+    updated_at?: string;
+  } | null;
+  grounding?: {
+    status: string;
+    grounding_score: number;
+    grounded_claims: string[];
+    ungrounded_claims: string[];
+    claim_sources?: Record<string, string[]>;
+  };
+  graph_metrics?: {
+    node_count: number;
+    edge_count: number;
+    top_pivots: Array<{
+      id: string;
+      label: string;
+      group: string;
+      degree: number;
+      betweenness: number;
+    }>;
+    attack_chains: Array<{
+      hops: string[];
+      node_ids: string[];
+      relations: string[];
+      kind: string;
+    }>;
+  };
+  ingest_hashes?: Array<{
+    filename: string;
+    sha256: string;
+    bytes: number;
+    ingested_at: string;
+  }>;
   elapsed_label?: string;
 }
 
@@ -176,6 +211,7 @@ export interface LiveScrapeResponse {
     processes: number;
     network_sockets: number;
     auth_security_logs: number;
+    persistence?: number;
     sigma_matches: number;
   };
   warnings: string[];
@@ -205,6 +241,7 @@ export interface SSHCollectPayload {
   include_processes: boolean;
   include_sockets: boolean;
   include_logs: boolean;
+  include_persistence?: boolean;
   log_minutes: number;
   custom_log_path?: string;
   expected_host_fingerprint?: string;
@@ -223,6 +260,7 @@ export interface WinRMCollectPayload {
   include_processes: boolean;
   include_sockets: boolean;
   include_logs: boolean;
+  include_persistence?: boolean;
   auto_investigate: boolean;
   llm_model: string;
 }
@@ -236,6 +274,7 @@ export interface SSHCollectResponse {
     processes: number;
     network_sockets: number;
     auth_security_logs: number;
+    persistence?: number;
     sigma_matches: number;
   };
   warnings: string[];

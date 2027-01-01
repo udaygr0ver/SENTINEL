@@ -914,7 +914,7 @@
 <h3 id="1-investigation-desk-three-acquisition-modes">1. Investigation Desk (Three Acquisition Modes)</h3>
 <p>Navigate to <strong>Investigation Desk</strong> in the left sidebar (or press <code>Cmd/Ctrl+K</code> / click <strong>Quick Jump</strong> to open the <strong>Quick Command Palette</strong> across views and archived cases), pick your Ollama model (<code>qwen3.5:9b</code> by default, or any locally installed compatible model such as <code>llama3.1</code>, <code>mistral</code>, <code>qwen3.5:4b</code>, etc.—archived cases automatically fall back to your installed model if needed), optionally supply an API Auth Token if RBAC (<code>SENTINEL_API_KEY</code> / <code>SENTINEL_AUTH_TOKENS</code>) is enabled, and choose one of three ingestion tabs (or click <strong>Run Bundled Demo Attack</strong> to replay the bundled intrusion suite):</p>
 <h4 id="a-upload-artifacts">A. Upload Artifacts</h4>
-<p>Drag and drop <code>.evtx</code>, <code>.pcap</code>, <code>.pcapng</code>, <code>.cap</code>, <code>.raw</code>, <code>.mem</code>, <code>.vmem</code>, <code>.eml</code>, <code>.log</code>, <code>.audit</code>, <code>.json</code>, <code>.jsonl</code>, <code>.csv</code>, or <code>.zip</code> bundles (including Kubernetes API Audit, Zeek JSON, Okta/M365/GitHub IdP, Multi-Cloud logs, and firewall CSVs), optionally enable <strong>Fast Deterministic Triage (0-LLM)</strong> for sub-second non-LLM triage, and click <strong>Run Investigation</strong>.</p>
+<p>Drag and drop <code>.evtx</code>, <code>.pcap</code>, <code>.pcapng</code>, <code>.cap</code>, <code>.raw</code>, <code>.mem</code>, <code>.vmem</code>, <code>.eml</code>, <code>.log</code>, <code>.audit</code>, <code>.json</code>, <code>.jsonl</code>, <code>.csv</code>, <code>.zsh_history</code>, <code>.bash_history</code>, <code>.history</code>, <code>.sqlite</code>, <code>.db</code>, or <code>.zip</code> bundles (including Kubernetes API Audit, Zeek JSON, Okta/M365/GitHub IdP, Multi-Cloud logs, Chrome/Firefox history, and firewall CSVs), optionally enable <strong>Fast Deterministic Triage (0-LLM)</strong> for sub-second non-LLM triage, and click <strong>Run Investigation</strong>. Note that all uploaded files are SHA-256 hashed at ingest for Chain-of-Custody tracking.</p>
 <h4 id="b-remote-device-ssh-winrm">B. Remote Device (SSH / WinRM)</h4>
 <p>Acquire live process, network socket, and OS authentication telemetry from remote Linux, macOS, or Windows endpoints:
 * <strong>Linux / macOS via SSH (Single Host or Multi-Host Batch Sweep):</strong>
@@ -947,7 +947,7 @@
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Attack Graph</strong></td>
-<td style="text-align: left;">Interactive pan/zoom canvas graph linking compromised hosts, users, processes, IOCs, and Sigma/YARA alerts with edge filters and <strong>SVG Export</strong>.</td>
+<td style="text-align: left;">Interactive pan/zoom canvas graph linking compromised hosts, users, processes, IOCs, and Sigma/YARA alerts with edge filters, <strong>Multi-Hop Lateral Chain Detection</strong>, <strong>Centrality Pivot Hubs</strong>, and <strong>SVG Export</strong>.</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>ATT&amp;CK Matrix</strong></td>
@@ -959,7 +959,7 @@
 </tr>
 <tr>
 <td style="text-align: left;"><strong>IOCs &amp; Evidence</strong></td>
-<td style="text-align: left;">Extracted indicator chips with one-click <strong>Pivot</strong> search across historical cases, persistent <strong>Confirmed / Investigating / Benign</strong> verdicts, analyst investigation notes, search/IOC filters, and <strong>CSV / JSONL</strong> exports.</td>
+<td style="text-align: left;">Extracted indicator chips with one-click <strong>Pivot</strong> search across historical cases, <strong>+ Sigma Rule</strong> one-click synthesis directly into Rule Studio, persistent <strong>Confirmed / Investigating / Benign</strong> verdicts, analyst investigation notes, search/IOC filters, and <strong>CSV / JSONL</strong> exports.</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Threat Intel</strong></td>
@@ -979,7 +979,7 @@
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Report &amp; STIX 2.1</strong></td>
-<td style="text-align: left;">Executive incident report, <strong>Chain-of-Custody <code>.zip</code></strong> archive (<code>MANIFEST.sha256</code> + <code>findings.sarif</code> + <code>attack_navigator_layer.json</code>), <strong>SARIF 2.1.0 (<code>.sarif</code>)</strong>, print-formatted <strong>Printable <code>.html</code> Report</strong>, and OASIS <strong>STIX 2.1 JSON bundle</strong>.</td>
+<td style="text-align: left;">Executive incident report with <strong>Post-LLM Deterministic Grounding Audit</strong> pill, <strong>Ingest-Time File SHA-256</strong> custody table, <strong>Chain-of-Custody <code>.zip</code></strong> &amp; <strong>Sanitized Custody <code>.zip</code></strong> (<code>?redacted=true</code>) archives (<code>MANIFEST.sha256</code>, optional HMAC <code>MANIFEST.sig</code>, <code>findings.sarif</code>, <code>attack_navigator_layer.json</code>), <strong>SARIF 2.1.0 (<code>.sarif</code>)</strong>, print-formatted <strong>Printable <code>.html</code> Report</strong>, and OASIS <strong>STIX 2.1 JSON bundle</strong>.</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Ask SENTINEL</strong></td>
@@ -1175,6 +1175,21 @@
 <td style="text-align: left;"><code>POST</code></td>
 <td style="text-align: left;"><code>/api/v1/cases/{case_id}/reanalyze</code></td>
 <td style="text-align: left;">Promote a fast-triage or archived case into a full 10-node LangGraph LLM run</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>POST</code></td>
+<td style="text-align: left;"><code>/api/v1/cases/{case_id}/resume</code></td>
+<td style="text-align: left;">Resume a <code>FAILED</code> or <code>INTERRUPTED</code> case from its last saved SQLite LangGraph node checkpoint</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>POST</code></td>
+<td style="text-align: left;"><code>/api/v1/cases/retention</code></td>
+<td style="text-align: left;">Preview (<code>dry_run=true</code>) or purge aged SQLite cases older than N days (<code>SENTINEL_RETENTION_DAYS</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>POST</code></td>
+<td style="text-align: left;"><code>/api/v1/rules/synthesize</code></td>
+<td style="text-align: left;">Synthesize a validated Sigma YAML rule directly from an IOC/finding</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>POST</code></td>

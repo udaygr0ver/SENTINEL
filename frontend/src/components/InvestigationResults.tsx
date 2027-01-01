@@ -103,9 +103,11 @@ export const InvestigationResults: React.FC<{
   selectedLlmModel?: string;
   onPivotIoc?: (ioc: string) => void;
   onReanalyzed?: (newCaseId: string) => void;
+  onResumed?: (caseId: string) => void;
+  onPromoteToSigma?: (draft: { filename: string; content: string; sampleText: string }) => void;
   vtKey?: string;
   abuseKey?: string;
-}> = ({ activeCase, selectedLlmModel, onPivotIoc, onReanalyzed, vtKey = '', abuseKey = '' }) => {
+}> = ({ activeCase, selectedLlmModel, onPivotIoc, onReanalyzed, onResumed, onPromoteToSigma, vtKey = '', abuseKey = '' }) => {
   const [tab, setTab] = useState<TabKey>('timeline');
   const [searchTerm, setSearchTerm] = useState('');
   const [onlyIocRows, setOnlyIocRows] = useState(false);
@@ -136,6 +138,7 @@ export const InvestigationResults: React.FC<{
   const [enrichBusy, setEnrichBusy] = useState(false);
   const [enrichMsg, setEnrichMsg] = useState('');
   const [reanalyzeBusy, setReanalyzeBusy] = useState(false);
+  const [resumeBusy, setResumeBusy] = useState(false);
 
   useEffect(() => {
     setCopilotHistory(activeCase.copilot_history || []);
@@ -283,6 +286,34 @@ export const InvestigationResults: React.FC<{
             {activeCase.elapsed_label || activeCase.status}
             {activeCase.severity ? ` • ${activeCase.severity}` : ''}
           </div>
+          {isPersisted && onResumed && (activeCase.status === 'FAILED' || activeCase.status === 'INTERRUPTED') && (artifacts.length > 0 || (activeCase.checkpoint?.completed_nodes?.length || 0) > 0) && (
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              style={{ marginTop: '8px', marginRight: '6px', fontSize: '0.72rem' }}
+              disabled={resumeBusy}
+              onClick={async () => {
+                setResumeBusy(true);
+                try {
+                  const res = await api.resumeCase(
+                    activeCase.id,
+                    selectedLlmModel || activeCase.llm_model,
+                    vtKey,
+                    abuseKey,
+                  );
+                  onResumed(res.case_id);
+                } catch {
+                  // Ignore inline
+                } finally {
+                  setResumeBusy(false);
+                }
+              }}
+            >
+              {resumeBusy
+                ? 'Resuming...'
+                : `Resume Checkpoint (${activeCase.checkpoint?.completed_nodes?.length || 1}/10)`}
+            </button>
+          )}
           {isPersisted && onReanalyzed && artifacts.length > 0 && (
             <button
               type="button"
@@ -443,6 +474,33 @@ export const InvestigationResults: React.FC<{
                           onClick={() => onPivotIoc(ioc)}
                         >
                           Pivot
+                        </button>
+                      )}
+                      {onPromoteToSigma && (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          style={{ padding: '2px 6px', fontSize: '0.7rem' }}
+                          title="Generate a Sigma rule from this finding and open it in Rule Studio"
+                          onClick={async () => {
+                            const sampleArt = artifacts.find((a) => a.ioc_detected === ioc);
+                            try {
+                              const synth = await api.synthesizeSigmaRule({
+                                indicator: ioc,
+                                source_type: sampleArt?.source_type || '',
+                                details: sampleArt?.details || '',
+                              });
+                              onPromoteToSigma({
+                                filename: synth.filename,
+                                content: synth.content,
+                                sampleText: sampleArt?.details || ioc,
+                              });
+                            } catch (e) {
+                              setTriageErr(e instanceof Error ? e.message : String(e));
+                            }
+                          }}
+                        >
+                          + Sigma Rule
                         </button>
                       )}
                       {isPersisted && (
@@ -913,16 +971,33 @@ export const InvestigationResults: React.FC<{
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <div className="panel-card">
             <div className="panel-card-header" style={{ flexWrap: 'wrap' }}>
-              <h3 className="panel-title">Executive Forensic Incident Report</h3>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                <h3 className="panel-title">Executive Forensic Incident Report</h3>
+                {activeCase.grounding && (
+                  <span className={`status-pill ${activeCase.grounding.ungrounded_claims.length > 0 ? 'offline' : 'online'}`}>
+                    {activeCase.grounding.ungrounded_claims.length > 0
+                      ? `Ungrounded Claims (${activeCase.grounding.ungrounded_claims.length})`
+                      : `Evidence Grounded (${Math.round(activeCase.grounding.grounding_score * 100)}%)`}
+                  </span>
+                )}
+              </div>
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                 {isPersisted && (
                   <>
                     <button
                       type="button"
                       className="btn btn-sm"
-                      onClick={() => api.downloadCustodyZip(activeCase.id).catch((err) => setStixError(String(err)))}
+                      onClick={() => api.downloadCustodyZip(activeCase.id, false).catch((err) => setStixError(String(err)))}
                     >
                       <Download size={13} /> Chain-of-Custody (.zip)
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      title="Export Chain-of-Custody ZIP with internal IPs, tokens, and email PII masked"
+                      onClick={() => api.downloadCustodyZip(activeCase.id, true).catch((err) => setStixError(String(err)))}
+                    >
+                      <Download size={13} /> Sanitized Custody (.zip)
                     </button>
                     <button
                       type="button"
@@ -957,6 +1032,36 @@ export const InvestigationResults: React.FC<{
             </div>
             <MarkdownView content={reportText} />
           </div>
+
+          {activeCase.ingest_hashes && activeCase.ingest_hashes.length > 0 && (
+            <div className="panel-card">
+              <div className="panel-card-header">
+                <h3 className="panel-title">Evidence File Integrity (Ingest-Time SHA-256)</h3>
+              </div>
+              <div style={{ overflowX: 'auto' }}>
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Evidence File</th>
+                      <th>SHA-256 Digest</th>
+                      <th>Bytes</th>
+                      <th>Ingested UTC</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {activeCase.ingest_hashes.map((h, i) => (
+                      <tr key={`${h.sha256}-${i}`}>
+                        <td className="mono">{h.filename}</td>
+                        <td className="mono" style={{ fontSize: '0.74rem' }}>{h.sha256}</td>
+                        <td className="mono">{h.bytes}</td>
+                        <td className="mono" style={{ color: '#94a3b8' }}>{h.ingested_at}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
 
           <div className="panel-card">
             <div className="panel-card-header">

@@ -11,7 +11,7 @@ This guide covers SOC operations in the SENTINEL React Web Console, Remote SSH a
 Navigate to **Investigation Desk** in the left sidebar (or press `Cmd/Ctrl+K` / click **Quick Jump** to open the **Quick Command Palette** across views and archived cases), pick your Ollama model (`qwen3.5:9b` by default, or any locally installed compatible model such as `llama3.1`, `mistral`, `qwen3.5:4b`, etc.—archived cases automatically fall back to your installed model if needed), optionally supply an API Auth Token if RBAC (`SENTINEL_API_KEY` / `SENTINEL_AUTH_TOKENS`) is enabled, and choose one of three ingestion tabs (or click **Run Bundled Demo Attack** to replay the bundled intrusion suite):
 
 #### A. Upload Artifacts
-Drag and drop `.evtx`, `.pcap`, `.pcapng`, `.cap`, `.raw`, `.mem`, `.vmem`, `.eml`, `.log`, `.audit`, `.json`, `.jsonl`, `.csv`, or `.zip` bundles (including Kubernetes API Audit, Zeek JSON, Okta/M365/GitHub IdP, Multi-Cloud logs, and firewall CSVs), optionally enable **Fast Deterministic Triage (0-LLM)** for sub-second non-LLM triage, and click **Run Investigation**.
+Drag and drop `.evtx`, `.pcap`, `.pcapng`, `.cap`, `.raw`, `.mem`, `.vmem`, `.eml`, `.log`, `.audit`, `.json`, `.jsonl`, `.csv`, `.zsh_history`, `.bash_history`, `.history`, `.sqlite`, `.db`, or `.zip` bundles (including Kubernetes API Audit, Zeek JSON, Okta/M365/GitHub IdP, Multi-Cloud logs, Chrome/Firefox history, and firewall CSVs), optionally enable **Fast Deterministic Triage (0-LLM)** for sub-second non-LLM triage, and click **Run Investigation**. Note that all uploaded files are SHA-256 hashed at ingest for Chain-of-Custody tracking.
 
 #### B. Remote Device (SSH / WinRM)
 Acquire live process, network socket, and OS authentication telemetry from remote Linux, macOS, or Windows endpoints:
@@ -38,15 +38,15 @@ Connect to cloud audit APIs cleanly without hardcoding long-lived secrets:
 | Tab | Contents |
 | :--- | :--- |
 | **Timeline** | Interactive chronological event swimlane, per-host **Process Execution & Binary Lineage** view, paired with the Lead Correlation Analyst's attack narrative. |
-| **Attack Graph** | Interactive pan/zoom canvas graph linking compromised hosts, users, processes, IOCs, and Sigma/YARA alerts with edge filters and **SVG Export**. |
+| **Attack Graph** | Interactive pan/zoom canvas graph linking compromised hosts, users, processes, IOCs, and Sigma/YARA alerts with edge filters, **Multi-Hop Lateral Chain Detection**, **Centrality Pivot Hubs**, and **SVG Export**. |
 | **ATT&CK Matrix** | Responsive interactive MITRE ATT&CK Enterprise grid across 9 tactics with parent sub-technique roll-up, evidence + ChromaDB Mitigation/Group drawer, and **ATT&CK Navigator v4.5 (.json)** export. |
 | **Agent Summaries** | Dedicated domain reports from Endpoint/Cloud, Network, Memory, and Email analysts. |
-| **IOCs & Evidence** | Extracted indicator chips with one-click **Pivot** search across historical cases, persistent **Confirmed / Investigating / Benign** verdicts, analyst investigation notes, search/IOC filters, and **CSV / JSONL** exports. |
+| **IOCs & Evidence** | Extracted indicator chips with one-click **Pivot** search across historical cases, **+ Sigma Rule** one-click synthesis directly into Rule Studio, persistent **Confirmed / Investigating / Benign** verdicts, analyst investigation notes, search/IOC filters, and **CSV / JSONL** exports. |
 | **Threat Intel** | Matches from **Air-Gapped Offline Threat Feeds** alongside SQLite-cached opt-in VirusTotal and AbuseIPDB scores with on-demand **Re-Enrich Threat Intel** refresh (`POST /api/v1/cases/{id}/enrich`). |
 | **SOAR Remediation** | Downloadable Markdown playbook with `netsh`/`iptables` block commands, CrowdStrike/Defender isolation payloads, and custom Sigma/YARA rules. |
 | **Threat Hunting** | Ready-to-run detection queries in **Splunk SPL**, **Microsoft Sentinel KQL**, and **Elastic EQL**. |
 | **SOC Ticket** | Schema-validated Jira REST JSON ticket payload plus **Human-in-the-Loop SOAR Action Dispatch** (**Jira REST JSON / Slack Block Kit / MS Teams Card / TheHive Alert** webhook formats, Dry-Run preview, SSRF-validated push, and allowlist-guarded **Approved Remote SSH Firewall Containment**). |
-| **Report & STIX 2.1** | Executive incident report, **Chain-of-Custody `.zip`** archive (`MANIFEST.sha256` + `findings.sarif` + `attack_navigator_layer.json`), **SARIF 2.1.0 (`.sarif`)**, print-formatted **Printable `.html` Report**, and OASIS **STIX 2.1 JSON bundle**. |
+| **Report & STIX 2.1** | Executive incident report with **Post-LLM Deterministic Grounding Audit** pill, **Ingest-Time File SHA-256** custody table, **Chain-of-Custody `.zip`** & **Sanitized Custody `.zip`** (`?redacted=true`) archives (`MANIFEST.sha256`, optional HMAC `MANIFEST.sig`, `findings.sarif`, `attack_navigator_layer.json`), **SARIF 2.1.0 (`.sarif`)**, print-formatted **Printable `.html` Report**, and OASIS **STIX 2.1 JSON bundle**. |
 | **Ask SENTINEL** | SQLite-persisted multi-turn interactive DFIR Copilot (`POST /api/v1/cases/{id}/ask`) grounded in ranked case evidence, archived inside Chain-of-Custody ZIP & HTML reports. |
 
 ---
@@ -107,6 +107,9 @@ Interactive Swagger UI is available at http://sentinel.localhost:8000/docs.
 | `GET` | `/api/v1/cases/{case_id}/stream` | Stream real-time LangGraph node progress via Server-Sent Events (`text/event-stream`) |
 | `POST` | `/api/v1/cases/{case_id}/ask` | Query multi-turn grounded **Ask SENTINEL** Copilot against case evidence |
 | `POST` | `/api/v1/cases/{case_id}/reanalyze` | Promote a fast-triage or archived case into a full 10-node LangGraph LLM run |
+| `POST` | `/api/v1/cases/{case_id}/resume` | Resume a `FAILED` or `INTERRUPTED` case from its last saved SQLite LangGraph node checkpoint |
+| `POST` | `/api/v1/cases/retention` | Preview (`dry_run=true`) or purge aged SQLite cases older than N days (`SENTINEL_RETENTION_DAYS`) |
+| `POST` | `/api/v1/rules/synthesize` | Synthesize a validated Sigma YAML rule directly from an IOC/finding |
 | `POST` | `/api/v1/cases/{case_id}/enrich` | Re-enrich archived case IOCs against offline feeds & VT/AbuseIPDB |
 | `POST` | `/api/v1/cases/{case_id}/dispatch` | Execute HitL SOAR webhook (`jira`/`slack`/`teams`/`thehive`) or approved remote SSH containment |
 | `GET` | `/api/v1/cases/{case_id}/stix` | Export OASIS STIX 2.1 bundle for a case |

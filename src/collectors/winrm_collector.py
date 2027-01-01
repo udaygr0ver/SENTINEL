@@ -9,6 +9,7 @@ from typing import Any
 import requests
 
 from src.collectors.host_scraper import (
+    parse_persistence_text,
     parse_windows_netstat_output,
     parse_windows_ps_json,
     parse_windows_wevtutil_output,
@@ -123,6 +124,7 @@ def collect_remote_winrm_telemetry(
     include_processes: bool = True,
     include_sockets: bool = True,
     include_logs: bool = True,
+    include_persistence: bool = False,
     timeout: int = 15,
 ) -> dict[str, Any]:
     """Connect to a remote Windows host over WinRM (WS-Management SOAP) and scrape processes, sockets, and Security logs."""
@@ -151,7 +153,7 @@ def collect_remote_winrm_telemetry(
     shell_id = shell_el.text.strip()
 
     all_artifacts: list[ForensicArtifact] = []
-    sources: dict[str, int] = {"processes": 0, "network_sockets": 0, "auth_security_logs": 0, "sigma_matches": 0}
+    sources: dict[str, int] = {"processes": 0, "network_sockets": 0, "auth_security_logs": 0, "persistence": 0, "sigma_matches": 0}
     warnings: list[str] = []
     remote_hostname = clean_host
 
@@ -200,6 +202,22 @@ def collect_remote_winrm_telemetry(
                 sources["auth_security_logs"] = len(ev_arts)
             elif ev_err.strip():
                 warnings.append(f"WinRM Security log warning: {ev_err.strip()[:160]}")
+
+        if include_persistence:
+            pr_out, pr_err = _run_winrm_cmd(
+                url,
+                shell_id,
+                'powershell -NoProfile -Command "Get-ItemProperty HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run,HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run -ErrorAction SilentlyContinue | Out-String; schtasks /query /fo LIST | Select-String \'TaskName:|Task To Run:\'"',
+                auth,
+                verify_ssl,
+                timeout,
+            )
+            if pr_out.strip():
+                pers_arts = parse_persistence_text(pr_out, remote_hostname, mitre_id="T1547.001")
+                all_artifacts.extend(pers_arts)
+                sources["persistence"] = len(pers_arts)
+            elif pr_err.strip():
+                warnings.append(f"WinRM persistence warning: {pr_err.strip()[:160]}")
     finally:
         try:
             del_env = _wsman_envelope(

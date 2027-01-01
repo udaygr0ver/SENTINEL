@@ -26,6 +26,11 @@ SUPPORTED_FORENSIC_EXTENSIONS = (
     ".so",
     ".bin",
     ".dylib",
+    ".zsh_history",
+    ".bash_history",
+    ".history",
+    ".sqlite",
+    ".db",
 )
 
 DEFAULT_LLM_MODEL = "qwen3.5:9b"

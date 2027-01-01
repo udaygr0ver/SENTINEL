@@ -68,6 +68,7 @@ export const RemoteAcquisitionPanel: React.FC<RemoteAcquisitionPanelProps> = ({
   const [sshProcs, setSshProcs] = useState(true);
   const [sshSockets, setSshSockets] = useState(true);
   const [sshLogs, setSshLogs] = useState(true);
+  const [sshPersistence, setSshPersistence] = useState(true);
   const [sshLogMinutes, setSshLogMinutes] = useState(15);
   const [sshCustomLog, setSshCustomLog] = useState('');
   const [sshAi, setSshAi] = useState(true);
@@ -255,6 +256,7 @@ export const RemoteAcquisitionPanel: React.FC<RemoteAcquisitionPanelProps> = ({
           include_processes: sshProcs,
           include_sockets: sshSockets,
           include_logs: sshLogs,
+          include_persistence: sshPersistence,
           auto_investigate: sshAi,
           llm_model: llmModel,
         });
@@ -313,6 +315,7 @@ export const RemoteAcquisitionPanel: React.FC<RemoteAcquisitionPanelProps> = ({
               include_processes: sshProcs,
               include_sockets: sshSockets,
               include_logs: sshLogs,
+              include_persistence: sshPersistence,
               log_minutes: sshLogMinutes,
               custom_log_path: sshCustomLog.trim() || undefined,
               expected_host_fingerprint: sshFingerprint.trim() || undefined,
@@ -331,6 +334,7 @@ export const RemoteAcquisitionPanel: React.FC<RemoteAcquisitionPanelProps> = ({
             includeProcesses: sshProcs,
             includeSockets: sshSockets,
             includeLogs: sshLogs,
+            includePersistence: sshPersistence,
             logMinutes: sshLogMinutes,
             customLogPath: sshCustomLog.trim() || undefined,
             expectedHostFingerprint: sshFingerprint.trim() || undefined,
@@ -348,6 +352,7 @@ export const RemoteAcquisitionPanel: React.FC<RemoteAcquisitionPanelProps> = ({
             include_processes: sshProcs,
             include_sockets: sshSockets,
             include_logs: sshLogs,
+            include_persistence: sshPersistence,
             log_minutes: sshLogMinutes,
             custom_log_path: sshCustomLog.trim() || undefined,
             expected_host_fingerprint: sshFingerprint.trim() || undefined,
@@ -724,6 +729,9 @@ export const RemoteAcquisitionPanel: React.FC<RemoteAcquisitionPanelProps> = ({
           </label>
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
             <input type="checkbox" checked={sshLogs} onChange={(e) => setSshLogs(e.target.checked)} /> OS Auth &amp; Security Logs
+          </label>
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
+            <input type="checkbox" checked={sshPersistence} onChange={(e) => setSshPersistence(e.target.checked)} /> Persistence (Cron / LaunchAgents / Run Keys)
           </label>
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
             <input type="checkbox" checked={sshAi} onChange={(e) => setSshAi(e.target.checked)} /> Run AI Correlation + SOAR

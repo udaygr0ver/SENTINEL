@@ -28,6 +28,17 @@ jobs:
           pip install -r requirements.txt
           pip install mkdocs-material
 
+      - name: Run syntax/bug lint (ruff) and dependency audit (pip-audit)
+        run: |
+          pip install ruff pip-audit
+          ruff check --select E9,F63,F7,F82 src/ tests/
+          pip-audit -r requirements.txt --desc || true
+
+      - name: Secret scan (gitleaks)
+        run: |
+          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz | tar -xz gitleaks
+          ./gitleaks detect --source . --no-git --redact --verbose
+
       - name: Run full pytest suite
         run: pytest -v --cov=src.parsers tests/
 

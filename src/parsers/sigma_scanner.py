@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import re
 from typing import Any
+import uuid
 
 import yaml
 
@@ -107,10 +108,10 @@ def _is_source_compatible(artifact: ForensicArtifact, rule: dict[str, Any]) -> b
     category = str(logsource.get("category", "")).lower()
     product = str(logsource.get("product", "")).lower()
 
-    if category in ("dns", "network", "proxy") or product in ("zeek", "linux", "aws", "azure", "macos"):
+    if category in ("dns", "network", "network_connection", "proxy") or product in ("zeek", "linux", "aws", "azure", "gcp", "macos", "cloud"):
         return artifact.source_type.startswith((
             "PCAP_", "LINUX_", "CLOUD_", "HOST_", "WEBHOOK_", "SYSLOG_",
-            "SURICATA_", "OSQUERY_", "BINARY_",
+            "SURICATA_", "OSQUERY_", "BINARY_", "BROWSER_",
         ))
     return False
 
@@ -188,3 +189,60 @@ def scan_artifacts_with_sigma(
         new_artifacts.extend(evaluate_artifact_against_sigma(art, rules))
 
     return new_artifacts
+
+
+def synthesize_sigma_rule_from_finding(
+    indicator: str,
+    source_type: str = "",
+    details: str = "",
+    title: str | None = None,
+    mitre_id: str | None = None,
+) -> dict[str, Any]:
+    """Generate a validated Sigma YAML detection rule from a confirmed IOC or forensic finding."""
+    clean_ind = (indicator or "").strip()
+    if not clean_ind:
+        raise ValueError("Indicator value is required to synthesize a Sigma rule.")
+
+    src = (source_type or "").upper()
+    if src.startswith(("PCAP_", "ZEEK_", "SURICATA_", "HOST_NETSTAT")):
+        logsource = {"product": "zeek" if src.startswith("ZEEK_") else "generic", "category": "dns" if "DNS" in src else "network"}
+    elif src.startswith(("LINUX_", "HOST_MACOS_", "HOST_PERSISTENCE", "HOST_SHELL_")):
+        logsource = {"product": "linux" if not src.startswith("HOST_MACOS_") else "macos"}
+    elif src.startswith("CLOUD_"):
+        prod = "aws" if "AWS" in src else "azure" if "AZURE" in src else "gcp" if "GCP" in src else "cloud"
+        logsource = {"product": prod}
+    else:
+        logsource = {"product": "windows", "category": "process_creation"}
+
+    inferred_mitre = (mitre_id or "").strip()
+    if not inferred_mitre and details:
+        m = re.search(r"T\d{4}(?:\.\d{3})?", details)
+        if m:
+            inferred_mitre = m.group(0)
+
+    slug = re.sub(r"[^a-z0-9]+", "_", clean_ind.lower()).strip("_")[:36] or "finding"
+    rule_title = (title or f"SENTINEL Auto-Rule: {clean_ind[:60]}").strip()
+    tags = [f"attack.{inferred_mitre.lower()}"] if inferred_mitre else ["attack.execution"]
+
+    doc: dict[str, Any] = {
+        "title": rule_title,
+        "id": str(uuid.uuid4()),
+        "status": "experimental",
+        "author": "SENTINEL Rule Studio",
+        "description": f"Synthesized Sigma detection targeting observed indicator '{clean_ind}' ({src or 'ARTIFACT'}).",
+        "logsource": logsource,
+        "detection": {
+            "selection": {"Details|contains": clean_ind},
+            "condition": "selection",
+        },
+        "level": "high",
+        "tags": tags,
+    }
+    yaml_text = yaml.safe_dump(doc, sort_keys=False)
+    validated = validate_sigma_yaml(yaml_text)
+    return {
+        "filename": f"synth_{slug}.yml",
+        "rule_type": "sigma",
+        "content": yaml_text,
+        "rule": validated,
+    }

@@ -94,6 +94,10 @@ const EDGE_LABELS: Record<string, string> = {
   BINARY_MACHO: 'Mach-O Binary',
   BINARY_TRIAGE: 'Binary Triage',
   BINARY_STRINGS: 'Binary IOC',
+  HOST_PERSISTENCE: 'Persistence',
+  HOST_SHELL_HISTORY: 'Shell History',
+  BROWSER_HISTORY: 'Browser Visit',
+  BROWSER_DOWNLOAD: 'Browser Download',
   'login/execute': 'Session',
   detected: 'Matched',
 };
@@ -109,7 +113,7 @@ export const AttackGraphView: React.FC<{ artifacts: ForensicArtifact[] }> = ({ a
   const [zoom, setZoom] = useState(1);
   const svgRef = useRef<SVGSVGElement | null>(null);
 
-  const { nodes, edges, hasMidColumn } = useMemo(() => {
+  const { nodes, edges, hasMidColumn, pivots, multiHopChains } = useMemo(() => {
     const nodeMap = new Map<string, Omit<GraphNode, 'x' | 'y'>>();
     const edgeList: GraphEdge[] = [];
     const seenEdges = new Set<string>();
@@ -205,7 +209,72 @@ export const AttackGraphView: React.FC<{ artifacts: ForensicArtifact[] }> = ({ a
       });
     });
 
-    return { nodes: positioned, edges: edgeList, hasMidColumn: hasMid };
+    const adj = new Map<string, Set<string>>();
+    const dirAdj = new Map<string, Set<string>>();
+    for (const e of edgeList) {
+      if (!adj.has(e.src)) adj.set(e.src, new Set());
+      if (!adj.has(e.dst)) adj.set(e.dst, new Set());
+      adj.get(e.src)!.add(e.dst);
+      adj.get(e.dst)!.add(e.src);
+      if (!dirAdj.has(e.src)) dirAdj.set(e.src, new Set());
+      dirAdj.get(e.src)!.add(e.dst);
+    }
+
+    const pivots = Array.from(nodeMap.values())
+      .map((n) => ({
+        id: n.id,
+        label: n.fullLabel,
+        group: n.group,
+        degree: adj.get(n.id)?.size || 0,
+      }))
+      .sort((a, b) => b.degree - a.degree || a.label.localeCompare(b.label))
+      .slice(0, 5);
+
+    const multiHopChains: Array<{ hops: string[]; nodeIds: string[]; kind: string }> = [];
+    const seenChain = new Set<string>();
+    for (const n of nodeMap.values()) {
+      if (n.group !== 'Host') continue;
+      for (const midId of dirAdj.get(n.id) || []) {
+        for (const leafId of dirAdj.get(midId) || []) {
+          if (leafId === n.id) continue;
+          const mNode = nodeMap.get(midId);
+          const lNode = nodeMap.get(leafId);
+          if (!mNode || !lNode) continue;
+          const k = `${n.id}->${midId}->${leafId}`;
+          if (!seenChain.has(k)) {
+            seenChain.add(k);
+            multiHopChains.push({
+              hops: [n.fullLabel, mNode.fullLabel, lNode.fullLabel],
+              nodeIds: [n.id, midId, leafId],
+              kind: 'Host → User → IOC',
+            });
+          }
+          for (const peerId of adj.get(leafId) || []) {
+            if (peerId !== n.id && peerId.startsWith('host:')) {
+              const pNode = nodeMap.get(peerId);
+              if (!pNode) continue;
+              const lk = `${k}->${peerId}`;
+              if (!seenChain.has(lk)) {
+                seenChain.add(lk);
+                multiHopChains.push({
+                  hops: [n.fullLabel, mNode.fullLabel, lNode.fullLabel, pNode.fullLabel],
+                  nodeIds: [n.id, midId, leafId, peerId],
+                  kind: 'Cross-Host Lateral Pivot',
+                });
+              }
+            }
+          }
+        }
+      }
+    }
+
+    return {
+      nodes: positioned,
+      edges: edgeList,
+      hasMidColumn: hasMid,
+      pivots,
+      multiHopChains: multiHopChains.slice(0, 8),
+    };
   }, [artifacts]);
 
   const filteredNodes = useMemo(
@@ -389,6 +458,60 @@ export const AttackGraphView: React.FC<{ artifacts: ForensicArtifact[] }> = ({ a
           <span><strong style={{ color: '#f43f5e' }}>● IOC</strong> Threat Indicators (Click any node to inspect)</span>
           <span><strong style={{ color: '#f59e0b' }}>● SCAN</strong> Global YARA/Sigma Matches</span>
         </div>
+
+        {(pivots.length > 0 || multiHopChains.length > 0) && (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '12px', marginTop: '12px' }}>
+            {pivots.length > 0 && (
+              <div style={{ padding: '10px 12px', borderRadius: '8px', background: '#080e1c', border: '1px solid var(--border-subtle)' }}>
+                <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#e2e8f0', marginBottom: '6px' }}>
+                  Top Centrality Pivot Hubs
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                  {pivots.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => setSelectedId(p.id)}
+                      title={`Select ${p.label}`}
+                    >
+                      <span className="mono">{shortLabel(p.label, 22)}</span>
+                      <span style={{ opacity: 0.72 }}>deg:{p.degree}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {multiHopChains.length > 0 && (
+              <div style={{ padding: '10px 12px', borderRadius: '8px', background: '#080e1c', border: '1px solid var(--border-subtle)' }}>
+                <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#e2e8f0', marginBottom: '6px' }}>
+                  Detected Multi-Hop Chains ({multiHopChains.length})
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', fontSize: '0.74rem' }}>
+                  {multiHopChains.slice(0, 5).map((c, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setSelectedId(c.nodeIds[0])}
+                      style={{
+                        textAlign: 'left',
+                        background: 'rgba(15, 23, 42, 0.7)',
+                        border: '1px solid rgba(148,163,184,0.16)',
+                        borderRadius: '6px',
+                        padding: '5px 8px',
+                        color: '#cbd5e1',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <span className="chip" style={{ marginRight: '6px' }}>{c.kind}</span>
+                      <span className="mono">{c.hops.map((h) => shortLabel(h, 16)).join(' -> ')}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {selectedNode && (

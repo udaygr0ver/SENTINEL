@@ -97,6 +97,8 @@ export default function App() {
   const [iocPivotBusy, setIocPivotBusy] = useState(false);
   const [iocPivotErr, setIocPivotErr] = useState('');
   const [casesAnalytics, setCasesAnalytics] = useState<CasesAnalyticsResponse | null>(null);
+  const [retentionDays, setRetentionDays] = useState(30);
+  const [retentionMsg, setRetentionMsg] = useState('');
 
   // Rules & Stack interactive governance (Allowlist, Offline Feeds, Custom Rules Studio, MITRE KB)
   const [kbStats, setKbStats] = useState<KBStats | null>(null);
@@ -532,7 +534,7 @@ export default function App() {
                     ref={fileInputRef}
                     type="file"
                     multiple
-                    accept=".evtx,.pcap,.pcapng,.cap,.raw,.mem,.vmem,.eml,.log,.audit,.json,.jsonl,.csv,.zip,.exe,.dll,.sys,.elf,.so,.bin,.dylib"
+                    accept=".evtx,.pcap,.pcapng,.cap,.raw,.mem,.vmem,.eml,.log,.audit,.json,.jsonl,.csv,.zip,.exe,.dll,.sys,.elf,.so,.bin,.dylib,.zsh_history,.bash_history,.history,.sqlite,.db"
                     style={{ display: 'none' }}
                     onChange={(e) => {
                       const files = Array.from(e.target.files || []);
@@ -662,6 +664,20 @@ export default function App() {
                 onPivotIoc={handlePivotIoc}
                 vtKey={vtKey}
                 abuseKey={abuseKey}
+                onResumed={(cid) => {
+                  setActiveCaseId(cid);
+                  setActiveCase(null);
+                  setNav('investigate');
+                }}
+                onPromoteToSigma={(draft) => {
+                  setRuleType('sigma');
+                  setRuleFilename(draft.filename);
+                  setRuleContent(draft.content);
+                  setRuleSampleText(draft.sampleText);
+                  setRuleTestResult(null);
+                  setGovMsg(`Drafted Sigma rule ${draft.filename} from finding — dry-run or save below.`);
+                  setNav('rules');
+                }}
                 onReanalyzed={(cid) => {
                   setActiveCaseId(cid);
                   setActiveCase(null);
@@ -687,6 +703,15 @@ export default function App() {
                 activeCase={collectorSnapshot}
                 selectedLlmModel={llmModel}
                 onPivotIoc={handlePivotIoc}
+                onPromoteToSigma={(draft) => {
+                  setRuleType('sigma');
+                  setRuleFilename(draft.filename);
+                  setRuleContent(draft.content);
+                  setRuleSampleText(draft.sampleText);
+                  setRuleTestResult(null);
+                  setGovMsg(`Drafted Sigma rule ${draft.filename} from finding — dry-run or save below.`);
+                  setNav('rules');
+                }}
               />
             )}
           </div>
@@ -713,10 +738,45 @@ export default function App() {
                   Inspect, triage, search, and diff archived multi-agent investigations with zero model recomputation.
                 </p>
               </div>
-              <button type="button" className="btn btn-sm" onClick={() => refreshCases().catch(() => {})} disabled={loadingCases}>
-                <RefreshCw size={13} /> Refresh Cases
-              </button>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                <input
+                  type="number"
+                  min={1}
+                  max={3650}
+                  className="input mono"
+                  style={{ width: '78px' }}
+                  aria-label="Retention days"
+                  value={retentionDays}
+                  onChange={(e) => setRetentionDays(Math.max(1, Number(e.target.value)))}
+                />
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={async () => {
+                    const preview = await api.applyRetention(retentionDays, true);
+                    if (preview.candidate_ids.length === 0) {
+                      setRetentionMsg(`Retention (${retentionDays}d): 0 aged case(s) older than ${preview.cutoff_iso}.`);
+                      return;
+                    }
+                    if (window.confirm(`Prune ${preview.candidate_ids.length} case(s) older than ${retentionDays} days (${preview.cutoff_iso})?`)) {
+                      const pruned = await api.applyRetention(retentionDays, false);
+                      setRetentionMsg(`Pruned ${pruned.deleted_count} aged case(s).`);
+                      refreshCases().catch(() => {});
+                    }
+                  }}
+                >
+                  Prune &gt;Nd
+                </button>
+                <button type="button" className="btn btn-sm" onClick={() => refreshCases().catch(() => {})} disabled={loadingCases}>
+                  <RefreshCw size={13} /> Refresh Cases
+                </button>
+              </div>
             </div>
+            {retentionMsg && (
+              <div style={{ padding: '8px 12px', borderRadius: '8px', background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.35)', color: '#6ee7b7', fontSize: '0.82rem' }}>
+                {retentionMsg}
+              </div>
+            )}
 
             <div className="panel-card" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               <div className="panel-card-header" style={{ flexWrap: 'wrap' }}>
@@ -1076,6 +1136,20 @@ export default function App() {
                 onPivotIoc={handlePivotIoc}
                 vtKey={vtKey}
                 abuseKey={abuseKey}
+                onResumed={(cid) => {
+                  setActiveCaseId(cid);
+                  setActiveCase(null);
+                  setNav('investigate');
+                }}
+                onPromoteToSigma={(draft) => {
+                  setRuleType('sigma');
+                  setRuleFilename(draft.filename);
+                  setRuleContent(draft.content);
+                  setRuleSampleText(draft.sampleText);
+                  setRuleTestResult(null);
+                  setGovMsg(`Drafted Sigma rule ${draft.filename} from finding — dry-run or save below.`);
+                  setNav('rules');
+                }}
                 onReanalyzed={(cid) => {
                   setActiveCaseId(cid);
                   setActiveCase(null);

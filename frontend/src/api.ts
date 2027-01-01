@@ -82,6 +82,14 @@ export const api = {
     }),
   cleanupStaleCases: () =>
     jsonFetch<{ status: string; updated: number }>('/api/v1/cases/cleanup', { method: 'POST' }),
+  applyRetention: (days: number, dryRun = true) =>
+    jsonFetch<{
+      retention_days: number;
+      cutoff_iso: string | null;
+      dry_run: boolean;
+      deleted_count: number;
+      candidate_ids: string[];
+    }>(`/api/v1/cases/retention?days=${encodeURIComponent(days)}&dry_run=${dryRun}`, { method: 'POST' }),
   diffCases: (baseId: string, targetId: string) =>
     jsonFetch<CaseDiffReport>(
       `/api/v1/cases/diff?base=${encodeURIComponent(baseId)}&target=${encodeURIComponent(targetId)}`,
@@ -156,10 +164,10 @@ export const api = {
       },
     ),
 
-  downloadCustodyZip: (caseId: string): Promise<void> =>
+  downloadCustodyZip: (caseId: string, redacted = false): Promise<void> =>
     downloadAuthedFile(
-      `/api/v1/cases/${encodeURIComponent(caseId)}/export-zip`,
-      `sentinel_custody_${caseId.slice(0, 8)}.zip`,
+      `/api/v1/cases/${encodeURIComponent(caseId)}/export-zip?redacted=${redacted}`,
+      `sentinel_custody_${caseId.slice(0, 8)}${redacted ? '_redacted' : ''}.zip`,
       'Custody ZIP export',
     ),
 
@@ -202,6 +210,16 @@ export const api = {
       },
     ),
 
+  resumeCase: (caseId: string, llmModel?: string, vtKey = '', abuseKey = '') =>
+    jsonFetch<{ status: string; case_id: string; skipped_nodes: string[]; llm_model: string }>(
+      `/api/v1/cases/${encodeURIComponent(caseId)}/resume`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ llm_model: llmModel, vt_key: vtKey, abuse_key: abuseKey }),
+      },
+    ),
+
   enrichCase: (caseId: string, vtKey = '', abuseKey = '') =>
     jsonFetch<{ case_id: string; enriched_count: number; threat_intel: Record<string, unknown> }>(
       `/api/v1/cases/${encodeURIComponent(caseId)}/enrich`,
@@ -231,6 +249,7 @@ export const api = {
     includeProcesses: boolean;
     includeSockets: boolean;
     includeLogs: boolean;
+    includePersistence?: boolean;
     logMinutes: number;
     autoInvestigate: boolean;
     llmModel: string;
@@ -239,6 +258,7 @@ export const api = {
       include_processes: String(params.includeProcesses),
       include_sockets: String(params.includeSockets),
       include_logs: String(params.includeLogs),
+      include_persistence: String(Boolean(params.includePersistence)),
       log_minutes: String(params.logMinutes),
       auto_investigate: String(params.autoInvestigate),
       llm_model: params.llmModel,
@@ -350,6 +370,7 @@ export const api = {
     includeProcesses: boolean;
     includeSockets: boolean;
     includeLogs: boolean;
+    includePersistence?: boolean;
     logMinutes: number;
     customLogPath?: string;
     expectedHostFingerprint?: string;
@@ -366,6 +387,7 @@ export const api = {
     form.append('include_processes', String(payload.includeProcesses));
     form.append('include_sockets', String(payload.includeSockets));
     form.append('include_logs', String(payload.includeLogs));
+    form.append('include_persistence', String(Boolean(payload.includePersistence)));
     form.append('log_minutes', String(payload.logMinutes));
     if (payload.customLogPath) form.append('custom_log_path', payload.customLogPath);
     if (payload.expectedHostFingerprint) form.append('expected_host_fingerprint', payload.expectedHostFingerprint);
@@ -502,6 +524,19 @@ export const api = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ rule_type, content, sample_text, case_id }),
+    }),
+  synthesizeSigmaRule: (payload: {
+    indicator: string;
+    source_type?: string;
+    details?: string;
+    title?: string;
+    mitre_id?: string;
+    save?: boolean;
+  }) =>
+    jsonFetch<{ filename: string; rule_type: 'sigma'; content: string; saved: boolean }>('/api/v1/rules/synthesize', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
     }),
 
   fetchCaseStix: async (caseId: string): Promise<string> => {

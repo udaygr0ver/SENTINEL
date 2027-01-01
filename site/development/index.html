@@ -861,23 +861,25 @@
 <a id="__codelineno-0-50" name="__codelineno-0-50" href="#__codelineno-0-50"></a>│   ├── eml_parser.py             # RFC 5322 email, spoofing, deceptive HTML links &amp; SHA-256/MD5 parser
 <a id="__codelineno-0-51" name="__codelineno-0-51" href="#__codelineno-0-51"></a>│   ├── enterprise_parser.py      # Kubernetes Audit, Zeek JSON, Suricata EVE, osquery &amp; Okta/M365/GitHub IdP normalizers
 <a id="__codelineno-0-52" name="__codelineno-0-52" href="#__codelineno-0-52"></a>│   ├── evtx_parser.py            # Windows Security, PowerShell &amp; Sysmon EVTX XML parser
-<a id="__codelineno-0-53" name="__codelineno-0-53" href="#__codelineno-0-53"></a>│   ├── linux_parser.py           # Linux auditd &amp; syslog/auth.log parser (`parse_linux_log_text`)
-<a id="__codelineno-0-54" name="__codelineno-0-54" href="#__codelineno-0-54"></a>│   ├── mem_parser.py             # Volatility 3 Windows &amp; Linux RAM plugin wrapper
-<a id="__codelineno-0-55" name="__codelineno-0-55" href="#__codelineno-0-55"></a>│   ├── pcap_parser.py            # Streaming Scapy PCAP/PCAPNG, TLS SNI/JA3/JA3S, HTTP dropper carving, lateral port &amp; C2 jitter parser
-<a id="__codelineno-0-56" name="__codelineno-0-56" href="#__codelineno-0-56"></a>│   ├── sigma_scanner.py          # YAML Sigma evaluator (built-in + writable data/custom_rules/sigma/)
-<a id="__codelineno-0-57" name="__codelineno-0-57" href="#__codelineno-0-57"></a>│   └── yara_scanner.py           # File &amp; in-memory YARA scanner (built-in + writable data/custom_rules/yara/)
-<a id="__codelineno-0-58" name="__codelineno-0-58" href="#__codelineno-0-58"></a>├── reporting/
-<a id="__codelineno-0-59" name="__codelineno-0-59" href="#__codelineno-0-59"></a>│   ├── custody_exporter.py       # Chain-of-Custody ZIP &amp; SARIF 2.1.0 exporter (HTML/MD/CSV/JSONL/STIX/SARIF + MANIFEST.sha256)
-<a id="__codelineno-0-60" name="__codelineno-0-60" href="#__codelineno-0-60"></a>│   ├── graph_viz.py              # Relationship graph builder
-<a id="__codelineno-0-61" name="__codelineno-0-61" href="#__codelineno-0-61"></a>│   ├── soar_dispatcher.py        # HitL SOAR webhook (Jira/Slack/Teams/TheHive) &amp; allowlist-guarded remote SSH containment dispatcher
-<a id="__codelineno-0-62" name="__codelineno-0-62" href="#__codelineno-0-62"></a>│   ├── stix_exporter.py          # OASIS STIX 2.1 bundle (`indicator`/`attack-pattern`/`relationship`) &amp; TAXII 2.1 feed exporter
-<a id="__codelineno-0-63" name="__codelineno-0-63" href="#__codelineno-0-63"></a>│   └── timeline_viz.py           # Timeline helpers
-<a id="__codelineno-0-64" name="__codelineno-0-64" href="#__codelineno-0-64"></a>├── api.py                        # FastAPI REST/SSE/TAXII/Prometheus/HTTP-MCP backend (RBAC, rate/upload limits, rule studio)
-<a id="__codelineno-0-65" name="__codelineno-0-65" href="#__codelineno-0-65"></a>├── ui_server.py                  # Production SPA static server &amp; SSE/TAXII/Metrics/API reverse proxy (:8501)
-<a id="__codelineno-0-66" name="__codelineno-0-66" href="#__codelineno-0-66"></a>├── worker.py                     # Persistent SQLite job queue consumer (`--profile worker`)
-<a id="__codelineno-0-67" name="__codelineno-0-67" href="#__codelineno-0-67"></a>├── app.py                        # Legacy Streamlit fallback UI
-<a id="__codelineno-0-68" name="__codelineno-0-68" href="#__codelineno-0-68"></a>├── mcp_server.py                 # JSON-RPC 2.0 MCP stdio &amp; HTTP handler (12 tools, 3 resources)
-<a id="__codelineno-0-69" name="__codelineno-0-69" href="#__codelineno-0-69"></a>└── schema.py                     # ForensicArtifact model, SUPPORTED_FORENSIC_EXTENSIONS, UTC helpers &amp; custom rule dirs
+<a id="__codelineno-0-53" name="__codelineno-0-53" href="#__codelineno-0-53"></a>│   ├── history_parser.py         # Read-only Chrome/Edge/Firefox SQLite browser history &amp; zsh/bash shell history parsers
+<a id="__codelineno-0-54" name="__codelineno-0-54" href="#__codelineno-0-54"></a>│   ├── linux_parser.py           # Linux auditd &amp; syslog/auth.log parser (`parse_linux_log_text`)
+<a id="__codelineno-0-55" name="__codelineno-0-55" href="#__codelineno-0-55"></a>│   ├── mem_parser.py             # Volatility 3 Windows &amp; Linux RAM plugin wrapper + bounded YARA dump scanner
+<a id="__codelineno-0-56" name="__codelineno-0-56" href="#__codelineno-0-56"></a>│   ├── pcap_parser.py            # Streaming Scapy PCAP/PCAPNG, TLS SNI/JA3/JA3S, HTTP dropper carving, lateral port &amp; C2 jitter parser
+<a id="__codelineno-0-57" name="__codelineno-0-57" href="#__codelineno-0-57"></a>│   ├── sigma_scanner.py          # YAML Sigma evaluator (built-in + writable data/custom_rules/sigma/) + one-click Sigma rule synthesizer
+<a id="__codelineno-0-58" name="__codelineno-0-58" href="#__codelineno-0-58"></a>│   └── yara_scanner.py           # File &amp; in-memory YARA scanner (built-in + writable data/custom_rules/yara/)
+<a id="__codelineno-0-59" name="__codelineno-0-59" href="#__codelineno-0-59"></a>├── reporting/
+<a id="__codelineno-0-60" name="__codelineno-0-60" href="#__codelineno-0-60"></a>│   ├── custody_exporter.py       # Chain-of-Custody ZIP &amp; SARIF exporter (redacted PII/secret sanitization, ingest SHA-256 table, MANIFEST.sha256 &amp; HMAC MANIFEST.sig)
+<a id="__codelineno-0-61" name="__codelineno-0-61" href="#__codelineno-0-61"></a>│   ├── graph_analytics.py        # Entity graph Brandes betweenness centrality &amp; multi-hop lateral movement path detector
+<a id="__codelineno-0-62" name="__codelineno-0-62" href="#__codelineno-0-62"></a>│   ├── graph_viz.py              # Relationship graph builder (legacy Streamlit)
+<a id="__codelineno-0-63" name="__codelineno-0-63" href="#__codelineno-0-63"></a>│   ├── soar_dispatcher.py        # HitL SOAR webhook (Jira/Slack/Teams/TheHive) &amp; allowlist-guarded remote SSH containment dispatcher
+<a id="__codelineno-0-64" name="__codelineno-0-64" href="#__codelineno-0-64"></a>│   ├── stix_exporter.py          # OASIS STIX 2.1 bundle (`indicator`/`attack-pattern`/`relationship`) &amp; TAXII 2.1 feed exporter
+<a id="__codelineno-0-65" name="__codelineno-0-65" href="#__codelineno-0-65"></a>│   └── timeline_viz.py           # Timeline helpers
+<a id="__codelineno-0-66" name="__codelineno-0-66" href="#__codelineno-0-66"></a>├── api.py                        # FastAPI REST/SSE/TAXII/Prometheus/HTTP-MCP backend (RBAC, rate/upload limits, rule studio)
+<a id="__codelineno-0-67" name="__codelineno-0-67" href="#__codelineno-0-67"></a>├── ui_server.py                  # Production SPA static server &amp; SSE/TAXII/Metrics/API reverse proxy (:8501)
+<a id="__codelineno-0-68" name="__codelineno-0-68" href="#__codelineno-0-68"></a>├── worker.py                     # Persistent SQLite job queue consumer (`--profile worker`)
+<a id="__codelineno-0-69" name="__codelineno-0-69" href="#__codelineno-0-69"></a>├── app.py                        # Legacy Streamlit fallback UI
+<a id="__codelineno-0-70" name="__codelineno-0-70" href="#__codelineno-0-70"></a>├── mcp_server.py                 # JSON-RPC 2.0 MCP stdio &amp; HTTP handler (12 tools, 3 resources)
+<a id="__codelineno-0-71" name="__codelineno-0-71" href="#__codelineno-0-71"></a>└── schema.py                     # ForensicArtifact model, SUPPORTED_FORENSIC_EXTENSIONS, UTC helpers &amp; custom rule dirs
 </code></pre></div>
 <hr />
 <h2 id="adding-custom-detection-rules">Adding Custom Detection Rules</h2>

@@ -4,6 +4,7 @@ import ipaddress
 import json
 import os
 import platform
+import plistlib
 import re
 import socket
 import subprocess
@@ -29,6 +30,154 @@ def _is_suspicious_cmdline(cmdline: str) -> bool:
     return bool(_SUSPICIOUS_PROC_RE.search(cmdline or ""))
 _HIGH_RISK_PORTS = {"4444", "1337", "31337", "5555", "6667", "9001", "8443"}
 _IP_PORT_RE = re.compile(r"(\d{1,3}(?:\.\d{1,3}){3}|\[[0-9a-fA-F:]+\]):(\d+)")
+_PERSISTENCE_SUSP_RE = re.compile(
+    r"(?:curl\s+|wget\s+|nc(?:at)?\s+-e|/dev/tcp/|/tmp/|/var/tmp/|powershell|-enc\b|encodedcommand|python[23]?\s+-c|bash\s+-i|base64\s+-d)",
+    re.IGNORECASE,
+)
+
+
+def _is_non_local_ipv4(ip_str: str) -> bool:
+    """Return True for external or RFC 5737 test-net IPv4s, excluding RFC 1918 private, loopback, and link-local ranges."""
+    try:
+        ip_obj = ipaddress.ip_address(ip_str.strip("[]"))
+        if ip_obj.version != 4:
+            return False
+        if ip_obj.is_loopback or ip_obj.is_link_local or ip_obj.is_unspecified:
+            return False
+        octets = ip_obj.packed
+        if octets[0] == 10 or (octets[0] == 172 and 16 <= octets[1] <= 31) or (octets[0] == 192 and octets[1] == 168):
+            return False
+        return True
+    except ValueError:
+        return False
+
+
+def parse_persistence_text(
+    entries: str,
+    hostname: str,
+    mitre_id: str = "T1547",
+    limit: int = 80,
+) -> list[ForensicArtifact]:
+    """Normalize collected cron/systemd/LaunchAgents/authorized_keys/Registry Run entries into HOST_PERSISTENCE."""
+    now_iso = utc_now_iso()
+    artifacts: list[ForensicArtifact] = []
+    for raw in entries.splitlines():
+        clean = raw.strip()
+        if not clean or clean.startswith("#"):
+            continue
+        body = clean.split(":", 1)[1].strip() if ": " in clean else clean
+        ioc = None
+        m_ip = re.search(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", body)
+        m_url = re.search(r"https?://[^\s'\"]+", body)
+        if m_ip and _is_non_local_ipv4(m_ip.group(0)):
+            ioc = m_ip.group(0)
+        elif m_url:
+            ioc = m_url.group(0)
+        elif _PERSISTENCE_SUSP_RE.search(body):
+            ioc = body.split()[0][:120]
+        artifacts.append(
+            ForensicArtifact(
+                timestamp=now_iso,
+                source_type="HOST_PERSISTENCE",
+                host=hostname,
+                user="SYSTEM",
+                details=f"Persistence Entry: {clean[:300]} (MITRE: {mitre_id})",
+                ioc_detected=ioc,
+            )
+        )
+    flagged = [a for a in artifacts if a.ioc_detected]
+    normal = [a for a in artifacts if not a.ioc_detected]
+    return (flagged + normal)[:limit]
+
+
+def collect_persistence(limit: int = 80) -> tuple[list[ForensicArtifact], str | None]:
+    """Audit host persistence mechanisms (LaunchAgents/cron/systemd/authorized_keys/Registry Run)."""
+    sys_name = platform.system()
+    hostname = socket.gethostname()
+    lines: list[str] = []
+    warnings: list[str] = []
+    mitre_id = "T1547"
+
+    if sys_name == "Darwin":
+        mitre_id = "T1543.001"
+        plist_dirs = [
+            "/Library/LaunchDaemons",
+            "/Library/LaunchAgents",
+            os.path.expanduser("~/Library/LaunchAgents"),
+        ]
+        for d in plist_dirs:
+            if not os.path.isdir(d):
+                continue
+            try:
+                for fn in sorted(os.listdir(d))[:40]:
+                    if not fn.endswith(".plist"):
+                        continue
+                    fp = os.path.join(d, fn)
+                    try:
+                        with open(fp, "rb") as pf:
+                            pl = plistlib.load(pf)
+                        prog = pl.get("ProgramArguments") or pl.get("Program") or ""
+                        if isinstance(prog, list):
+                            prog = " ".join(str(x) for x in prog)
+                        lines.append(f"{fp}: Label={pl.get('Label', fn)} Program={str(prog)[:180]} RunAtLoad={pl.get('RunAtLoad', False)}")
+                    except Exception:
+                        lines.append(f"{fp}: plist present")
+            except OSError as exc:
+                warnings.append(f"LaunchAgent scan note ({d}): {exc}")
+        ak = os.path.expanduser("~/.ssh/authorized_keys")
+        if os.path.isfile(ak):
+            try:
+                with open(ak, "r", encoding="utf-8", errors="ignore") as af:
+                    for ln in af:
+                        if ln.strip() and not ln.lstrip().startswith("#"):
+                            lines.append(f"{ak}: {ln.strip()[:160]}")
+            except OSError:
+                pass
+    elif sys_name == "Windows":
+        mitre_id = "T1547.001"
+        rc, out, err = _run_cmd(
+            [
+                "powershell",
+                "-NoProfile",
+                "-Command",
+                "Get-ItemProperty HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run,HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run -ErrorAction SilentlyContinue | Out-String; schtasks /query /fo LIST | Select-String 'TaskName:|Task To Run:'",
+            ],
+            timeout=10,
+        )
+        if rc == 0 and out.strip():
+            lines.extend(out.splitlines())
+        elif err.strip():
+            warnings.append(f"Windows persistence note: {err.strip()[:140]}")
+    else:
+        mitre_id = "T1053.003"
+        static_paths = ["/etc/crontab", "/etc/ld.so.preload", os.path.expanduser("~/.ssh/authorized_keys")]
+        for d in ("/etc/cron.d", "/var/spool/cron/crontabs", "/etc/systemd/system"):
+            if os.path.isdir(d):
+                try:
+                    for fn in sorted(os.listdir(d))[:40]:
+                        if d == "/etc/systemd/system" and not fn.endswith(".service"):
+                            continue
+                        static_paths.append(os.path.join(d, fn))
+                except OSError:
+                    pass
+        for fp in static_paths:
+            if not os.path.isfile(fp):
+                continue
+            try:
+                if not os.access(fp, os.R_OK):
+                    continue
+                with open(fp, "r", encoding="utf-8", errors="ignore") as f:
+                    for ln in f:
+                        s = ln.strip()
+                        if not s or s.startswith("#"):
+                            continue
+                        if fp.endswith(".service") and not s.startswith(("ExecStart=", "ExecStartPre=")):
+                            continue
+                        lines.append(f"{fp}: {s[:200]}")
+            except OSError:
+                pass
+
+    return parse_persistence_text("\n".join(lines), hostname, mitre_id=mitre_id, limit=limit), ("; ".join(warnings) if warnings else None)
 
 
 def _is_external_ip(ip_str: str) -> bool:
@@ -356,6 +505,7 @@ def collect_live_host_telemetry(
     include_processes: bool = True,
     include_sockets: bool = True,
     include_logs: bool = True,
+    include_persistence: bool = False,
     log_minutes: int = 15,
 ) -> dict[str, Any]:
     """Run live local host scraping and automatically evaluate Sigma rules on collected telemetry."""
@@ -381,6 +531,13 @@ def collect_live_host_telemetry(
         logs, warn = collect_os_auth_logs(minutes=log_minutes)
         all_artifacts.extend(logs)
         sources["auth_security_logs"] = len(logs)
+        if warn:
+            warnings.append(warn)
+
+    if include_persistence:
+        pers, warn = collect_persistence()
+        all_artifacts.extend(pers)
+        sources["persistence"] = len(pers)
         if warn:
             warnings.append(warn)
 

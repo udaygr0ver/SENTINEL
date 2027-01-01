@@ -144,6 +144,8 @@ def run_worker_loop(poll_interval: float = 2.0) -> None:
                 p.get("abuse_key") or "",
                 arts or None,
                 bool(p.get("fast_mode", False)),
+                initial_state=p.get("initial_state") or None,
+                skip_nodes=p.get("skip_nodes") or None,
             )
             update_job_status(job["id"], "COMPLETED")
         except Exception as exc:

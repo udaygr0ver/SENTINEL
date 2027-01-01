@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import hmac
 import html
 import io
 import json
+import os
 import re
 import zipfile
 from typing import Any
@@ -13,6 +15,71 @@ from src.reporting.stix_exporter import generate_stix_bundle
 from src.schema import ForensicArtifact, utc_now_iso
 
 _NAV_TTP_RE = re.compile(r"T\d{4}(?:\.\d{3})?")
+_REDACT_BEARER_RE = re.compile(r"(Bearer\s+)[A-Za-z0-9\-._~+/]+=*", re.IGNORECASE)
+_REDACT_KV_SECRET_RE = re.compile(
+    r"(?i)(\b(?:password|passwd|secret|api_?key|access_token|session_token|authorization|private_key)\b\s*[:=]\s*['\"]?)([^\s'\",;}{]+)"
+)
+_REDACT_AWS_KEY_RE = re.compile(r"\bAKIA[0-9A-Z]{16}\b")
+_REDACT_EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+_REDACT_INTERNAL_IP_RE = re.compile(
+    r"\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})\b"
+)
+
+
+def redact_sensitive_text(text: str) -> str:
+    """Mask tokens, passwords, AWS keys, emails, and internal RFC1918 IPs for sanitized legal/external review."""
+    if not text:
+        return text
+    out = _REDACT_BEARER_RE.sub(r"\1[REDACTED_TOKEN]", text)
+    out = _REDACT_KV_SECRET_RE.sub(r"\1[REDACTED_SECRET]", out)
+    out = _REDACT_AWS_KEY_RE.sub("AKIA[REDACTED]", out)
+    out = _REDACT_EMAIL_RE.sub("[REDACTED_EMAIL]", out)
+    out = _REDACT_INTERNAL_IP_RE.sub("[REDACTED_INTERNAL_IP]", out)
+    return out
+
+
+def redact_case_snapshot(case: dict[str, Any]) -> dict[str, Any]:
+    """Return a deep-sanitized copy of a case dict suitable for redacted legal or compliance export."""
+    sanitized = dict(case)
+    for field in (
+        "endpoint_summary",
+        "network_summary",
+        "memory_summary",
+        "email_summary",
+        "timeline",
+        "report",
+        "remediation_plan",
+        "threat_hunt_queries",
+        "jira_ticket",
+        "notes",
+    ):
+        if sanitized.get(field):
+            sanitized[field] = redact_sensitive_text(str(sanitized[field]))
+
+    clean_arts: list[dict[str, Any]] = []
+    for raw in case.get("artifacts") or []:
+        d = raw.model_dump() if hasattr(raw, "model_dump") else dict(raw)
+        for k in ("host", "user", "details", "ioc_detected"):
+            if d.get(k):
+                d[k] = redact_sensitive_text(str(d[k]))
+        clean_arts.append(d)
+    sanitized["artifacts"] = clean_arts
+
+    clean_verdicts: dict[str, Any] = {}
+    for k, v in (case.get("ioc_verdicts") or {}).items():
+        clean_verdicts[redact_sensitive_text(str(k))] = v
+    sanitized["ioc_verdicts"] = clean_verdicts
+
+    clean_hist: list[dict[str, Any]] = []
+    for turn in case.get("copilot_history") or []:
+        td = dict(turn)
+        if td.get("question"):
+            td["question"] = redact_sensitive_text(str(td["question"]))
+        if td.get("answer"):
+            td["answer"] = redact_sensitive_text(str(td["answer"]))
+        clean_hist.append(td)
+    sanitized["copilot_history"] = clean_hist
+    return sanitized
 
 
 def _artifacts_csv_bytes(artifacts: list[dict[str, Any]]) -> bytes:
@@ -37,6 +104,18 @@ def _printable_html_bytes(case: dict[str, Any]) -> bytes:
     iocs = sorted({str(a.get("ioc_detected")) for a in artifacts if a.get("ioc_detected")})
     verdicts = case.get("ioc_verdicts") or {}
     notes = str(case.get("notes") or "")
+    ingest_hashes = case.get("ingest_hashes") or []
+    ingest_html = (
+        "<table><thead><tr><th>Evidence Filename</th><th>SHA-256 Digest</th><th>Bytes</th><th>Ingested UTC</th></tr></thead><tbody>"
+        + "".join(
+            f"<tr><td>{esc(str(h.get('filename', '')))}</td><td><code>{esc(str(h.get('sha256', '')))}</code></td>"
+            f"<td>{esc(str(h.get('bytes', '')))}</td><td>{esc(str(h.get('ingested_at', '')))}</td></tr>"
+            for h in ingest_hashes
+        )
+        + "</tbody></table>"
+        if ingest_hashes
+        else "<p>No raw file ingest digests recorded for this case.</p>"
+    )
     rows = "\n".join(
         f"<tr><td>{esc(str(a.get('timestamp', '')))}</td>"
         f"<td>{esc(str(a.get('source_type', '')))}</td>"
@@ -87,6 +166,8 @@ def _printable_html_bytes(case: dict[str, Any]) -> bytes:
   <pre>{esc(notes or 'None recorded.')}</pre>
   <h2>IOC Triage Verdicts</h2>
   {verdict_html}
+  <h2>Evidence File Integrity (Ingest SHA-256)</h2>
+  {ingest_html}
   <h2>Executive Report</h2>
   <pre>{esc(str(case.get('report') or 'N/A'))}</pre>
   <h2>Chronological Attack Narrative</h2>
@@ -223,33 +304,41 @@ def generate_attack_navigator_layer(case: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def build_chain_of_custody_zip(case: dict[str, Any], audit_events: list[dict[str, Any]] | None = None) -> bytes:
-    """Package executive reports, raw CSV/JSONL evidence, STIX 2.1, SARIF 2.1.0, ATT&CK Navigator layer, triage notes, and SHA-256 manifest into a ZIP."""
-    artifacts_raw = case.get("artifacts") or []
+def build_chain_of_custody_zip(
+    case: dict[str, Any],
+    audit_events: list[dict[str, Any]] | None = None,
+    signing_key: str | None = None,
+    redacted: bool = False,
+) -> bytes:
+    """Package executive reports, raw CSV/JSONL evidence, STIX 2.1, SARIF 2.1.0, ATT&CK Navigator layer, triage notes, and SHA-256 manifest (+ optional HMAC signature & redaction) into a ZIP."""
+    effective_case = redact_case_snapshot(case) if redacted else case
+    artifacts_raw = effective_case.get("artifacts") or []
     artifacts_objs = [ForensicArtifact(**a) if isinstance(a, dict) else a for a in artifacts_raw]
-    report_text = str(case.get("report") or "")
+    report_text = str(effective_case.get("report") or "")
     stix_json = generate_stix_bundle(artifacts_objs, report_text)
-    sarif_json = json.dumps(generate_sarif_report(case), indent=2)
-    nav_json = json.dumps(generate_attack_navigator_layer(case), indent=2)
+    sarif_json = json.dumps(generate_sarif_report(effective_case), indent=2)
+    nav_json = json.dumps(generate_attack_navigator_layer(effective_case), indent=2)
 
     files: dict[str, bytes] = {
         "report.md": report_text.encode("utf-8"),
-        "report.html": _printable_html_bytes(case),
+        "report.html": _printable_html_bytes(effective_case),
         "artifacts.csv": _artifacts_csv_bytes([a.model_dump() for a in artifacts_objs]),
         "artifacts.jsonl": "\n".join(json.dumps(a.model_dump()) for a in artifacts_objs).encode("utf-8"),
         "stix_bundle.json": stix_json.encode("utf-8"),
         "findings.sarif": sarif_json.encode("utf-8"),
         "attack_navigator_layer.json": nav_json.encode("utf-8"),
-        "soc_ticket.json": str(case.get("jira_ticket") or "{}").encode("utf-8"),
+        "soc_ticket.json": str(effective_case.get("jira_ticket") or "{}").encode("utf-8"),
         "triage_notes.json": json.dumps(
             {
-                "case_id": case.get("id"),
-                "timestamp": case.get("timestamp"),
-                "severity": case.get("severity"),
-                "severity_score": case.get("severity_score"),
-                "notes": case.get("notes") or "",
-                "ioc_verdicts": case.get("ioc_verdicts") or {},
-                "copilot_history": case.get("copilot_history") or [],
+                "case_id": effective_case.get("id"),
+                "timestamp": effective_case.get("timestamp"),
+                "severity": effective_case.get("severity"),
+                "severity_score": effective_case.get("severity_score"),
+                "redacted": bool(redacted),
+                "notes": effective_case.get("notes") or "",
+                "ioc_verdicts": effective_case.get("ioc_verdicts") or {},
+                "ingest_hashes": effective_case.get("ingest_hashes") or [],
+                "copilot_history": effective_case.get("copilot_history") or [],
                 "audit_events": audit_events or [],
             },
             indent=2,
@@ -260,7 +349,24 @@ def build_chain_of_custody_zip(case: dict[str, Any], audit_events: list[dict[str
         f"{hashlib.sha256(content).hexdigest()}  {name}"
         for name, content in sorted(files.items())
     ]
-    files["MANIFEST.sha256"] = ("\n".join(manifest_lines) + "\n").encode("utf-8")
+    manifest_bytes = ("\n".join(manifest_lines) + "\n").encode("utf-8")
+    files["MANIFEST.sha256"] = manifest_bytes
+
+    effective_key = (signing_key if signing_key is not None else os.environ.get("SENTINEL_CUSTODY_SIGNING_KEY", "")).strip()
+    if effective_key:
+        sig_hex = hmac.new(effective_key.encode("utf-8"), manifest_bytes, hashlib.sha256).hexdigest()
+        key_fp = hashlib.sha256(effective_key.encode("utf-8")).hexdigest()[:16]
+        files["MANIFEST.sig"] = json.dumps(
+            {
+                "algorithm": "HMAC-SHA256",
+                "target": "MANIFEST.sha256",
+                "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
+                "hmac_sha256": sig_hex,
+                "key_fingerprint": key_fp,
+                "signed_at": utc_now_iso(),
+            },
+            indent=2,
+        ).encode("utf-8")
 
     out_buf = io.BytesIO()
     with zipfile.ZipFile(out_buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:

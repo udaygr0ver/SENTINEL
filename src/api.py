@@ -29,7 +29,7 @@ from pydantic import BaseModel, Field
 
 from src.agent.copilot import answer_case_question
 from src.agent.graph import build_forensic_graph
-from src.agent.nodes import parser_node
+from src.agent.nodes import parser_node, verify_narrative_grounding
 from src.collectors.cloud_collector import (
     collect_aws_cloudtrail,
     collect_azure_activity_logs,
@@ -83,6 +83,7 @@ from src.db.audit_auth import (
     record_audit_event,
 )
 from src.db.case_manager import (
+    apply_case_retention,
     cleanup_stale_cases,
     append_copilot_turn,
     create_case,
@@ -92,6 +93,9 @@ from src.db.case_manager import (
     get_all_cases,
     get_case,
     get_cases_analytics,
+    mark_case_in_progress,
+    record_case_ingest_hashes,
+    save_case_checkpoint,
     search_iocs_across_cases,
     update_case,
     update_case_threat_intel,
@@ -109,13 +113,19 @@ from src.eval.benchmark import run_benchmark
 from src.kb.ingest_mitre import get_kb_stats, ingest_stix_bundle
 from src.kb.retriever import clear_mitre_cache, get_mitre_mapping
 from src.mcp_server import handle_mcp_request
-from src.parsers.sigma_scanner import evaluate_artifact_against_sigma, scan_artifacts_with_sigma, validate_sigma_yaml
+from src.parsers.sigma_scanner import (
+    evaluate_artifact_against_sigma,
+    scan_artifacts_with_sigma,
+    synthesize_sigma_rule_from_finding,
+    validate_sigma_yaml,
+)
 from src.parsers.yara_scanner import scan_data_with_yara, validate_yara_source
 from src.reporting.custody_exporter import (
     build_chain_of_custody_zip,
     generate_attack_navigator_layer,
     generate_sarif_report,
 )
+from src.reporting.graph_analytics import compute_attack_graph_metrics
 from src.reporting.soar_dispatcher import _validate_webhook_url, dispatch_soar_action
 from src.reporting.stix_exporter import (
     build_taxii_collections,
@@ -141,6 +151,8 @@ def _enqueue_analysis(
     abuse_key: str = "",
     initial_artifacts: Optional[list[ForensicArtifact]] = None,
     fast_mode: bool = False,
+    initial_state: Optional[dict[str, Any]] = None,
+    skip_nodes: Optional[list[str]] = None,
 ) -> str:
     payload = {
         "file_paths": file_paths,
@@ -149,6 +161,8 @@ def _enqueue_analysis(
         "abuse_key": abuse_key,
         "initial_artifacts": [a.model_dump() for a in (initial_artifacts or [])],
         "fast_mode": fast_mode,
+        "initial_state": initial_state or {},
+        "skip_nodes": list(skip_nodes or []),
     }
     return _DISPATCHER.submit(
         case_id,
@@ -161,6 +175,8 @@ def _enqueue_analysis(
         abuse_key,
         initial_artifacts,
         fast_mode,
+        initial_state,
+        skip_nodes,
     )
 
 
@@ -177,6 +193,7 @@ _RATE_BUCKETS: dict[str, deque[float]] = defaultdict(deque)
 @asynccontextmanager
 async def lifespan(application: FastAPI):
     cleanup_stale_cases()
+    apply_case_retention()
     init_audit_table()
     init_allowlist_table()
     init_intel_tables()
@@ -414,20 +431,28 @@ def run_analysis_task(
     abuse_key: str,
     initial_artifacts: Optional[list[ForensicArtifact]] = None,
     fast_mode: bool = False,
+    initial_state: Optional[dict[str, Any]] = None,
+    skip_nodes: Optional[list[str]] = None,
 ):
     """Background task to run the LangGraph pipeline (or 0-LLM fast triage) on evidence files or telemetry."""
     started_at = time.time()
+    skip_set = {str(n) for n in (skip_nodes or []) if n}
+    seed = dict(initial_state or {})
     _set_progress(
         case_id,
         status="IN_PROGRESS",
-        progress=5,
-        current_stage="Fast Deterministic Triage" if fast_mode else "Initializing Multi-Agent Graph",
-        completed_nodes=[],
+        progress=max(5, len(skip_set) * 9) if skip_set else 5,
+        current_stage="Fast Deterministic Triage" if fast_mode else ("Resuming from Checkpoint" if skip_set else "Initializing Multi-Agent Graph"),
+        completed_nodes=list(dict.fromkeys(n for n in (skip_nodes or []) if n)),
         logs=[{
             "node": "init",
-            "label": "Initialized",
-            "message": f"Queued {len(file_paths)} file(s) ({'Fast 0-LLM Mode' if fast_mode else llm_model})",
-            "pct": 5,
+            "label": "Resumed" if skip_set else "Initialized",
+            "message": (
+                f"Resumed checkpoint ({len(skip_set)} cached node(s)) using {llm_model}"
+                if skip_set
+                else f"Queued {len(file_paths)} file(s) ({'Fast 0-LLM Mode' if fast_mode else llm_model})"
+            ),
+            "pct": max(5, len(skip_set) * 9) if skip_set else 5,
         }],
         error=None,
     )
@@ -436,28 +461,36 @@ def run_analysis_task(
             "file_paths": file_paths,
             "llm_model": llm_model,
             "artifacts": list(initial_artifacts or []),
-            "endpoint_summary": "",
-            "network_summary": "",
-            "memory_summary": "",
-            "email_summary": "",
-            "timeline": "",
-            "report": "",
-            "remediation_plan": "",
-            "threat_hunt_queries": "",
-            "jira_ticket": "",
+            "endpoint_summary": str(seed.get("endpoint_summary") or ""),
+            "network_summary": str(seed.get("network_summary") or ""),
+            "memory_summary": str(seed.get("memory_summary") or ""),
+            "email_summary": str(seed.get("email_summary") or ""),
+            "timeline": str(seed.get("timeline") or ""),
+            "report": str(seed.get("report") or ""),
+            "remediation_plan": str(seed.get("remediation_plan") or ""),
+            "threat_hunt_queries": str(seed.get("threat_hunt_queries") or ""),
+            "jira_ticket": str(seed.get("jira_ticket") or ""),
         }
 
         if fast_mode:
             final_state = _run_fast_deterministic_pipeline(state_input)
             _append_log(case_id, "parser", 95, "Fast Deterministic Triage", f"Extracted {len(final_state['artifacts'])} artifact(s) without LLM.", started_at)
         else:
-            graph = build_forensic_graph()
+            graph = build_forensic_graph(skip_nodes=skip_set)
             final_state = dict(state_input)
+            completed_nodes = list(dict.fromkeys(n for n in (skip_nodes or []) if n))
             for output in graph.stream(state_input):
                 for node_name, state_update in output.items():
-                    final_state.update(state_update)
+                    if isinstance(state_update, dict):
+                        final_state.update(state_update)
+                    if node_name not in completed_nodes:
+                        completed_nodes.append(node_name)
                     pct, label, msg = _NODE_META.get(node_name, (50, node_name, f"Completed {node_name}"))
+                    if node_name in skip_set:
+                        msg = f"Skipped from SQLite checkpoint ({label})"
                     _append_log(case_id, node_name, pct, label, msg, started_at)
+                    if node_name not in skip_set:
+                        save_case_checkpoint(case_id, completed_nodes, final_state)
 
         iocs = [a.ioc_detected for a in final_state.get("artifacts", []) if a.ioc_detected]
         if vt_key or abuse_key:
@@ -513,10 +546,12 @@ async def analyze_artifacts(
 
     os.makedirs("temp_api_uploads", exist_ok=True)
     file_paths = []
+    ingest_hashes: list[dict[str, Any]] = []
     for file in files:
         safe_name = os.path.basename(file.filename or "artifact.bin")
         fp = os.path.join("temp_api_uploads", f"{case_id}_{safe_name}")
         total = 0
+        sha = hashlib.sha256()
         with open(fp, "wb") as buffer:
             while True:
                 chunk = file.file.read(1024 * 1024)
@@ -532,12 +567,21 @@ async def analyze_artifacts(
                             pass
                     fail_case(case_id, f"Upload exceeds {max_mb} MB limit")
                     raise HTTPException(status_code=413, detail=f"Uploaded file '{safe_name}' exceeds {max_mb} MB limit.")
+                sha.update(chunk)
                 buffer.write(chunk)
         file_paths.append(fp)
+        ingest_hashes.append({
+            "filename": safe_name,
+            "sha256": sha.hexdigest(),
+            "bytes": total,
+            "ingested_at": utc_now_iso(),
+        })
 
+    if ingest_hashes:
+        record_case_ingest_hashes(case_id, ingest_hashes)
     _enqueue_analysis(case_id, file_paths, selected_model, vt_key or "", abuse_key or "", fast_mode=fast_mode)
     record_audit_event("analyst", "ANALYZE_UPLOAD", case_id, "STARTED", f"{len(file_paths)} file(s), fast_mode={fast_mode}")
-    return {"status": "Analysis Started", "case_id": case_id}
+    return {"status": "Analysis Started", "case_id": case_id, "ingest_hashes": ingest_hashes}
 
 
 @app.post("/api/v1/demo")
@@ -563,10 +607,23 @@ async def run_bundled_demo(
     case_id = create_case(selected_model)
     os.makedirs("temp_api_uploads", exist_ok=True)
     staged_paths: list[str] = []
+    ingest_hashes: list[dict[str, Any]] = []
     for src_fp in source_files:
-        dst_fp = os.path.join("temp_api_uploads", f"{case_id}_{os.path.basename(src_fp)}")
+        base_name = os.path.basename(src_fp)
+        dst_fp = os.path.join("temp_api_uploads", f"{case_id}_{base_name}")
         shutil.copy2(src_fp, dst_fp)
         staged_paths.append(dst_fp)
+        with open(dst_fp, "rb") as rf:
+            data = rf.read()
+        ingest_hashes.append({
+            "filename": base_name,
+            "sha256": hashlib.sha256(data).hexdigest(),
+            "bytes": len(data),
+            "ingested_at": utc_now_iso(),
+        })
+
+    if ingest_hashes:
+        record_case_ingest_hashes(case_id, ingest_hashes)
 
     _enqueue_analysis(case_id, staged_paths, selected_model, "", "", fast_mode=fast_mode)
     record_audit_event("analyst", "DEMO_ANALYSIS", case_id, "STARTED", f"Bundled demo attack trace, fast_mode={fast_mode}")
@@ -630,16 +687,18 @@ async def scrape_live_host(
     include_processes: bool = True,
     include_sockets: bool = True,
     include_logs: bool = True,
+    include_persistence: bool = False,
     log_minutes: int = 15,
     auto_investigate: bool = False,
     llm_model: Optional[str] = None,
 ):
-    """Scrape live process, network socket, and OS authentication telemetry from the host."""
+    """Scrape live process, network socket, persistence, and OS authentication telemetry from the host."""
     selected_model = (llm_model or "").strip() or get_default_llm_model()
     res = collect_live_host_telemetry(
         include_processes=include_processes,
         include_sockets=include_sockets,
         include_logs=include_logs,
+        include_persistence=include_persistence,
         log_minutes=log_minutes,
     )
     case_id = None
@@ -670,6 +729,7 @@ class SSHCollectRequest(BaseModel):
     include_processes: bool = True
     include_sockets: bool = True
     include_logs: bool = True
+    include_persistence: bool = False
     log_minutes: int = 15
     custom_log_path: Optional[str] = None
     expected_host_fingerprint: Optional[str] = None
@@ -689,6 +749,7 @@ class SSHBatchCollectRequest(BaseModel):
     include_processes: bool = True
     include_sockets: bool = True
     include_logs: bool = True
+    include_persistence: bool = False
     log_minutes: int = 15
     custom_log_path: Optional[str] = None
     expected_host_fingerprint: Optional[str] = None
@@ -707,6 +768,7 @@ class WinRMCollectRequest(BaseModel):
     include_processes: bool = True
     include_sockets: bool = True
     include_logs: bool = True
+    include_persistence: bool = False
     auto_investigate: bool = True
     llm_model: str = Field(default_factory=get_default_llm_model)
 
@@ -787,6 +849,15 @@ class CustomRuleTestRequest(BaseModel):
     content: str
     sample_text: str = ""
     case_id: Optional[str] = None
+
+
+class SigmaSynthesizeRequest(BaseModel):
+    indicator: str
+    source_type: str = ""
+    details: str = ""
+    title: Optional[str] = None
+    mitre_id: Optional[str] = None
+    save: bool = False
 
 
 class SoarDispatchRequest(BaseModel):
@@ -873,6 +944,7 @@ async def collect_ssh_endpoint(background_tasks: BackgroundTasks, req: SSHCollec
             include_processes=req.include_processes,
             include_sockets=req.include_sockets,
             include_logs=req.include_logs,
+            include_persistence=req.include_persistence,
             log_minutes=req.log_minutes,
             custom_log_path=req.custom_log_path,
             expected_host_fingerprint=req.expected_host_fingerprint,
@@ -903,6 +975,7 @@ async def collect_ssh_batch_endpoint(background_tasks: BackgroundTasks, req: SSH
             include_processes=req.include_processes,
             include_sockets=req.include_sockets,
             include_logs=req.include_logs,
+            include_persistence=req.include_persistence,
             log_minutes=req.log_minutes,
             custom_log_path=req.custom_log_path,
             expected_host_fingerprint=req.expected_host_fingerprint,
@@ -932,6 +1005,7 @@ async def collect_winrm_endpoint(background_tasks: BackgroundTasks, req: WinRMCo
             include_processes=req.include_processes,
             include_sockets=req.include_sockets,
             include_logs=req.include_logs,
+            include_persistence=req.include_persistence,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
@@ -952,6 +1026,7 @@ async def collect_ssh_with_uploaded_key(
     include_processes: bool = Form(True),
     include_sockets: bool = Form(True),
     include_logs: bool = Form(True),
+    include_persistence: bool = Form(False),
     log_minutes: int = Form(15),
     custom_log_path: Optional[str] = Form(None),
     expected_host_fingerprint: Optional[str] = Form(None),
@@ -990,6 +1065,7 @@ async def collect_ssh_with_uploaded_key(
             include_processes=include_processes,
             include_sockets=include_sockets,
             include_logs=include_logs,
+            include_persistence=include_persistence,
             log_minutes=log_minutes,
             custom_log_path=custom_log_path,
             expected_host_fingerprint=expected_host_fingerprint,
@@ -1361,10 +1437,12 @@ def diff_cases_endpoint(base: str, target: str):
 
 @app.get("/api/v1/cases/{case_id}")
 def get_case_details(case_id: str):
-    """Returns the full forensic state for a specific case."""
+    """Returns the full forensic state and deterministic grounding status for a specific case."""
     case = get_case(case_id)
     if not case:
         raise HTTPException(status_code=404, detail="Case not found")
+    case["grounding"] = verify_narrative_grounding(case)
+    case["graph_metrics"] = compute_attack_graph_metrics(case.get("artifacts") or [])
     return case
 
 
@@ -1434,6 +1512,22 @@ def cleanup_cases_endpoint():
     return {"status": "cleaned", "updated": updated}
 
 
+@app.post("/api/v1/cases/retention")
+def apply_retention_endpoint(request: Request, days: Optional[int] = None, dry_run: bool = True):
+    """Preview or enforce SENTINEL_RETENTION_DAYS compliance deletion on aged forensic cases."""
+    res = apply_case_retention(retention_days=days, dry_run=dry_run)
+    if not dry_run and res["deleted_count"] > 0:
+        principal = getattr(request.state, "principal", {"user": "analyst"})
+        record_audit_event(
+            principal.get("user", "analyst"),
+            "CASE_RETENTION_PRUNE",
+            "cases",
+            "PRUNED",
+            f"days={res['retention_days']},deleted={res['deleted_count']}",
+        )
+    return res
+
+
 class CaseReanalyzeRequest(BaseModel):
     llm_model: Optional[str] = None
     vt_key: Optional[str] = ""
@@ -1470,6 +1564,65 @@ def reanalyze_case_endpoint(case_id: str, request: Request, req: Optional[CaseRe
     principal = getattr(request.state, "principal", {"user": "analyst"})
     record_audit_event(principal.get("user", "analyst"), "CASE_REANALYZE", f"{case_id}->{new_case_id}", "STARTED", model)
     return {"status": "Analysis Started", "case_id": new_case_id, "source_case_id": case_id, "llm_model": model}
+
+
+@app.post("/api/v1/cases/{case_id}/resume")
+def resume_case_endpoint(case_id: str, request: Request, req: Optional[CaseReanalyzeRequest] = Body(default=None)):
+    """Resume a FAILED or INTERRUPTED investigation from its last persisted SQLite node checkpoint."""
+    case = get_case(case_id)
+    if not case:
+        raise HTTPException(status_code=404, detail="Case not found")
+    if case.get("status") not in ("FAILED", "INTERRUPTED"):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Only FAILED or INTERRUPTED cases can be resumed (current status: {case.get('status')}).",
+        )
+    artifacts = [ForensicArtifact(**a) for a in (case.get("artifacts") or [])]
+    checkpoint = case.get("checkpoint") or {}
+    skip_nodes = list(dict.fromkeys(str(n) for n in (checkpoint.get("completed_nodes") or []) if n))
+    if not skip_nodes and artifacts:
+        skip_nodes = ["parser"]
+    if not artifacts and not skip_nodes:
+        raise HTTPException(status_code=400, detail="Case contains no checkpointed artifacts to resume; use Re-Analyze instead.")
+
+    body = req or CaseReanalyzeRequest()
+    model = (body.llm_model or case.get("llm_model") or get_default_llm_model()).strip()
+    raw_report = str(case.get("report") or "")
+    seed_state = {
+        "endpoint_summary": case.get("endpoint_summary") or "",
+        "network_summary": case.get("network_summary") or "",
+        "memory_summary": case.get("memory_summary") or "",
+        "email_summary": case.get("email_summary") or "",
+        "timeline": case.get("timeline") or "",
+        "report": "" if raw_report.startswith(("Pipeline execution failed:", "Investigation interrupted")) else raw_report,
+        "remediation_plan": case.get("remediation_plan") or "",
+        "threat_hunt_queries": case.get("threat_hunt_queries") or "",
+        "jira_ticket": case.get("jira_ticket") or "",
+    }
+    mark_case_in_progress(case_id, model)
+    _set_progress(
+        case_id,
+        status="IN_PROGRESS",
+        progress=max(10, len(skip_nodes) * 9),
+        current_stage=f"Resuming Case {case_id[:8]} from checkpoint ({len(skip_nodes)} nodes cached)",
+        completed_nodes=skip_nodes,
+        logs=[],
+        error=None,
+    )
+    _enqueue_analysis(
+        case_id,
+        [],
+        model,
+        body.vt_key or "",
+        body.abuse_key or "",
+        artifacts,
+        fast_mode=False,
+        initial_state=seed_state,
+        skip_nodes=skip_nodes,
+    )
+    principal = getattr(request.state, "principal", {"user": "analyst"})
+    record_audit_event(principal.get("user", "analyst"), "CASE_RESUME", case_id, "STARTED", f"skipped={','.join(skip_nodes)}")
+    return {"status": "Resumed", "case_id": case_id, "skipped_nodes": skip_nodes, "llm_model": model}
 
 
 @app.post("/api/v1/cases/{case_id}/enrich")
@@ -1549,12 +1702,13 @@ def get_case_status(case_id: str):
     case = get_case(case_id)
     if not case:
         raise HTTPException(status_code=404, detail="Case not found")
+    checkpoint = case.get("checkpoint") or {}
     return {
         "case_id": case_id,
         "status": case["status"],
-        "progress": 100 if case["status"] in ("COMPLETED", "FAILED") else 0,
+        "progress": 100 if case["status"] in ("COMPLETED", "FAILED") else min(95, len(checkpoint.get("completed_nodes") or []) * 9),
         "current_stage": case["status"],
-        "completed_nodes": list(_NODE_META.keys()) if case["status"] == "COMPLETED" else [],
+        "completed_nodes": list(_NODE_META.keys()) if case["status"] == "COMPLETED" else list(checkpoint.get("completed_nodes") or []),
         "logs": [],
         "elapsed_seconds": 0.0,
         "error": case["report"] if case["status"] == "FAILED" else None,
@@ -1581,19 +1735,26 @@ def update_case_triage_endpoint(case_id: str, req: CaseTriageUpdateRequest, requ
 
 
 @app.get("/api/v1/cases/{case_id}/export-zip")
-def export_case_custody_zip(case_id: str, request: Request):
-    """Export a Chain-of-Custody ZIP bundle with reports, CSV/JSONL artifacts, STIX 2.1, and MANIFEST.sha256."""
+def export_case_custody_zip(case_id: str, request: Request, redacted: bool = False):
+    """Export a Chain-of-Custody ZIP bundle with reports, CSV/JSONL artifacts, STIX 2.1, MANIFEST.sha256, and optional PII/secret redaction."""
     case = get_case(case_id)
     if not case:
         raise HTTPException(status_code=404, detail="Case not found")
     principal = getattr(request.state, "principal", {"user": "analyst"})
     related_audit = [ev for ev in get_audit_logs(limit=200) if ev.get("target") == case_id]
-    zip_bytes = build_chain_of_custody_zip(case, audit_events=related_audit)
-    record_audit_event(principal.get("user", "analyst"), "CUSTODY_EXPORT_ZIP", case_id, "OK", f"{len(zip_bytes)} bytes")
+    zip_bytes = build_chain_of_custody_zip(case, audit_events=related_audit, redacted=redacted)
+    record_audit_event(
+        principal.get("user", "analyst"),
+        "CUSTODY_EXPORT_ZIP",
+        case_id,
+        "OK",
+        f"{len(zip_bytes)} bytes, redacted={redacted}",
+    )
+    suffix = "_redacted" if redacted else ""
     return Response(
         content=zip_bytes,
         media_type="application/zip",
-        headers={"Content-Disposition": f'attachment; filename="sentinel_custody_{case_id[:8]}.zip"'},
+        headers={"Content-Disposition": f'attachment; filename="sentinel_custody_{case_id[:8]}{suffix}.zip"'},
     )
 
 
@@ -1899,6 +2060,39 @@ def test_custom_rule_endpoint(req: CustomRuleTestRequest):
         raise HTTPException(status_code=400, detail=str(exc))
 
     return {"valid": True, "matches_count": len(hits), "matches": [h.model_dump() for h in hits]}
+
+
+@app.post("/api/v1/rules/synthesize")
+def synthesize_sigma_rule_endpoint(req: SigmaSynthesizeRequest, request: Request):
+    """Synthesize a validated Sigma YAML rule directly from an IOC/finding (optionally persisting to Rule Studio)."""
+    try:
+        synth = synthesize_sigma_rule_from_finding(
+            indicator=req.indicator,
+            source_type=req.source_type,
+            details=req.details,
+            title=req.title,
+            mitre_id=req.mitre_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+    saved = False
+    if req.save:
+        fname = _safe_rule_filename("sigma", synth["filename"])
+        target_dir = get_custom_rules_dir("sigma")
+        os.makedirs(target_dir, exist_ok=True)
+        with open(os.path.join(target_dir, fname), "w", encoding="utf-8") as fh:
+            fh.write(synth["content"])
+        saved = True
+        principal = getattr(request.state, "principal", {"user": "analyst"})
+        record_audit_event(principal.get("user", "analyst"), "CUSTOM_RULE_SYNTHESIZE", f"sigma/{fname}", "SAVED", req.indicator[:80])
+
+    return {
+        "filename": synth["filename"],
+        "rule_type": "sigma",
+        "content": synth["content"],
+        "saved": saved,
+    }
 
 
 @app.get("/taxii2/")

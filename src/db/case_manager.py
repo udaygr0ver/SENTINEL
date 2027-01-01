@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 import json
 import os
 import re
@@ -28,6 +29,8 @@ _EXPECTED_COLUMNS = {
     "notes": "TEXT",
     "ioc_verdicts_json": "TEXT",
     "copilot_history_json": "TEXT",
+    "checkpoint_json": "TEXT",
+    "ingest_hashes_json": "TEXT",
 }
 
 _TTP_RE = re.compile(r"T\d{4}(?:\.\d{3})?")
@@ -92,7 +95,10 @@ def init_db():
             severity TEXT,
             severity_score INTEGER,
             notes TEXT,
-            ioc_verdicts_json TEXT
+            ioc_verdicts_json TEXT,
+            copilot_history_json TEXT,
+            checkpoint_json TEXT,
+            ingest_hashes_json TEXT
         )
     ''')
     cursor.execute("PRAGMA table_info(cases)")
@@ -170,13 +176,93 @@ def update_case(case_id: str, state: dict):
 
 
 def fail_case(case_id: str, error_message: str):
-    """Marks a case as FAILED with the error message if pipeline execution aborts."""
+    """Marks a case as FAILED with the error message while preserving partial checkpoint artifacts."""
     init_db()
     conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute(
         "UPDATE cases SET status = ?, report = ? WHERE id = ?",
         ("FAILED", f"Pipeline execution failed: {error_message}", case_id),
+    )
+    conn.commit()
+    conn.close()
+
+
+def record_case_ingest_hashes(case_id: str, hashes: list[dict[str, Any]]) -> None:
+    """Persist SHA-256 digests and sizes of raw uploaded/staged captures for Chain of Custody."""
+    init_db()
+    conn = get_db_connection()
+    conn.execute(
+        "UPDATE cases SET ingest_hashes_json = ? WHERE id = ?",
+        (json.dumps(list(hashes or [])), case_id),
+    )
+    conn.commit()
+    conn.close()
+
+
+def mark_case_in_progress(case_id: str, llm_model: str | None = None) -> None:
+    """Transition an existing failed or interrupted case back to IN_PROGRESS for checkpoint resume."""
+    init_db()
+    conn = get_db_connection()
+    if llm_model and llm_model.strip():
+        conn.execute(
+            "UPDATE cases SET status = ?, llm_model = ? WHERE id = ?",
+            ("IN_PROGRESS", llm_model.strip(), case_id),
+        )
+    else:
+        conn.execute("UPDATE cases SET status = ? WHERE id = ?", ("IN_PROGRESS", case_id))
+    conn.commit()
+    conn.close()
+
+
+def save_case_checkpoint(case_id: str, completed_nodes: list[str], state: dict[str, Any]) -> None:
+    """Persist intermediate LangGraph node outputs and completed node list into SQLite."""
+    init_db()
+    artifacts = state.get("artifacts") or []
+    artifacts_list = [a.model_dump() if hasattr(a, "model_dump") else dict(a) for a in artifacts]
+    severity, severity_score = compute_case_severity(artifacts_list, str(state.get("report") or ""))
+    ordered_nodes = list(dict.fromkeys(str(n) for n in completed_nodes if n))
+    checkpoint_payload = {
+        "completed_nodes": ordered_nodes,
+        "last_node": ordered_nodes[-1] if ordered_nodes else None,
+        "updated_at": utc_now_iso(),
+    }
+
+    conn = get_db_connection()
+    conn.execute(
+        """
+        UPDATE cases
+        SET endpoint_summary = ?,
+            network_summary = ?,
+            memory_summary = ?,
+            email_summary = ?,
+            timeline = ?,
+            report = ?,
+            artifacts_json = ?,
+            remediation_plan = ?,
+            threat_hunt_queries = ?,
+            jira_ticket = ?,
+            severity = ?,
+            severity_score = ?,
+            checkpoint_json = ?
+        WHERE id = ?
+        """,
+        (
+            state.get("endpoint_summary", ""),
+            state.get("network_summary", ""),
+            state.get("memory_summary", ""),
+            state.get("email_summary", ""),
+            state.get("timeline", ""),
+            state.get("report", ""),
+            json.dumps(artifacts_list),
+            state.get("remediation_plan", ""),
+            state.get("threat_hunt_queries", ""),
+            state.get("jira_ticket", ""),
+            severity,
+            severity_score,
+            json.dumps(checkpoint_payload),
+            case_id,
+        ),
     )
     conn.commit()
     conn.close()
@@ -223,6 +309,8 @@ def get_case(case_id: str):
         case['threat_intel'] = json.loads(case['threat_intel_json']) if case.get('threat_intel_json') else {}
         case['ioc_verdicts'] = json.loads(case['ioc_verdicts_json']) if case.get('ioc_verdicts_json') else {}
         case['copilot_history'] = json.loads(case['copilot_history_json']) if case.get('copilot_history_json') else []
+        case['checkpoint'] = json.loads(case['checkpoint_json']) if case.get('checkpoint_json') else None
+        case['ingest_hashes'] = json.loads(case['ingest_hashes_json']) if case.get('ingest_hashes_json') else []
         case['notes'] = case.get('notes') or ''
         if not case.get('severity'):
             sev, score = compute_case_severity(case['artifacts'], case.get('report') or '')
@@ -511,6 +599,43 @@ def cleanup_stale_cases() -> int:
     conn.commit()
     conn.close()
     return updated
+
+
+def apply_case_retention(retention_days: int | None = None, dry_run: bool = False) -> dict[str, Any]:
+    """Delete archived cases older than SENTINEL_RETENTION_DAYS (or explicit retention_days) for compliance."""
+    init_db()
+    if retention_days is None:
+        raw = os.environ.get("SENTINEL_RETENTION_DAYS", "0").strip()
+        try:
+            days = int(raw or "0")
+        except ValueError:
+            days = 0
+    else:
+        days = int(retention_days)
+
+    if days <= 0:
+        return {"retention_days": 0, "cutoff_iso": None, "dry_run": dry_run, "deleted_count": 0, "candidate_ids": []}
+
+    cutoff_iso = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    conn = get_db_connection()
+    rows = conn.execute(
+        "SELECT id FROM cases WHERE timestamp < ? ORDER BY timestamp ASC",
+        (cutoff_iso,),
+    ).fetchall()
+    candidate_ids = [str(r["id"]) for r in rows]
+    deleted = 0
+    if not dry_run and candidate_ids:
+        cur = conn.execute("DELETE FROM cases WHERE timestamp < ?", (cutoff_iso,))
+        deleted = cur.rowcount
+        conn.commit()
+    conn.close()
+    return {
+        "retention_days": days,
+        "cutoff_iso": cutoff_iso,
+        "dry_run": dry_run,
+        "deleted_count": deleted,
+        "candidate_ids": candidate_ids,
+    }
 
 
 init_db()

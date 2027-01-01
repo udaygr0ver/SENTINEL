@@ -10,6 +10,7 @@ from src.parsers.cloud_parser import parse_cloud_logs
 from src.parsers.eml_parser import parse_eml
 from src.parsers.enterprise_parser import parse_enterprise_logs
 from src.parsers.evtx_parser import parse_evtx
+from src.parsers.history_parser import parse_browser_history_sqlite, parse_shell_history
 from src.parsers.linux_parser import parse_linux_logs
 from src.parsers.mem_parser import parse_memory
 from src.parsers.pcap_parser import parse_pcap
@@ -124,4 +125,8 @@ def parse_forensic_path(file_path: str, allow_zip: bool = True) -> list[Forensic
         artifacts.extend(parse_enterprise_logs(file_path))
     elif lower.endswith((".exe", ".dll", ".sys", ".elf", ".so", ".bin", ".dylib")):
         artifacts.extend(parse_binary_artifact(file_path))
+    elif lower.endswith((".zsh_history", ".bash_history", ".history")):
+        artifacts.extend(parse_shell_history(file_path))
+    elif lower.endswith((".sqlite", ".db")) or os.path.basename(lower) in ("history", "places.sqlite"):
+        artifacts.extend(parse_browser_history_sqlite(file_path))
     return artifacts

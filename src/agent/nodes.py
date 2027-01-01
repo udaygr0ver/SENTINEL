@@ -191,7 +191,7 @@ def endpoint_analyst_node(state: AgentState):
     artifacts = state.get("artifacts", [])
     endpoint_arts = [
         a for a in artifacts
-        if a.source_type.startswith(("EVTX_", "SIGMA_", "LINUX_", "CLOUD_", "HOST_", "WEBHOOK_", "SYSLOG_", "K8S_", "IDP_", "CSV_", "OSQUERY_", "BINARY_"))
+        if a.source_type.startswith(("EVTX_", "SIGMA_", "LINUX_", "CLOUD_", "HOST_", "WEBHOOK_", "SYSLOG_", "K8S_", "IDP_", "CSV_", "OSQUERY_", "BINARY_", "BROWSER_"))
         and a.source_type != "HOST_NETSTAT"
     ]
 
@@ -287,11 +287,76 @@ def correlation_agent_node(state: AgentState):
     return {"timeline": response.content}
 
 
+_GROUND_IPV4_RE = re.compile(
+    r"(?<![\d.])((?:25[0-5]|2[0-4]\d|[01]?\d\d?)(?:\.(?:25[0-5]|2[0-4]\d|[01]?\d\d?)){3})(?![\d]|\.\d)"
+)
+_GROUND_HASH_RE = re.compile(r"(?<![a-fA-F0-9])([a-fA-F0-9]{64}|[a-fA-F0-9]{40}|[a-fA-F0-9]{32})(?![a-fA-F0-9])")
+_IGNORE_IPS = {"0.0.0.0", "127.0.0.1", "255.255.255.255", "255.255.255.0"}
+
+
+def verify_narrative_grounding(state: dict[str, Any]) -> dict[str, Any]:
+    """Cross-check IPs and file hashes cited in LLM narratives against deterministic parsed artifacts."""
+    corpus_parts: list[str] = []
+    for art in state.get("artifacts") or []:
+        if hasattr(art, "model_dump"):
+            d = art.model_dump()
+        elif isinstance(art, dict):
+            d = art
+        else:
+            continue
+        corpus_parts.extend([
+            str(d.get("source_type") or ""),
+            str(d.get("host") or ""),
+            str(d.get("user") or ""),
+            str(d.get("details") or ""),
+            str(d.get("ioc_detected") or ""),
+        ])
+    corpus = "\n".join(corpus_parts).lower()
+
+    grounded: set[str] = set()
+    ungrounded: set[str] = set()
+    claim_sources: dict[str, list[str]] = {}
+
+    narrative_fields = ("endpoint_summary", "network_summary", "memory_summary", "email_summary", "timeline")
+    for field in narrative_fields:
+        text = str(state.get(field) or "")
+        if not text:
+            continue
+        candidates: list[str] = []
+        for ip in _GROUND_IPV4_RE.findall(text):
+            if ip not in _IGNORE_IPS:
+                candidates.append(ip)
+        for digest in _GROUND_HASH_RE.findall(text):
+            low = digest.lower()
+            if len(set(low)) >= 4:
+                candidates.append(low)
+
+        for ind in candidates:
+            claim_sources.setdefault(ind, [])
+            if field not in claim_sources[ind]:
+                claim_sources[ind].append(field)
+            if ind.lower() in corpus:
+                grounded.add(ind)
+            else:
+                ungrounded.add(ind)
+
+    total = len(grounded) + len(ungrounded)
+    score = 1.0 if total == 0 else round(len(grounded) / total, 4)
+    return {
+        "status": "UNGROUNDED_CLAIMS_DETECTED" if ungrounded else "VERIFIED",
+        "grounding_score": score,
+        "grounded_claims": sorted(grounded),
+        "ungrounded_claims": sorted(ungrounded),
+        "claim_sources": claim_sources,
+    }
+
+
 def reporter_node(state: AgentState):
-    """Synthesizes final forensic output."""
+    """Synthesizes final forensic output with deterministic claim grounding audit."""
     print("--- REPORTER NODE ---")
     timeline = state.get("timeline", "")
     artifacts = state.get("artifacts", [])
+    grounding = verify_narrative_grounding(state)
 
     report = "# Multi-Agent Forensic Investigation Report\n\n"
     report += "## Attack Timeline & Narrative\n"
@@ -303,6 +368,17 @@ def reporter_node(state: AgentState):
         if a.ioc_detected and (a.ioc_detected, a.source_type) not in seen:
             seen.add((a.ioc_detected, a.source_type))
             report += f"- {a.ioc_detected} ({a.source_type})\n"
+
+    report += "\n## Deterministic Grounding Audit\n"
+    if grounding["ungrounded_claims"]:
+        unverified = ", ".join(f"`{c}`" for c in grounding["ungrounded_claims"])
+        report += (
+            f"- Status: **UNGROUNDED CLAIMS DETECTED** (`grounding_score={grounding['grounding_score']:.0%}`)\n"
+            f"- `[Ungrounded IOC]` Cited in LLM narrative without deterministic artifact backing: {unverified}\n"
+        )
+    else:
+        cited = len(grounding["grounded_claims"])
+        report += f"- Status: **VERIFIED** (`grounding_score=100%`, {cited}/{cited} cited indicators matched parsed evidence).\n"
 
     return {"report": report}
 

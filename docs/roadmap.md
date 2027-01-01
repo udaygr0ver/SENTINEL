@@ -23,13 +23,13 @@ SENTINEL bridges the gap between passive log forwarders, cloud-bound AI copilots
 
 ## Engineering Roadmap
 
-### Current Release (`v3.0.0` — Complete Platform Stack)
-* **Containerized React + FastAPI Architecture:** Multi-stage Docker Compose deployment (`sentinel_api`, `sentinel_ui`, optional `sentinel_worker` & `docker-compose.cloud-sso.yml`) with CPU PyTorch, host Ollama bridge, `sentinel.localhost` zero-config DNS, and `install.sh` / `install.ps1`.
-* **Cross-Platform Remote & Cloud SSO Suite:** Upload captures, Remote SSH (`0600` temp keys, host-key fingerprint pinning, `RejectPolicy`), Remote Windows WinRM (`WS-Man`), and Multi-Cloud SSO Collector across AWS, Azure, GCP, and Oracle Cloud.
-* **Autonomous Live Collectors & Enterprise Parsers:** Always-on Syslog UDP `:5140`, Live OS Scraper, Watch-Folder Poller, Webhook buffer, recurring `ScheduleMonitor`, $O(1)$ PCAP/PCAPNG, EVTX, Volatility 3, and native **Kubernetes Audit, Zeek JSON, Okta, Microsoft 365 & GitHub Audit** parsers (8 Sigma YAML rules + 3 YARA files).
-* **Analyst Experience & Security Controls:** 11-tab Investigation Dashboard featuring Interactive **MITRE ATT&CK Matrix**, **Ask SENTINEL Copilot**, Printable HTML Reports, Human-in-the-Loop SOAR Ticket Webhook Dispatch, optional RBAC tokens & immutable Audit Trail, 9-tool MCP stdio server, and 38 automated tests.
+### Current Release (`v3.0.0` — Complete Hardened Platform Stack)
+* **Hardened Containerized React + FastAPI Architecture:** Multi-stage Docker Compose deployment (`sentinel_api`, `sentinel_ui`, optional `sentinel_worker` & `docker-compose.cloud-sso.yml`) hardened with `read_only: true`, `cap_drop: [ALL]`, `no-new-privileges:true`, host Ollama bridge (`qwen3.5:9b` default with Apple Silicon memory controls & legacy fallback), `sentinel.localhost` zero-config DNS, `gitleaks`/`ruff`/`pip-audit` CI security scans, and `install.sh` / `install.ps1`.
+* **Cross-Platform Remote & Cloud SSO Suite:** Upload captures (tracked via ingest-time SHA-256), Remote SSH (`0600` temp keys, host-key fingerprint pinning, `RejectPolicy`), Remote Windows WinRM (`WS-Man`), OS persistence sweeps (`LaunchAgents`, cron/systemd, Windows Run keys), and Multi-Cloud SSO Collector across AWS, Azure, GCP, and Oracle Cloud.
+* **Autonomous Live Collectors & Enterprise Parsers:** Always-on Syslog UDP `:5140` & TCP `:5141` (`CEF`/`LEEF`), Live OS Scraper, Watch-Folder Poller, SQLite `live_events` buffer with Burst Auto-Escalation, recurring `ScheduleMonitor`, $O(1)$ PCAP/PCAPNG, EVTX, Volatility 3 + YARA memory scanning, shell/browser history parsers, and native Kubernetes Audit, Zeek JSON, Suricata EVE, osquery, and Okta/M365/GitHub parsers (9 Sigma YAML rules + 3 YARA files).
+* **Analyst Experience & Security Controls:** 11-tab Investigation Dashboard featuring Interactive **MITRE ATT&CK Matrix**, **Multi-Hop Attack Graph & Centrality Pivot Hubs**, **Post-LLM Narrative Grounding Audit**, **Checkpointed LangGraph & Case Resume**, **One-Click Sigma Synthesis**, **Sanitized/HMAC-Signed Chain-of-Custody ZIP**, **Ask SENTINEL Copilot**, HitL SOAR Webhook & SSH Dispatch, Token RBAC & Audit Trail, compliance retention pruning, 12-tool MCP stdio/HTTP server, and 60 automated backend tests.
 
 ### Planned Enhancements
-* **v3.1 — Distributed Worker Queue & Kubernetes Helm Chart:** Offload multi-GB memory images and packet captures into background Celery/Redis workers with Prometheus metrics and Helm charts.
-* **v3.2 — Native Log Shipper Connectors & Zeek Ingestion:** Add native alert parsers for Wazuh/Elastic/Splunk forwarders plus Zeek HTTP/DNS/SSL logs and Kubernetes Audit logs.
-* **v3.3 — Dynamic Sandboxing & Human-in-the-Loop SOAR:** Optional isolated Cuckoo/CAPE detonation hooks and explicit approval workflows before pushing firewall or EDR containment actions.
+* **v3.1 — Multi-Replica PostgreSQL/Redis & Kubernetes Helm Chart:** Horizontal multi-node cluster deployment with PostgreSQL state storage, Redis queues, and Helm charts.
+* **v3.2 — Stateful / Aggregation Sigma Rules:** Sliding-window `count() by host > N` and event-sequence rules in `sigma_scanner.py`.
+* **v3.3 — Two-Person SOAR Approval Queue & Sandbox Detonation:** Multi-analyst approval gating for remote SSH firewall containment and optional isolated CAPE/Cuckoo detonation hooks.

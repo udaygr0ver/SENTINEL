@@ -93,3 +93,87 @@ def test_full_ten_node_dag_e2e_persistence(tmp_path):
         parsed_ticket = json.loads(saved["jira_ticket"])
         assert parsed_ticket["fields"]["project"]["key"] == "SOC"
         assert saved["severity"] in ("MEDIUM", "HIGH", "CRITICAL")
+        assert saved["checkpoint"] is not None
+        assert len(saved["checkpoint"]["completed_nodes"]) == 10
+
+
+def test_graph_checkpoint_persistence_and_resume_endpoint(tmp_path):
+    """Fail mid-pipeline at reporter, verify SQLite partial checkpoint, and resume skipping finished nodes."""
+    from fastapi.testclient import TestClient
+    from src.api import app
+
+    test_db = str(tmp_path / "dag_resume.db")
+    staged_dir = tmp_path / "staged_resume"
+    staged_dir.mkdir()
+    src_eml = os.path.join(ROOT_DIR, "demo_data", "phishing_attack.eml")
+    dst_eml = str(staged_dir / "phishing_attack.eml")
+    shutil.copy2(src_eml, dst_eml)
+
+    class _FailOnceOnRemediation(_MockOllamaChat):
+        def __init__(self):
+            self.calls: list[str] = []
+            self.should_fail = True
+
+        def invoke(self, messages):
+            sys_txt = str(messages[0].content) if messages else ""
+            if "SOAR" in sys_txt:
+                self.calls.append("remediation_agent")
+                if self.should_fail:
+                    raise RuntimeError("Simulated mid-DAG Ollama crash")
+            elif "Lead SOC Analyst" in sys_txt:
+                self.calls.append("correlation")
+            elif "Endpoint Forensics" in sys_txt:
+                self.calls.append("endpoint_agent")
+            return super().invoke(messages)
+
+    failing_llm = _FailOnceOnRemediation()
+
+    with patch.object(case_manager, "DB_PATH", test_db), \
+         patch("src.agent.nodes.get_llm", return_value=failing_llm), \
+         patch("src.agent.nodes.get_mitre_mapping", return_value=[]):
+        case_manager.init_db()
+        cid = case_manager.create_case("qwen3.5:9b")
+        CASE_PROGRESS.pop(cid, None)
+
+        # Pass 1: crashes at remediation_agent after checkpointing parser + 4 specialists + correlation + reporter
+        run_analysis_task(cid, [dst_eml], "qwen3.5:9b", "", "")
+        failed_case = case_manager.get_case(cid)
+        assert failed_case is not None
+        assert failed_case["status"] == "FAILED"
+        ckpt = failed_case["checkpoint"]
+        assert ckpt is not None
+        assert "reporter" in ckpt["completed_nodes"]
+        assert "remediation_agent" not in ckpt["completed_nodes"]
+        assert failed_case["timeline"]  # partial correlation preserved before crash
+        assert len(failed_case["artifacts"]) >= 1
+
+        # Pass 2: Resume via API (should skip correlation & reporter, run remediation -> ticketing)
+        failing_llm.should_fail = False
+        failing_llm.calls.clear()
+        client = TestClient(app)
+        with patch("src.api._enqueue_analysis") as mock_enq:
+            resp = client.post(f"/api/v1/cases/{cid}/resume", json={})
+            assert resp.status_code == 200
+            body = resp.json()
+            assert body["status"] == "Resumed"
+            assert "reporter" in body["skipped_nodes"]
+            _, kw = mock_enq.call_args[0], mock_enq.call_args[1]
+            assert "reporter" in kw["skip_nodes"]
+
+        run_analysis_task(
+            cid,
+            [],
+            "qwen3.5:9b",
+            "",
+            "",
+            initial_artifacts=[],
+            fast_mode=False,
+            initial_state=failed_case,
+            skip_nodes=ckpt["completed_nodes"],
+        )
+        resumed = case_manager.get_case(cid)
+        assert resumed is not None
+        assert resumed["status"] == "COMPLETED"
+        assert "correlation" not in failing_llm.calls
+        assert "remediation_agent" in failing_llm.calls
+        assert len(resumed["checkpoint"]["completed_nodes"]) == 10
