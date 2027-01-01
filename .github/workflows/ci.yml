@@ -56,3 +56,22 @@ jobs:
           npm ci
           npm test
           npm run build
+
+  docker-smoke:
+    runs-on: ubuntu-latest
+    needs: [backend-and-eval, frontend-build-and-test]
+
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build SENTINEL multi-stage Docker image and smoke-test HTTP endpoints
+        run: |
+          docker build -t sentinel:ci .
+          docker run -d --name sentinel_ci -p 8000:8000 -e SENTINEL_AIRGAPPED=1 sentinel:ci
+          trap "docker rm -f sentinel_ci || true" EXIT
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8000/health; then break; fi
+            sleep 1
+          done
+          curl -sf http://127.0.0.1:8000/health | grep -q '"ok"'
+          curl -sf http://127.0.0.1:8000/metrics | grep -q 'sentinel_sigma_rules_loaded'
+          curl -sf http://127.0.0.1:8000/api/v1/system/status | grep -q '3.0.0'

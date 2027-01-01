@@ -103,6 +103,40 @@ def delete_schedule(schedule_id: str) -> bool:
     return deleted
 
 
+def update_schedule(
+    schedule_id: str,
+    enabled: bool | None = None,
+    webhook_url: str | None = None,
+    webhook_format: str | None = None,
+    allow_internal: bool | None = None,
+) -> dict[str, Any] | None:
+    """Pause/resume a schedule or update its optional webhook alert target."""
+    existing = get_schedule(schedule_id)
+    if not existing:
+        return None
+    new_enabled = existing["enabled"] if enabled is None else bool(enabled)
+    cfg = dict(existing.get("config") or {})
+    if webhook_url is not None:
+        clean_url = webhook_url.strip()
+        if clean_url:
+            cfg["webhook_url"] = clean_url
+        else:
+            cfg.pop("webhook_url", None)
+    if webhook_format is not None:
+        cfg["webhook_format"] = (webhook_format or "slack").strip().lower()
+    if allow_internal is not None:
+        cfg["allow_internal"] = bool(allow_internal)
+
+    conn = get_db_connection()
+    conn.execute(
+        "UPDATE schedules SET enabled = ?, config_json = ? WHERE id = ?",
+        (1 if new_enabled else 0, json.dumps(cfg), schedule_id),
+    )
+    conn.commit()
+    conn.close()
+    return get_schedule(schedule_id)
+
+
 def execute_schedule(
     schedule: dict[str, Any],
     auto_case_callback: Callable[[str, list[Any]], str | None] | None = None,
@@ -125,7 +159,8 @@ def execute_schedule(
             res = scan_watch_folder(watch_dir=wdir, auto_investigate=auto_inv, llm_model=model)
             hits = int(res.get("sigma_hits") or 0)
             case_id = res.get("case_id")
-            status_str = f"Files: {len(res.get('new_files', []))}, Artifacts: {len(res.get('artifacts', []))}, Sigma: {hits}"
+            arts = res.get("artifacts") or []
+            status_str = f"Files: {len(res.get('new_files', []))}, Artifacts: {len(arts)}, Sigma: {hits}"
         else:
             res = collect_live_host_telemetry(
                 include_processes=bool(cfg.get("include_processes", True)),
@@ -138,6 +173,33 @@ def execute_schedule(
             status_str = f"Artifacts: {len(arts)}, Sigma: {hits}"
             if auto_inv and hits > 0 and arts and auto_case_callback:
                 case_id = auto_case_callback(model, arts)
+
+        webhook_url = str(cfg.get("webhook_url") or "").strip()
+        if hits > 0 and webhook_url:
+            try:
+                from src.reporting.soar_dispatcher import dispatch_soar_action
+
+                art_dicts = [a.model_dump() if hasattr(a, "model_dump") else dict(a) for a in arts]
+                dispatch_soar_action(
+                    {
+                        "id": case_id or f"schedule-{sid[:8]}",
+                        "timestamp": now_iso,
+                        "severity": "CRITICAL" if hits >= 3 else "HIGH",
+                        "severity_score": min(100, hits * 25),
+                        "artifacts": art_dicts,
+                        "report": f"Scheduled Poll '{schedule.get('name')}' detected {hits} Sigma hit(s). {status_str}",
+                    },
+                    action_type="ticket_webhook",
+                    target_url=webhook_url,
+                    payload_format=str(cfg.get("webhook_format") or "slack"),
+                    allow_internal=bool(cfg.get("allow_internal", False)),
+                    dry_run=False,
+                    confirmed=True,
+                    actor="scheduler",
+                )
+                status_str += " | Alert pushed"
+            except Exception as wexc:
+                status_str += f" | Webhook err: {wexc}"
     except Exception as exc:
         status_str = f"ERROR: {exc}"
 

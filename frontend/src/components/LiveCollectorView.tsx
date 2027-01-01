@@ -56,6 +56,7 @@ export const LiveCollectorView: React.FC<LiveCollectorViewProps> = ({
   const [schedInterval, setSchedInterval] = useState(15);
   const [schedDir, setSchedDir] = useState('watch_drop');
   const [schedAi, setSchedAi] = useState(true);
+  const [schedWebhookUrl, setSchedWebhookUrl] = useState('');
   const [schedMsg, setSchedMsg] = useState('');
 
   const refreshFeed = async () => {
@@ -484,11 +485,13 @@ export const LiveCollectorView: React.FC<LiveCollectorViewProps> = ({
                 watch_dir: schedDir,
                 auto_investigate: schedAi,
                 llm_model: llmModel,
+                webhook_url: schedWebhookUrl.trim() || undefined,
+                webhook_format: 'slack',
               });
               setSchedMsg(`Created schedule "${schedName}" (every ${schedInterval}m).`);
               await refreshSchedules();
             }}
-            style={{ display: 'grid', gridTemplateColumns: '1.3fr 1fr 110px 1fr auto', gap: '10px', alignItems: 'end' }}
+            style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr 100px 1fr 1.2fr auto', gap: '10px', alignItems: 'end' }}
           >
             <div>
               <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Schedule Name</label>
@@ -508,6 +511,10 @@ export const LiveCollectorView: React.FC<LiveCollectorViewProps> = ({
             <div>
               <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Watch Directory / Options</label>
               <input className="input mono" disabled={schedType !== 'watch_folder'} value={schedDir} onChange={(e) => setSchedDir(e.target.value)} />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Alert Webhook URL (Optional)</label>
+              <input className="input mono" placeholder="https://hooks.slack.com/..." value={schedWebhookUrl} onChange={(e) => setSchedWebhookUrl(e.target.value)} />
             </div>
             <button type="submit" className="btn btn-primary">
               Add Schedule
@@ -541,13 +548,29 @@ export const LiveCollectorView: React.FC<LiveCollectorViewProps> = ({
                 <tbody>
                   {schedules.map((s) => (
                     <tr key={s.id}>
-                      <td style={{ fontWeight: 600 }}>{s.name}</td>
+                      <td style={{ fontWeight: 600 }}>
+                        {s.name}{' '}
+                        <span className={`status-pill ${s.enabled ? 'online' : 'warn'}`} style={{ marginLeft: '6px' }}>
+                          {s.enabled ? 'ACTIVE' : 'PAUSED'}
+                        </span>
+                      </td>
                       <td className="mono">{s.target_type}</td>
                       <td className="mono">{s.interval_minutes}m</td>
                       <td className="mono">{s.last_run_at || 'Never'}</td>
                       <td>{s.last_status || 'PENDING'}</td>
                       <td style={{ textAlign: 'right' }}>
                         <div style={{ display: 'inline-flex', gap: '6px' }}>
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            onClick={async () => {
+                              await api.updateSchedule(s.id, { enabled: !s.enabled });
+                              setSchedMsg(`Schedule "${s.name}" ${!s.enabled ? 'resumed' : 'paused'}.`);
+                              await refreshSchedules();
+                            }}
+                          >
+                            {s.enabled ? 'Pause' : 'Resume'}
+                          </button>
                           <button
                             type="button"
                             className="btn btn-sm btn-primary"

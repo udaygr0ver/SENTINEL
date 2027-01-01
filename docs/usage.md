@@ -37,16 +37,16 @@ Connect to cloud audit APIs cleanly without hardcoding long-lived secrets:
 
 | Tab | Contents |
 | :--- | :--- |
-| **Timeline** | Interactive chronological event swimlane paired with the Lead Correlation Analyst's attack narrative. |
-| **Attack Graph** | Interactive pan/zoom canvas graph linking compromised hosts, users, processes, IOCs, and Sigma/YARA alerts with edge filters. |
-| **ATT&CK Matrix** | Responsive interactive MITRE ATT&CK Enterprise grid across 9 tactics with parent sub-technique roll-up and evidence drawer. |
+| **Timeline** | Interactive chronological event swimlane, per-host **Process Execution & Binary Lineage** view, paired with the Lead Correlation Analyst's attack narrative. |
+| **Attack Graph** | Interactive pan/zoom canvas graph linking compromised hosts, users, processes, IOCs, and Sigma/YARA alerts with edge filters and **SVG Export**. |
+| **ATT&CK Matrix** | Responsive interactive MITRE ATT&CK Enterprise grid across 9 tactics with parent sub-technique roll-up, evidence drawer, and **ATT&CK Navigator v4.5 (.json)** export. |
 | **Agent Summaries** | Dedicated domain reports from Endpoint/Cloud, Network, Memory, and Email analysts. |
 | **IOCs & Evidence** | Extracted indicator chips with one-click **Pivot** search across historical cases, persistent **Confirmed / Investigating / Benign** verdicts, analyst investigation notes, search/IOC filters, and **CSV / JSONL** exports. |
 | **Threat Intel** | Matches from **Air-Gapped Offline Threat Feeds** alongside SQLite-cached opt-in VirusTotal and AbuseIPDB scores. |
 | **SOAR Remediation** | Downloadable Markdown playbook with `netsh`/`iptables` block commands, CrowdStrike/Defender isolation payloads, and custom Sigma/YARA rules. |
 | **Threat Hunting** | Ready-to-run detection queries in **Splunk SPL**, **Microsoft Sentinel KQL**, and **Elastic EQL**. |
 | **SOC Ticket** | Schema-validated Jira REST JSON ticket payload plus **Human-in-the-Loop SOAR Action Dispatch** (**Jira REST JSON / Slack Block Kit / MS Teams Card / TheHive Alert** webhook formats, Dry-Run preview, SSRF-validated push, and allowlist-guarded **Approved Remote SSH Firewall Containment**). |
-| **Report & STIX 2.1** | Executive incident report, **Chain-of-Custody `.zip`** archive (`MANIFEST.sha256` + `findings.sarif`), **SARIF 2.1.0 (`.sarif`)**, print-formatted **Printable `.html` Report**, and OASIS **STIX 2.1 JSON bundle**. |
+| **Report & STIX 2.1** | Executive incident report, **Chain-of-Custody `.zip`** archive (`MANIFEST.sha256` + `findings.sarif` + `attack_navigator_layer.json`), **SARIF 2.1.0 (`.sarif`)**, print-formatted **Printable `.html` Report**, and OASIS **STIX 2.1 JSON bundle**. |
 | **Ask SENTINEL** | Multi-turn interactive DFIR Copilot (`POST /api/v1/cases/{id}/ask`) grounded strictly in ranked case evidence with starter prompt chips. |
 
 ---
@@ -58,14 +58,14 @@ Connect to cloud audit APIs cleanly without hardcoding long-lived secrets:
   python3 -m src.collectors.watch_folder --dir watch_drop --interval 10 --auto-investigate
   ```
 * **Persistent Webhook & Syslog Telemetry (`POST /api/v1/ingest/webhook`):** Bounded 500-event SQLite `live_events` store combining SIEM/EDR HTTP webhooks and auto-started `SyslogUDPReceiver` (`5140/udp`) + `SyslogTCPReceiver` (`5141/tcp`) with RFC 3164/5424, **CEF**, and **LEEF** parsing, Sigma & in-memory YARA scanning, Auto-Refresh (5s), row checkboxes with **Investigate Selected** (`POST /api/v1/live/escalate`), and configurable **Burst Auto-Escalation** rules (`GET` / `PUT /api/v1/live/escalation`).
-* **Scheduled Polls (`GET` / `POST` / `DELETE /api/v1/schedules`):** Persistent SQLite recurring watch-folder or host-scrape schedules with manual **Run Now** triggers and automatic background execution via `ScheduleMonitor`.
+* **Scheduled Polls (`GET` / `POST` / `PATCH` / `DELETE /api/v1/schedules`):** Persistent SQLite recurring watch-folder or host-scrape schedules with **Pause/Resume** controls, optional **Alert Webhook URL** notification on Sigma hits, manual **Run Now** triggers, and automatic background execution via `ScheduleMonitor`.
 
 ---
 
 ### 4. Case History, Benchmarks & Rules Views
-* **Case History:** Searchable, severity-triaged (`CRITICAL`–`LOW`) archive of persisted SQLite investigations (`data/sentinel.db`) with safe deletion (`DELETE /api/v1/cases/{id}`), startup cleanup of interrupted runs, **Cross-Case IOC & Entity Pivot Search** (`GET /api/v1/iocs/search`), and **Case & Snapshot Diff Comparison** (`GET /api/v1/cases/diff`).
+* **Case History:** Searchable, severity-triaged (`CRITICAL`–`LOW`) archive of persisted SQLite investigations (`data/sentinel.db`) with safe deletion (`DELETE /api/v1/cases/{id}`), startup cleanup of interrupted runs, **Cross-Case SOC Posture Analytics** (`GET /api/v1/cases/analytics`), **Cross-Case IOC & Entity Pivot Search** (`GET /api/v1/iocs/search`), and **Case & Snapshot Diff Comparison** (`GET /api/v1/cases/diff`).
 * **Benchmark & Emulation:** Executes deterministic 6-scenario multi-domain precision/recall/latency benchmarks (`GET /api/v1/benchmark`) and 5-technique Sigma closed-loop containment tests (`GET /api/v1/emulation`).
-* **Rules & Stack:** Displays loaded Sigma YAML & YARA rules, **MITRE ATT&CK Knowledge Base (ChromaDB) Inspector & Offline STIX `.json` Uploader** (`GET /api/v1/kb/status`, `POST /api/v1/kb/ingest`), **Custom Detection Rule Studio & Dry-Run Tester** (`data/custom_rules/`), **Organization Allowlist Manager**, **Air-Gapped Offline Threat Feeds Importer**, Ollama/Syslog/worker state, Prometheus `/metrics`, and **Immutable Analyst Audit Log**.
+* **Rules & Stack:** Displays loaded Sigma YAML & YARA rules, **MITRE ATT&CK Knowledge Base (ChromaDB) Inspector & Offline STIX `.json` Uploader** (`GET /api/v1/kb/status`, `POST /api/v1/kb/ingest`), **Custom Detection Rule Studio & Dry-Run Tester** (`data/custom_rules/`), **Organization Allowlist Manager**, **Air-Gapped Offline Threat Feeds Importer**, **Portable Governance Bundle Export/Import** (`GET /api/v1/governance/export`, `POST /api/v1/governance/import`), Ollama/Syslog/worker state, Prometheus `/metrics`, and **Immutable Analyst Audit Log**.
 
 ---
 
@@ -90,16 +90,18 @@ Interactive Swagger UI is available at http://sentinel.localhost:8000/docs.
 | `GET` / `DELETE` | `/api/v1/live/telemetry` | Read or clear the persistent SQLite `live_events` buffer |
 | `POST` | `/api/v1/live/escalate` | Escalate selected live buffer event IDs into an investigation |
 | `GET` / `PUT` | `/api/v1/live/escalation` | Read or configure persistent Burst Auto-Escalation rules |
-| `GET` / `POST` / `DELETE` | `/api/v1/schedules` | Create, list, or remove recurring scheduled telemetry polls |
+| `GET` / `POST` / `PATCH` / `DELETE` | `/api/v1/schedules` | Create, list, pause/resume/update webhook, or remove recurring scheduled telemetry polls |
 | `POST` | `/api/v1/schedules/{id}/run` | Immediately trigger a scheduled poll on demand |
 | `GET` / `DELETE` | `/api/v1/cases` | List archived investigations (with severity scores) or delete a case (`DELETE /api/v1/cases/{case_id}`) |
 | `GET` | `/api/v1/iocs/search` | Cross-case pivot search (`?q=&limit=`) across artifacts, hosts, users, verdicts & TTPs |
+| `GET` | `/api/v1/cases/analytics` | Aggregate severity distribution, top recurring TTPs, IOCs, and impacted hosts |
 | `GET` | `/api/v1/cases/diff` | Compare two cases (`?base=&target=`) for added/removed artifacts, IOCs & new TTPs |
 | `POST` | `/api/v1/cases/cleanup` | Mark stale `IN_PROGRESS` investigations as `INTERRUPTED` |
 | `GET` | `/api/v1/cases/{case_id}` | Fetch full case artifacts, summaries, notes, IOC verdicts, playbooks, and report |
 | `PUT` | `/api/v1/cases/{case_id}/triage` | Save persistent analyst investigation notes and per-IOC triage verdicts |
-| `GET` | `/api/v1/cases/{case_id}/export-zip` | Download Chain-of-Custody `.zip` bundle with CSV/JSONL/HTML/STIX/SARIF & `MANIFEST.sha256` |
+| `GET` | `/api/v1/cases/{case_id}/export-zip` | Download Chain-of-Custody `.zip` bundle with CSV/JSONL/HTML/STIX/SARIF/Navigator & `MANIFEST.sha256` |
 | `GET` | `/api/v1/cases/{case_id}/sarif` | Export OASIS **SARIF v2.1.0** security findings report |
+| `GET` | `/api/v1/cases/{case_id}/attack-layer` | Export MITRE **ATT&CK Navigator v4.5** Enterprise layer JSON |
 | `GET` | `/api/v1/cases/{case_id}/status` | Poll real-time LangGraph node progress |
 | `GET` | `/api/v1/cases/{case_id}/stream` | Stream real-time LangGraph node progress via Server-Sent Events (`text/event-stream`) |
 | `POST` | `/api/v1/cases/{case_id}/ask` | Query multi-turn grounded **Ask SENTINEL** Copilot against case evidence |
@@ -116,6 +118,7 @@ Interactive Swagger UI is available at http://sentinel.localhost:8000/docs.
 | `GET` | `/api/v1/jobs` | Inspect background & external worker job queue status |
 | `GET` | `/api/v1/benchmark` | Execute deterministic multi-domain precision/recall/causality benchmark |
 | `GET` | `/api/v1/emulation` | Run 5-technique Sigma closed-loop containment verification |
+| `GET` / `POST` | `/api/v1/governance/export`, `/import` | Export or import portable JSON governance bundles (custom rules, allowlist, burst config) |
 | `GET` | `/api/v1/kb/status` | Inspect indexed ChromaDB ATT&CK document counts by category |
 | `POST` | `/api/v1/kb/ingest` | Upload an air-gapped MITRE ATT&CK STIX 2.1 `.json` bundle into ChromaDB |
 | `POST` | `/api/v1/mcp` | Invoke JSON-RPC 2.0 MCP tools & resources over HTTP |

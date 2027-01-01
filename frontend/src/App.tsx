@@ -32,6 +32,7 @@ import type {
   CaseDiffReport,
   CaseProgress,
   CaseSummary,
+  CasesAnalyticsResponse,
   CustomRuleItem,
   CustomRuleTestResult,
   IocSearchResponse,
@@ -93,11 +94,13 @@ export default function App() {
   const [iocPivotRes, setIocPivotRes] = useState<IocSearchResponse | null>(null);
   const [iocPivotBusy, setIocPivotBusy] = useState(false);
   const [iocPivotErr, setIocPivotErr] = useState('');
+  const [casesAnalytics, setCasesAnalytics] = useState<CasesAnalyticsResponse | null>(null);
 
   // Rules & Stack interactive governance (Allowlist, Offline Feeds, Custom Rules Studio, MITRE KB)
   const [kbStats, setKbStats] = useState<KBStats | null>(null);
   const [kbUploading, setKbUploading] = useState(false);
   const kbInputRef = useRef<HTMLInputElement | null>(null);
+  const govInputRef = useRef<HTMLInputElement | null>(null);
   const [allowlist, setAllowlist] = useState<AllowlistEntry[]>([]);
   const [allowPattern, setAllowPattern] = useState('');
   const [allowKind, setAllowKind] = useState('auto');
@@ -171,8 +174,12 @@ export default function App() {
   const refreshCases = async () => {
     setLoadingCases(true);
     try {
-      const rows = await api.listCases();
+      const [rows, analytics] = await Promise.all([
+        api.listCases(),
+        api.getCasesAnalytics().catch(() => null),
+      ]);
       setCases(rows);
+      if (analytics) setCasesAnalytics(analytics);
       if (rows.length >= 2) {
         setDiffBaseId((prev) => prev || rows[1].id);
         setDiffTargetId((prev) => prev || rows[0].id);
@@ -790,6 +797,57 @@ export default function App() {
               </div>
             </div>
 
+            {casesAnalytics && casesAnalytics.total_cases > 0 && (
+              <div className="panel-card" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                <div className="panel-card-header" style={{ flexWrap: 'wrap' }}>
+                  <h3 className="panel-title">Cross-Case SOC Posture Analytics</h3>
+                  <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                    <span className="chip">{casesAnalytics.total_cases} Cases</span>
+                    <span className="chip">{casesAnalytics.total_artifacts} Artifacts</span>
+                    <span className="chip chip-ioc">{casesAnalytics.unique_iocs_count} Unique IOCs</span>
+                    <span className="chip chip-ioc">CRIT {casesAnalytics.by_severity.CRITICAL || 0}</span>
+                    <span className="chip">HIGH {casesAnalytics.by_severity.HIGH || 0}</span>
+                    <span className="chip">MED {casesAnalytics.by_severity.MEDIUM || 0}</span>
+                    <span className="chip">LOW {casesAnalytics.by_severity.LOW || 0}</span>
+                  </div>
+                </div>
+                {casesAnalytics.top_ttps.length > 0 && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center', fontSize: '0.78rem' }}>
+                    <span style={{ color: 'var(--text-secondary)' }}>Top Recurring TTPs:</span>
+                    {casesAnalytics.top_ttps.slice(0, 6).map((t) => (
+                      <button
+                        key={t.technique}
+                        type="button"
+                        className="chip chip-ttp"
+                        style={{ cursor: 'pointer', border: 'none' }}
+                        onClick={() => handlePivotIoc(t.technique)}
+                        title="Pivot search this ATT&CK technique"
+                      >
+                        {t.technique} ({t.cases})
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {casesAnalytics.top_iocs.length > 0 && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center', fontSize: '0.78rem' }}>
+                    <span style={{ color: 'var(--text-secondary)' }}>Recurring IOCs:</span>
+                    {casesAnalytics.top_iocs.slice(0, 6).map((it) => (
+                      <button
+                        key={it.ioc}
+                        type="button"
+                        className="chip chip-ioc"
+                        style={{ cursor: 'pointer', border: 'none' }}
+                        onClick={() => handlePivotIoc(it.ioc)}
+                        title="Pivot search this IOC"
+                      >
+                        {it.ioc} ({it.cases})
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="panel-card" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               <div className="panel-card-header">
                 <h3 className="panel-title">Cross-Case IOC &amp; Entity Pivot Search</h3>
@@ -931,9 +989,39 @@ export default function App() {
                   Deterministic Sigma and YARA guardrails executed upstream of LLM synthesis alongside local Ollama and ChromaDB state.
                 </p>
               </div>
-              <button type="button" className="btn btn-sm" onClick={loadSystemStatus}>
-                <RefreshCw size={13} /> Refresh Status
-              </button>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <input
+                  ref={govInputRef}
+                  type="file"
+                  accept=".json"
+                  style={{ display: 'none' }}
+                  onChange={async (e) => {
+                    const f = e.target.files?.[0];
+                    if (!f) return;
+                    setGovErr('');
+                    setGovMsg('');
+                    try {
+                      const parsed = JSON.parse(await f.text());
+                      const res = await api.importGovernanceBundle(parsed);
+                      setGovMsg(`Imported ${res.rules_imported} rule(s) & ${res.allowlist_imported} allowlist entry(s).`);
+                      await loadSystemStatus();
+                    } catch (err) {
+                      setGovErr(err instanceof Error ? err.message : String(err));
+                    } finally {
+                      if (govInputRef.current) govInputRef.current.value = '';
+                    }
+                  }}
+                />
+                <button type="button" className="btn btn-sm" onClick={() => api.exportGovernanceBundle().catch((e) => setGovErr(String(e)))}>
+                  Export Governance (.json)
+                </button>
+                <button type="button" className="btn btn-sm" onClick={() => govInputRef.current?.click()}>
+                  Import Governance (.json)
+                </button>
+                <button type="button" className="btn btn-sm" onClick={loadSystemStatus}>
+                  <RefreshCw size={13} /> Refresh Status
+                </button>
+              </div>
             </div>
 
             <div className="kpi-grid" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>

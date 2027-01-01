@@ -395,6 +395,72 @@ def search_iocs_across_cases(query: str, limit: int = 50) -> dict[str, Any]:
     }
 
 
+def get_cases_analytics() -> dict[str, Any]:
+    """Compute cross-case SOC posture analytics (severity, TTP, IOC, and host distributions)."""
+    init_db()
+    conn = get_db_connection()
+    rows = conn.execute(
+        "SELECT id, status, severity, severity_score, artifacts_json, report "
+        "FROM cases ORDER BY timestamp DESC LIMIT 500"
+    ).fetchall()
+    conn.close()
+
+    by_status: dict[str, int] = {}
+    by_severity: dict[str, int] = {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0, "LOW": 0}
+    ttp_cases: dict[str, int] = {}
+    ioc_cases: dict[str, int] = {}
+    host_cases: dict[str, int] = {}
+    total_artifacts = 0
+    unique_iocs: set[str] = set()
+
+    for row in rows:
+        d = dict(row)
+        st = str(d.get("status") or "UNKNOWN")
+        by_status[st] = by_status.get(st, 0) + 1
+
+        arts = json.loads(d.get("artifacts_json") or "[]")
+        total_artifacts += len(arts)
+        rep = str(d.get("report") or "")
+        sev = str(d.get("severity") or "")
+        if not sev:
+            sev, _ = compute_case_severity(arts, rep)
+        by_severity[sev] = by_severity.get(sev, 0) + 1
+
+        case_ttps: set[str] = set(_TTP_RE.findall(rep))
+        case_iocs: set[str] = set()
+        case_hosts: set[str] = set()
+        for a in arts:
+            det = str(a.get("details") or "")
+            if "MITRE:" in det or str(a.get("source_type") or "").startswith(("SIGMA_", "YARA_")):
+                case_ttps.update(_TTP_RE.findall(det))
+            ioc = a.get("ioc_detected")
+            if ioc:
+                s_ioc = str(ioc)
+                case_iocs.add(s_ioc)
+                unique_iocs.add(s_ioc)
+            host = a.get("host")
+            if host and str(host) not in ("UNKNOWN", "LOCAL_HOST", "-"):
+                case_hosts.add(str(host))
+
+        for t in case_ttps:
+            ttp_cases[t] = ttp_cases.get(t, 0) + 1
+        for i in case_iocs:
+            ioc_cases[i] = ioc_cases.get(i, 0) + 1
+        for h in case_hosts:
+            host_cases[h] = host_cases.get(h, 0) + 1
+
+    return {
+        "total_cases": len(rows),
+        "total_artifacts": total_artifacts,
+        "unique_iocs_count": len(unique_iocs),
+        "by_status": by_status,
+        "by_severity": by_severity,
+        "top_ttps": [{"technique": k, "cases": v} for k, v in sorted(ttp_cases.items(), key=lambda kv: (-kv[1], kv[0]))[:10]],
+        "top_iocs": [{"ioc": k, "cases": v} for k, v in sorted(ioc_cases.items(), key=lambda kv: (-kv[1], kv[0]))[:10]],
+        "top_hosts": [{"host": k, "cases": v} for k, v in sorted(host_cases.items(), key=lambda kv: (-kv[1], kv[0]))[:10]],
+    }
+
+
 def cleanup_stale_cases() -> int:
     """Marks abandoned IN_PROGRESS cases from prior runs as INTERRUPTED."""
     init_db()

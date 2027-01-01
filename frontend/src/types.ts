@@ -483,3 +483,14 @@ export interface IocSearchResponse {
   total_artifact_hits: number;
   matches: IocSearchMatch[];
 }
+
+export interface CasesAnalyticsResponse {
+  total_cases: number;
+  total_artifacts: number;
+  unique_iocs_count: number;
+  by_status: Record<string, number>;
+  by_severity: Record<string, number>;
+  top_ttps: Array<{ technique: string; cases: number }>;
+  top_iocs: Array<{ ioc: string; cases: number }>;
+  top_hosts: Array<{ host: string; cases: number }>;
+}

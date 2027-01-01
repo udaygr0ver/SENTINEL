@@ -8,6 +8,7 @@ import type {
   CaseDiffReport,
   CaseProgress,
   CaseSummary,
+  CasesAnalyticsResponse,
   CloudCollectPayload,
   CloudCollectResponse,
   CloudSSOPollResponse,
@@ -167,6 +168,25 @@ export const api = {
       'SARIF export',
     ),
 
+  downloadAttackLayer: (caseId: string): Promise<void> =>
+    downloadAuthedFile(
+      `/api/v1/cases/${encodeURIComponent(caseId)}/attack-layer`,
+      `sentinel_attack_layer_${caseId.slice(0, 8)}.json`,
+      'ATT&CK Navigator layer export',
+    ),
+
+  getCasesAnalytics: () => jsonFetch<CasesAnalyticsResponse>('/api/v1/cases/analytics'),
+
+  exportGovernanceBundle: (): Promise<void> =>
+    downloadAuthedFile('/api/v1/governance/export', 'sentinel_governance_bundle.json', 'Governance bundle export'),
+
+  importGovernanceBundle: (bundle: unknown) =>
+    jsonFetch<{ status: string; rules_imported: number; allowlist_imported: number }>('/api/v1/governance/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(bundle),
+    }),
+
   searchIocs: (query: string, limit = 50) =>
     jsonFetch<IocSearchResponse>(`/api/v1/iocs/search?q=${encodeURIComponent(query)}&limit=${limit}`),
 
@@ -237,9 +257,21 @@ export const api = {
     watch_dir?: string;
     auto_investigate: boolean;
     llm_model: string;
+    webhook_url?: string;
+    webhook_format?: string;
   }) =>
     jsonFetch<ScheduleJob>('/api/v1/schedules', {
       method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  updateSchedule: (
+    scheduleId: string,
+    payload: { enabled?: boolean; webhook_url?: string; webhook_format?: string; allow_internal?: boolean },
+  ) =>
+    jsonFetch<ScheduleJob>(`/api/v1/schedules/${encodeURIComponent(scheduleId)}`, {
+      method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     }),

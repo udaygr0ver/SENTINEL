@@ -943,15 +943,15 @@
 <tbody>
 <tr>
 <td style="text-align: left;"><strong>Timeline</strong></td>
-<td style="text-align: left;">Interactive chronological event swimlane paired with the Lead Correlation Analyst's attack narrative.</td>
+<td style="text-align: left;">Interactive chronological event swimlane, per-host <strong>Process Execution &amp; Binary Lineage</strong> view, paired with the Lead Correlation Analyst's attack narrative.</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Attack Graph</strong></td>
-<td style="text-align: left;">Interactive pan/zoom canvas graph linking compromised hosts, users, processes, IOCs, and Sigma/YARA alerts with edge filters.</td>
+<td style="text-align: left;">Interactive pan/zoom canvas graph linking compromised hosts, users, processes, IOCs, and Sigma/YARA alerts with edge filters and <strong>SVG Export</strong>.</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>ATT&amp;CK Matrix</strong></td>
-<td style="text-align: left;">Responsive interactive MITRE ATT&amp;CK Enterprise grid across 9 tactics with parent sub-technique roll-up and evidence drawer.</td>
+<td style="text-align: left;">Responsive interactive MITRE ATT&amp;CK Enterprise grid across 9 tactics with parent sub-technique roll-up, evidence drawer, and <strong>ATT&amp;CK Navigator v4.5 (.json)</strong> export.</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Agent Summaries</strong></td>
@@ -979,7 +979,7 @@
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Report &amp; STIX 2.1</strong></td>
-<td style="text-align: left;">Executive incident report, <strong>Chain-of-Custody <code>.zip</code></strong> archive (<code>MANIFEST.sha256</code> + <code>findings.sarif</code>), <strong>SARIF 2.1.0 (<code>.sarif</code>)</strong>, print-formatted <strong>Printable <code>.html</code> Report</strong>, and OASIS <strong>STIX 2.1 JSON bundle</strong>.</td>
+<td style="text-align: left;">Executive incident report, <strong>Chain-of-Custody <code>.zip</code></strong> archive (<code>MANIFEST.sha256</code> + <code>findings.sarif</code> + <code>attack_navigator_layer.json</code>), <strong>SARIF 2.1.0 (<code>.sarif</code>)</strong>, print-formatted <strong>Printable <code>.html</code> Report</strong>, and OASIS <strong>STIX 2.1 JSON bundle</strong>.</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Ask SENTINEL</strong></td>
@@ -995,14 +995,14 @@
   <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>python3<span class="w"> </span>-m<span class="w"> </span>src.collectors.watch_folder<span class="w"> </span>--dir<span class="w"> </span>watch_drop<span class="w"> </span>--interval<span class="w"> </span><span class="m">10</span><span class="w"> </span>--auto-investigate
 </code></pre></div></li>
 <li><strong>Persistent Webhook &amp; Syslog Telemetry (<code>POST /api/v1/ingest/webhook</code>):</strong> Bounded 500-event SQLite <code>live_events</code> store combining SIEM/EDR HTTP webhooks and auto-started <code>SyslogUDPReceiver</code> (<code>5140/udp</code>) + <code>SyslogTCPReceiver</code> (<code>5141/tcp</code>) with RFC 3164/5424, <strong>CEF</strong>, and <strong>LEEF</strong> parsing, Sigma &amp; in-memory YARA scanning, Auto-Refresh (5s), row checkboxes with <strong>Investigate Selected</strong> (<code>POST /api/v1/live/escalate</code>), and configurable <strong>Burst Auto-Escalation</strong> rules (<code>GET</code> / <code>PUT /api/v1/live/escalation</code>).</li>
-<li><strong>Scheduled Polls (<code>GET</code> / <code>POST</code> / <code>DELETE /api/v1/schedules</code>):</strong> Persistent SQLite recurring watch-folder or host-scrape schedules with manual <strong>Run Now</strong> triggers and automatic background execution via <code>ScheduleMonitor</code>.</li>
+<li><strong>Scheduled Polls (<code>GET</code> / <code>POST</code> / <code>PATCH</code> / <code>DELETE /api/v1/schedules</code>):</strong> Persistent SQLite recurring watch-folder or host-scrape schedules with <strong>Pause/Resume</strong> controls, optional <strong>Alert Webhook URL</strong> notification on Sigma hits, manual <strong>Run Now</strong> triggers, and automatic background execution via <code>ScheduleMonitor</code>.</li>
 </ul>
 <hr />
 <h3 id="4-case-history-benchmarks-rules-views">4. Case History, Benchmarks &amp; Rules Views</h3>
 <ul>
-<li><strong>Case History:</strong> Searchable, severity-triaged (<code>CRITICAL</code>–<code>LOW</code>) archive of persisted SQLite investigations (<code>data/sentinel.db</code>) with safe deletion (<code>DELETE /api/v1/cases/{id}</code>), startup cleanup of interrupted runs, <strong>Cross-Case IOC &amp; Entity Pivot Search</strong> (<code>GET /api/v1/iocs/search</code>), and <strong>Case &amp; Snapshot Diff Comparison</strong> (<code>GET /api/v1/cases/diff</code>).</li>
+<li><strong>Case History:</strong> Searchable, severity-triaged (<code>CRITICAL</code>–<code>LOW</code>) archive of persisted SQLite investigations (<code>data/sentinel.db</code>) with safe deletion (<code>DELETE /api/v1/cases/{id}</code>), startup cleanup of interrupted runs, <strong>Cross-Case SOC Posture Analytics</strong> (<code>GET /api/v1/cases/analytics</code>), <strong>Cross-Case IOC &amp; Entity Pivot Search</strong> (<code>GET /api/v1/iocs/search</code>), and <strong>Case &amp; Snapshot Diff Comparison</strong> (<code>GET /api/v1/cases/diff</code>).</li>
 <li><strong>Benchmark &amp; Emulation:</strong> Executes deterministic 6-scenario multi-domain precision/recall/latency benchmarks (<code>GET /api/v1/benchmark</code>) and 5-technique Sigma closed-loop containment tests (<code>GET /api/v1/emulation</code>).</li>
-<li><strong>Rules &amp; Stack:</strong> Displays loaded Sigma YAML &amp; YARA rules, <strong>MITRE ATT&amp;CK Knowledge Base (ChromaDB) Inspector &amp; Offline STIX <code>.json</code> Uploader</strong> (<code>GET /api/v1/kb/status</code>, <code>POST /api/v1/kb/ingest</code>), <strong>Custom Detection Rule Studio &amp; Dry-Run Tester</strong> (<code>data/custom_rules/</code>), <strong>Organization Allowlist Manager</strong>, <strong>Air-Gapped Offline Threat Feeds Importer</strong>, Ollama/Syslog/worker state, Prometheus <code>/metrics</code>, and <strong>Immutable Analyst Audit Log</strong>.</li>
+<li><strong>Rules &amp; Stack:</strong> Displays loaded Sigma YAML &amp; YARA rules, <strong>MITRE ATT&amp;CK Knowledge Base (ChromaDB) Inspector &amp; Offline STIX <code>.json</code> Uploader</strong> (<code>GET /api/v1/kb/status</code>, <code>POST /api/v1/kb/ingest</code>), <strong>Custom Detection Rule Studio &amp; Dry-Run Tester</strong> (<code>data/custom_rules/</code>), <strong>Organization Allowlist Manager</strong>, <strong>Air-Gapped Offline Threat Feeds Importer</strong>, <strong>Portable Governance Bundle Export/Import</strong> (<code>GET /api/v1/governance/export</code>, <code>POST /api/v1/governance/import</code>), Ollama/Syslog/worker state, Prometheus <code>/metrics</code>, and <strong>Immutable Analyst Audit Log</strong>.</li>
 </ul>
 <hr />
 <h2 id="rest-api-reference-httpsentinellocalhost8000">REST API Reference (http://sentinel.localhost:8000)</h2>
@@ -1092,9 +1092,9 @@
 <td style="text-align: left;">Read or configure persistent Burst Auto-Escalation rules</td>
 </tr>
 <tr>
-<td style="text-align: left;"><code>GET</code> / <code>POST</code> / <code>DELETE</code></td>
+<td style="text-align: left;"><code>GET</code> / <code>POST</code> / <code>PATCH</code> / <code>DELETE</code></td>
 <td style="text-align: left;"><code>/api/v1/schedules</code></td>
-<td style="text-align: left;">Create, list, or remove recurring scheduled telemetry polls</td>
+<td style="text-align: left;">Create, list, pause/resume/update webhook, or remove recurring scheduled telemetry polls</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>POST</code></td>
@@ -1110,6 +1110,11 @@
 <td style="text-align: left;"><code>GET</code></td>
 <td style="text-align: left;"><code>/api/v1/iocs/search</code></td>
 <td style="text-align: left;">Cross-case pivot search (<code>?q=&amp;limit=</code>) across artifacts, hosts, users, verdicts &amp; TTPs</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>GET</code></td>
+<td style="text-align: left;"><code>/api/v1/cases/analytics</code></td>
+<td style="text-align: left;">Aggregate severity distribution, top recurring TTPs, IOCs, and impacted hosts</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>GET</code></td>
@@ -1134,12 +1139,17 @@
 <tr>
 <td style="text-align: left;"><code>GET</code></td>
 <td style="text-align: left;"><code>/api/v1/cases/{case_id}/export-zip</code></td>
-<td style="text-align: left;">Download Chain-of-Custody <code>.zip</code> bundle with CSV/JSONL/HTML/STIX/SARIF &amp; <code>MANIFEST.sha256</code></td>
+<td style="text-align: left;">Download Chain-of-Custody <code>.zip</code> bundle with CSV/JSONL/HTML/STIX/SARIF/Navigator &amp; <code>MANIFEST.sha256</code></td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>GET</code></td>
 <td style="text-align: left;"><code>/api/v1/cases/{case_id}/sarif</code></td>
 <td style="text-align: left;">Export OASIS <strong>SARIF v2.1.0</strong> security findings report</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>GET</code></td>
+<td style="text-align: left;"><code>/api/v1/cases/{case_id}/attack-layer</code></td>
+<td style="text-align: left;">Export MITRE <strong>ATT&amp;CK Navigator v4.5</strong> Enterprise layer JSON</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>GET</code></td>
@@ -1220,6 +1230,11 @@
 <td style="text-align: left;"><code>GET</code></td>
 <td style="text-align: left;"><code>/api/v1/emulation</code></td>
 <td style="text-align: left;">Run 5-technique Sigma closed-loop containment verification</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>GET</code> / <code>POST</code></td>
+<td style="text-align: left;"><code>/api/v1/governance/export</code>, <code>/import</code></td>
+<td style="text-align: left;">Export or import portable JSON governance bundles (custom rules, allowlist, burst config)</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>GET</code></td>

@@ -55,7 +55,7 @@ export const BenchmarkEmulationView: React.FC = () => {
           </label>
           <button type="button" className="btn btn-primary" disabled={loadingBench} onClick={handleBenchmark}>
             <BarChart3 size={15} />
-            {loadingBench ? 'Evaluating 4 Scenarios...' : 'Run Quantitative Benchmark'}
+            {loadingBench ? 'Evaluating 6 Scenarios...' : 'Run Quantitative Benchmark'}
           </button>
         </div>
 

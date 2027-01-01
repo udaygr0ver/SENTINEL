@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Grid } from 'lucide-react';
-import { extractTtps } from '../api';
+import { Download, Grid } from 'lucide-react';
+import { api, downloadTextFile, extractTtps } from '../api';
 import type { ForensicArtifact } from '../types';
 
 interface TechniqueDef {
@@ -97,7 +97,8 @@ export const AttckMatrixView: React.FC<{
   artifacts: ForensicArtifact[];
   reportText?: string;
   summaryTexts?: string[];
-}> = ({ artifacts, reportText = '', summaryTexts = [] }) => {
+  caseId?: string;
+}> = ({ artifacts, reportText = '', summaryTexts = [], caseId }) => {
   const [selectedTtp, setSelectedTtp] = useState<string | null>(null);
 
   const detectedTtps = useMemo(() => {
@@ -143,9 +144,35 @@ export const AttckMatrixView: React.FC<{
           <Grid size={16} color="#a78bfa" />
           MITRE ATT&amp;CK Enterprise Matrix Coverage ({detectedTtps.length} TTPs Observed)
         </h3>
-        <span className="status-pill online">
-          {Object.keys(hitCounts).length} Matrix Cells Active
-        </span>
+        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+          <span className="status-pill online">
+            {Object.keys(hitCounts).length} Matrix Cells Active
+          </span>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => {
+              if (caseId && !caseId.startsWith('live-')) {
+                api.downloadAttackLayer(caseId).catch(() => {});
+                return;
+              }
+              const layer = {
+                name: `SENTINEL Matrix (${detectedTtps.length} TTPs)`,
+                versions: { attack: '15', navigator: '4.5', layer: '4.5' },
+                domain: 'enterprise-attack',
+                techniques: detectedTtps.map((id) => ({
+                  techniqueID: id,
+                  score: matchArtifactsForTtp(artifacts, id).length || 1,
+                  color: '#ef4444',
+                  enabled: true,
+                })),
+              };
+              downloadTextFile('sentinel_attack_layer.json', JSON.stringify(layer, null, 2), 'application/json');
+            }}
+          >
+            <Download size={12} /> ATT&amp;CK Navigator (.json)
+          </button>
+        </div>
       </div>
 
       <div style={{ paddingBottom: '6px' }}>

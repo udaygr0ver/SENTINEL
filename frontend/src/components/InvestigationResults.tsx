@@ -289,9 +289,48 @@ export const InvestigationResults: React.FC<{
         ))}
       </div>
 
-      {tab === 'timeline' && (
+      {tab === 'timeline' && (() => {
+        const procArts = artifacts.filter((a) =>
+          ['EVTX_4688', 'EVTX_SYSMON_1', 'LINUX_AUDITD_EXECVE', 'HOST_PROCESS', 'MEM_CMDLINE', 'OSQUERY_EVENT', 'BINARY_PE', 'BINARY_ELF', 'BINARY_MACHO'].includes(a.source_type),
+        );
+        const byHost = new Map<string, typeof procArts>();
+        for (const p of procArts) {
+          const h = p.host || 'UNKNOWN_HOST';
+          const list = byHost.get(h) || [];
+          list.push(p);
+          byHost.set(h, list);
+        }
+        return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <TimelineChartView artifacts={artifacts} />
+          {procArts.length > 0 && (
+            <div className="panel-card">
+              <div className="panel-card-header">
+                <h3 className="panel-title">Process Execution &amp; Binary Lineage ({procArts.length})</h3>
+                <span className="status-pill online">{byHost.size} Host(s)</span>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', maxHeight: '320px', overflowY: 'auto' }}>
+                {Array.from(byHost.entries()).map(([hostName, events]) => (
+                  <div key={hostName} style={{ padding: '10px', borderRadius: '8px', background: '#070b14', border: '1px solid var(--border-subtle)' }}>
+                    <div className="mono" style={{ fontSize: '0.78rem', fontWeight: 700, color: '#38bdf8', marginBottom: '6px' }}>
+                      Host: {hostName} ({events.length} execution events)
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', paddingLeft: '12px', borderLeft: '2px solid rgba(56, 189, 248, 0.35)' }}>
+                      {events.slice(0, 25).map((ev, i) => (
+                        <div key={i} style={{ fontSize: '0.77rem', color: '#e2e8f0', wordBreak: 'break-word' }}>
+                          <span className="mono" style={{ color: 'var(--text-muted)' }}>{ev.timestamp}</span>{' '}
+                          <span className="chip">{ev.source_type}</span>{' '}
+                          {ev.user && <span className="mono" style={{ color: '#94a3b8' }}>[{ev.user}] </span>}
+                          <span>{ev.details}</span>
+                          {ev.ioc_detected && <span className="chip chip-ioc" style={{ marginLeft: '6px' }}>{ev.ioc_detected}</span>}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="panel-card">
             <div className="panel-card-header">
               <h3 className="panel-title">Correlated Incident Narrative</h3>
@@ -300,7 +339,8 @@ export const InvestigationResults: React.FC<{
             <MarkdownView content={activeCase.timeline || 'No timeline narrative generated.'} />
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {tab === 'graph' && <AttackGraphView artifacts={artifacts} />}
 
@@ -880,6 +920,7 @@ export const InvestigationResults: React.FC<{
 
       {tab === 'attck' && (
         <AttckMatrixView
+          caseId={activeCase.id}
           artifacts={artifacts}
           reportText={reportText}
           summaryTexts={[

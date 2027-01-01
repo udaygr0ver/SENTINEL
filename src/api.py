@@ -62,6 +62,7 @@ from src.collectors.scheduler import (
     execute_schedule,
     get_schedule,
     list_schedules,
+    update_schedule,
 )
 from src.collectors.ssh_collector import collect_remote_ssh_telemetry
 from src.collectors.watch_folder import scan_watch_folder
@@ -87,6 +88,7 @@ from src.db.case_manager import (
     fail_case,
     get_all_cases,
     get_case,
+    get_cases_analytics,
     search_iocs_across_cases,
     update_case,
     update_case_triage,
@@ -105,15 +107,19 @@ from src.kb.retriever import clear_mitre_cache
 from src.mcp_server import handle_mcp_request
 from src.parsers.sigma_scanner import evaluate_artifact_against_sigma, scan_artifacts_with_sigma, validate_sigma_yaml
 from src.parsers.yara_scanner import scan_data_with_yara, validate_yara_source
-from src.reporting.custody_exporter import build_chain_of_custody_zip, generate_sarif_report
-from src.reporting.soar_dispatcher import dispatch_soar_action
+from src.reporting.custody_exporter import (
+    build_chain_of_custody_zip,
+    generate_attack_navigator_layer,
+    generate_sarif_report,
+)
+from src.reporting.soar_dispatcher import _validate_webhook_url, dispatch_soar_action
 from src.reporting.stix_exporter import (
     build_taxii_collections,
     build_taxii_discovery,
     build_taxii_objects_envelope,
     generate_stix_bundle,
 )
-from src.schema import ForensicArtifact, get_custom_rules_dir
+from src.schema import ForensicArtifact, get_custom_rules_dir, utc_now_iso
 from src.worker import JobDispatcher, list_jobs
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -1110,6 +1116,16 @@ class ScheduleCreateRequest(BaseModel):
     watch_dir: str = "watch_drop"
     auto_investigate: bool = True
     llm_model: str = "llama3.1"
+    webhook_url: str = ""
+    webhook_format: str = "slack"
+    allow_internal: bool = False
+
+
+class SchedulePatchRequest(BaseModel):
+    enabled: Optional[bool] = None
+    webhook_url: Optional[str] = None
+    webhook_format: Optional[str] = None
+    allow_internal: Optional[bool] = None
 
 
 @app.get("/api/v1/schedules")
@@ -1122,11 +1138,15 @@ def list_schedules_endpoint():
 def create_schedule_endpoint(req: ScheduleCreateRequest):
     """Create a recurring Watch-Folder or Host-Scraper schedule."""
     try:
-        cfg = (
+        cfg: dict[str, Any] = (
             {"watch_dir": req.watch_dir}
             if req.target_type == "watch_folder"
             else {"include_processes": True, "include_sockets": True, "include_logs": False}
         )
+        if req.webhook_url.strip():
+            cfg["webhook_url"] = _validate_webhook_url(req.webhook_url, allow_internal=req.allow_internal)
+            cfg["webhook_format"] = req.webhook_format
+            cfg["allow_internal"] = req.allow_internal
         return create_schedule(
             name=req.name,
             target_type=req.target_type,
@@ -1137,6 +1157,26 @@ def create_schedule_endpoint(req: ScheduleCreateRequest):
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.patch("/api/v1/schedules/{schedule_id}")
+def patch_schedule_endpoint(schedule_id: str, req: SchedulePatchRequest):
+    """Pause/resume a schedule or update its optional webhook notification settings."""
+    try:
+        if req.webhook_url is not None and req.webhook_url.strip():
+            _validate_webhook_url(req.webhook_url, allow_internal=bool(req.allow_internal))
+        updated = update_schedule(
+            schedule_id,
+            enabled=req.enabled,
+            webhook_url=req.webhook_url,
+            webhook_format=req.webhook_format,
+            allow_internal=req.allow_internal,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    if not updated:
+        raise HTTPException(status_code=404, detail="Schedule not found")
+    return updated
 
 
 @app.delete("/api/v1/schedules/{schedule_id}")
@@ -1216,6 +1256,12 @@ def search_iocs_endpoint(q: str, limit: int = 50):
     if not (q or "").strip():
         raise HTTPException(status_code=400, detail="Query parameter 'q' is required.")
     return search_iocs_across_cases(q, limit=limit)
+
+
+@app.get("/api/v1/cases/analytics")
+def cases_analytics_endpoint():
+    """Return cross-case SOC posture analytics (severity distribution, top TTPs, IOCs, and hosts)."""
+    return get_cases_analytics()
 
 
 @app.get("/api/v1/cases/diff")
@@ -1433,6 +1479,20 @@ def export_case_sarif(case_id: str):
     )
 
 
+@app.get("/api/v1/cases/{case_id}/attack-layer")
+def export_case_attack_layer(case_id: str):
+    """Generates and returns an official MITRE ATT&CK Navigator v4.5 layer JSON for an archived case."""
+    case = get_case(case_id)
+    if not case:
+        raise HTTPException(status_code=404, detail="Case not found")
+    layer = generate_attack_navigator_layer(case)
+    return Response(
+        content=json.dumps(layer, indent=2),
+        media_type="application/json",
+        headers={"Content-Disposition": f'attachment; filename="sentinel_attack_layer_{case_id[:8]}.json"'},
+    )
+
+
 @app.post("/api/v1/stix")
 def generate_ad_hoc_stix(payload: dict[str, Any] = Body(...)):
     """Generates an OASIS STIX 2.1 bundle JSON from in-memory artifacts (e.g. live scrapes)."""
@@ -1512,9 +1572,7 @@ def delete_offline_feed_endpoint(feed_name: str, request: Request):
     return {"status": "deleted", "feed_name": feed_name, "removed": removed}
 
 
-@app.get("/api/v1/rules/custom")
-def list_custom_rules_endpoint():
-    """List analyst-created Sigma and YARA rules stored under data/custom_rules."""
+def _list_custom_rule_entries() -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for rtype, exts in (("sigma", (".yml", ".yaml")), ("yara", (".yar", ".yara"))):
         d = get_custom_rules_dir(rtype)
@@ -1524,7 +1582,95 @@ def list_custom_rules_endpoint():
             if name.endswith(exts):
                 with open(os.path.join(d, name), "r", encoding="utf-8") as fh:
                     out.append({"rule_type": rtype, "filename": name, "content": fh.read()})
-    return {"rules": out}
+    return out
+
+
+@app.get("/api/v1/rules/custom")
+def list_custom_rules_endpoint():
+    """List analyst-created Sigma and YARA rules stored under data/custom_rules."""
+    return {"rules": _list_custom_rule_entries()}
+
+
+@app.get("/api/v1/governance/export")
+def export_governance_bundle_endpoint(request: Request):
+    """Export portable JSON bundle of custom Sigma/YARA rules, allowlist patterns, and burst escalation policy."""
+    bundle = {
+        "schema": "sentinel-governance-v1",
+        "exported_at": utc_now_iso(),
+        "custom_rules": _list_custom_rule_entries(),
+        "allowlist_entries": list_allowlist_entries(),
+        "burst_config": get_burst_config(),
+    }
+    principal = getattr(request.state, "principal", {"user": "analyst"})
+    record_audit_event(principal.get("user", "analyst"), "GOVERNANCE_EXPORT", "bundle", "OK", f"{len(bundle['custom_rules'])} rules")
+    return Response(
+        content=json.dumps(bundle, indent=2),
+        media_type="application/json",
+        headers={"Content-Disposition": 'attachment; filename="sentinel_governance_bundle.json"'},
+    )
+
+
+@app.post("/api/v1/governance/import")
+def import_governance_bundle_endpoint(request: Request, payload: dict[str, Any] = Body(...)):
+    """Validate and import a portable governance bundle (custom Sigma/YARA rules, allowlists, burst rule)."""
+    if not isinstance(payload, dict) or payload.get("schema") != "sentinel-governance-v1":
+        raise HTTPException(status_code=400, detail="Expected sentinel-governance-v1 bundle schema.")
+
+    rules_imported = 0
+    for item in payload.get("custom_rules") or []:
+        if not isinstance(item, dict):
+            continue
+        rtype = str(item.get("rule_type") or "").strip().lower()
+        content = str(item.get("content") or "")
+        fname_raw = str(item.get("filename") or "")
+        if rtype not in ("sigma", "yara"):
+            raise HTTPException(status_code=400, detail=f"Unsupported rule_type '{rtype}' in bundle.")
+        try:
+            fname = _safe_rule_filename(rtype, fname_raw)
+            if rtype == "sigma":
+                validate_sigma_yaml(content)
+            else:
+                validate_yara_source(content)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=f"Invalid rule '{fname_raw}': {exc}")
+        target_dir = get_custom_rules_dir(rtype)
+        os.makedirs(target_dir, exist_ok=True)
+        with open(os.path.join(target_dir, fname), "w", encoding="utf-8") as fh:
+            fh.write(content)
+        rules_imported += 1
+
+    existing_patterns = {(e["pattern"], e["kind"]) for e in list_allowlist_entries()}
+    allowlist_imported = 0
+    for entry in payload.get("allowlist_entries") or []:
+        if not isinstance(entry, dict) or not entry.get("pattern"):
+            continue
+        pat = str(entry["pattern"]).strip()
+        kind = str(entry.get("kind") or "auto").strip().lower()
+        if (pat, kind) not in existing_patterns:
+            add_allowlist_entry(pat, kind=kind, note=str(entry.get("note") or "Imported bundle"))
+            existing_patterns.add((pat, kind))
+            allowlist_imported += 1
+
+    burst_in = payload.get("burst_config")
+    if isinstance(burst_in, dict):
+        update_burst_config(
+            enabled=burst_in.get("enabled"),
+            threshold=burst_in.get("threshold"),
+            window_minutes=burst_in.get("window_minutes"),
+            cooldown_minutes=burst_in.get("cooldown_minutes"),
+            fast_mode=burst_in.get("fast_mode"),
+            llm_model=burst_in.get("llm_model"),
+        )
+
+    principal = getattr(request.state, "principal", {"user": "analyst"})
+    record_audit_event(
+        principal.get("user", "analyst"),
+        "GOVERNANCE_IMPORT",
+        "bundle",
+        "OK",
+        f"{rules_imported} rule(s), {allowlist_imported} allowlist",
+    )
+    return {"status": "imported", "rules_imported": rules_imported, "allowlist_imported": allowlist_imported}
 
 
 @app.post("/api/v1/rules/custom")

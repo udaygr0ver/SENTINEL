@@ -225,3 +225,70 @@ def test_ioc_pivot_prometheus_sarif_kb_ingest_and_mcp_http(tmp_path):
         )
         assert res_kb.status_code == 200
         assert json.loads(res_kb.json()["result"]["contents"][0]["text"])["total_documents"] == 2
+
+        # 6. ATT&CK Navigator v4.5 layer export & ZIP verification + Cross-Case Analytics
+        nav_resp = client.get(f"/api/v1/cases/{c1}/attack-layer")
+        assert nav_resp.status_code == 200
+        nav = nav_resp.json()
+        assert nav["versions"]["navigator"] == "4.5" and nav["domain"] == "enterprise-attack"
+        assert any(t["techniqueID"] == "T1059.001" for t in nav["techniques"])
+
+        zip_resp2 = client.get(f"/api/v1/cases/{c1}/export-zip")
+        with zipfile.ZipFile(io.BytesIO(zip_resp2.content), "r") as zf2:
+            assert "attack_navigator_layer.json" in zf2.namelist()
+            assert "attack_navigator_layer.json" in zf2.read("MANIFEST.sha256").decode("utf-8")
+
+        ana = client.get("/api/v1/cases/analytics")
+        assert ana.status_code == 200
+        adata = ana.json()
+        assert adata["total_cases"] == 2 and adata["top_iocs"][0]["ioc"] == "203.0.113.99"
+
+        # 7. Schedule Pause/Resume + Webhook alert notification + Governance export/import
+        wdir = tmp_path / "sched_wdir"
+        wdir.mkdir()
+        (wdir / "alert.exe").write_bytes(_build_synthetic_pe(b"VirtualAllocEx CreateRemoteThread https://198.51.100.88/c2", bytes((i * 53) % 256 for i in range(2048))))
+        sc = client.post(
+            "/api/v1/schedules",
+            json={
+                "name": "Alerting Watch",
+                "target_type": "watch_folder",
+                "interval_minutes": 10,
+                "watch_dir": str(wdir),
+                "auto_investigate": False,
+                "webhook_url": "https://hooks.slack.com/services/T000/B000/XXXX",
+                "webhook_format": "slack",
+            },
+        )
+        assert sc.status_code == 200 and sc.json()["enabled"] is True
+        sid = sc.json()["id"]
+        paused = client.patch(f"/api/v1/schedules/{sid}", json={"enabled": False})
+        assert paused.status_code == 200 and paused.json()["enabled"] is False
+        resumed = client.patch(f"/api/v1/schedules/{sid}", json={"enabled": True})
+        assert resumed.status_code == 200 and resumed.json()["enabled"] is True
+
+        with patch("src.reporting.soar_dispatcher.requests.post", return_value=type("R", (), {"status_code": 200, "text": "ok"})()) as mock_wh:
+            run_s = client.post(f"/api/v1/schedules/{sid}/run")
+            assert run_s.status_code == 200 and run_s.json()["sigma_hits"] >= 1
+            assert "Alert pushed" in run_s.json()["last_status"] and mock_wh.call_count == 1
+        assert client.delete(f"/api/v1/schedules/{sid}").status_code == 200
+
+        custom_sigma_dir = str(tmp_path / "custom_sigma")
+        custom_yara_dir = str(tmp_path / "custom_yara")
+        os.makedirs(custom_sigma_dir, exist_ok=True)
+        os.makedirs(custom_yara_dir, exist_ok=True)
+        with patch("src.api.get_custom_rules_dir", side_effect=lambda k: custom_sigma_dir if k == "sigma" else custom_yara_dir), \
+             patch("src.schema.get_custom_rules_dir", side_effect=lambda k: custom_sigma_dir if k == "sigma" else custom_yara_dir):
+            exp_gov = client.get("/api/v1/governance/export")
+            assert exp_gov.status_code == 200
+            bundle = exp_gov.json()
+            assert bundle["schema"] == "sentinel-governance-v1"
+            bundle["custom_rules"] = [{
+                "rule_type": "sigma",
+                "filename": "portable_rule.yml",
+                "content": "title: Portable Rule\nstatus: experimental\ndetection:\n    selection:\n        Details|contains: 'beacon'\n    condition: selection\n",
+            }]
+            bundle["allowlist_entries"] = [{"pattern": "10.99.99.1", "kind": "ip", "note": "Scanner"}]
+            imp_gov = client.post("/api/v1/governance/import", json=bundle)
+            assert imp_gov.status_code == 200
+            assert imp_gov.json()["rules_imported"] == 1 and imp_gov.json()["allowlist_imported"] == 1
+            assert os.path.isfile(os.path.join(custom_sigma_dir, "portable_rule.yml"))

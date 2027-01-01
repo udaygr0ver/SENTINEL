@@ -39,7 +39,7 @@ src/
 ├── db/
 │   ├── allowlist.py              # SQLite organization false-positive allowlist matching & alert filtering
 │   ├── audit_auth.py             # Immutable SQLite audit_logs & optional SENTINEL_API_KEY/AUTH_TOKENS RBAC
-│   └── case_manager.py           # SQLite persistence layer with severity scoring, snapshot diffing, IOC pivot search & cleanup
+│   └── case_manager.py           # SQLite persistence layer with severity scoring, snapshot diffing, IOC pivot search, analytics & cleanup
 ├── enrichment/
 │   └── threat_intel.py           # SQLite TTL-cached VT/AbuseIPDB clients & air-gapped offline threat feeds
 ├── eval/

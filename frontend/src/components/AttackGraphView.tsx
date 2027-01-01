@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
-import { Maximize2, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import { Download, Maximize2, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
+import { downloadTextFile } from '../api';
 import type { ForensicArtifact } from '../types';
 
 type NodeGroup = 'Host' | 'User' | 'IOC' | 'Scan';
@@ -80,6 +81,17 @@ const EDGE_LABELS: Record<string, string> = {
   IDP_OKTA: 'Okta Auth',
   IDP_M365: 'M365 Auth',
   IDP_GITHUB: 'GitHub Audit',
+  SURICATA_ALERT: 'Suricata Alert',
+  SURICATA_DNS: 'Suricata DNS',
+  SURICATA_HTTP: 'Suricata HTTP',
+  SURICATA_TLS: 'Suricata TLS',
+  SURICATA_FLOW: 'Suricata Flow',
+  OSQUERY_EVENT: 'osquery Telemetry',
+  BINARY_PE: 'PE Binary',
+  BINARY_ELF: 'ELF Binary',
+  BINARY_MACHO: 'Mach-O Binary',
+  BINARY_TRIAGE: 'Binary Triage',
+  BINARY_STRINGS: 'Binary IOC',
   'login/execute': 'Session',
   detected: 'Matched',
 };
@@ -93,6 +105,7 @@ export const AttackGraphView: React.FC<{ artifacts: ForensicArtifact[] }> = ({ a
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [filterGroup, setFilterGroup] = useState<NodeGroup | 'ALL'>('ALL');
   const [zoom, setZoom] = useState(1);
+  const svgRef = useRef<SVGSVGElement | null>(null);
 
   const { nodes, edges, hasMidColumn } = useMemo(() => {
     const nodeMap = new Map<string, Omit<GraphNode, 'x' | 'y'>>();
@@ -248,11 +261,24 @@ export const AttackGraphView: React.FC<{ artifacts: ForensicArtifact[] }> = ({ a
             <button type="button" className="btn btn-sm" onClick={() => { setZoom(1); setSelectedId(null); setFilterGroup('ALL'); }} title="Reset">
               <RotateCcw size={13} />
             </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              title="Export Attack Graph as SVG"
+              onClick={() => {
+                if (!svgRef.current) return;
+                const xml = new XMLSerializer().serializeToString(svgRef.current);
+                downloadTextFile('sentinel_attack_graph.svg', xml, 'image/svg+xml');
+              }}
+            >
+              <Download size={12} /> SVG
+            </button>
           </div>
         </div>
 
         <div style={{ overflow: 'auto', borderRadius: '10px', background: '#070b14', border: '1px solid var(--border-subtle)', maxHeight: '620px' }}>
           <svg
+            ref={svgRef}
             viewBox={`0 0 960 ${svgHeight}`}
             style={{
               width: zoom === 1 ? '100%' : `${Math.round(zoom * 100)}%`,
