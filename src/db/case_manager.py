@@ -263,6 +263,22 @@ def update_case_triage(
     return {"case_id": case_id, "notes": new_notes, "ioc_verdicts": merged_verdicts}
 
 
+def update_case_threat_intel(case_id: str, threat_intel: dict[str, Any]) -> dict[str, Any] | None:
+    """Persist refreshed threat intelligence enrichment for an existing case."""
+    init_db()
+    existing = get_case(case_id)
+    if not existing:
+        return None
+    conn = get_db_connection()
+    conn.execute(
+        "UPDATE cases SET threat_intel_json = ? WHERE id = ?",
+        (json.dumps(threat_intel), case_id),
+    )
+    conn.commit()
+    conn.close()
+    return {"case_id": case_id, "threat_intel": threat_intel}
+
+
 def _artifact_diff_key(art: dict[str, Any]) -> str:
     return "|".join([
         str(art.get("source_type") or ""),

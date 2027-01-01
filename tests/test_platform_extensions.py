@@ -292,3 +292,112 @@ def test_ioc_pivot_prometheus_sarif_kb_ingest_and_mcp_http(tmp_path):
             assert imp_gov.status_code == 200
             assert imp_gov.json()["rules_imported"] == 1 and imp_gov.json()["allowlist_imported"] == 1
             assert os.path.isfile(os.path.join(custom_sigma_dir, "portable_rule.yml"))
+
+
+def test_pcap_dropper_ja3s_stix_graph_reanalyze_enrich_ssh_batch_and_backup(tmp_path):
+    from scapy.all import IP, Raw, TCP, wrpcap
+    from scripts import sentinel_backup
+    from src.enrichment import threat_intel
+    from src.parsers.pcap_parser import parse_pcap
+    from src.reporting.stix_exporter import generate_stix_bundle
+
+    # 1. PCAP HTTP PE dropper + TLS ServerHello JA3S
+    pe_http_body = b"MZ" + b"\x00" * 58 + struct.pack("<I", 0x40) + b"PE\x00\x00" + b"\x00" * 32
+    http_pkt = IP(src="198.51.100.77", dst="10.0.1.5") / TCP(sport=80, dport=51515) / Raw(load=b"HTTP/1.1 200 OK\r\n\r\n" + pe_http_body)
+
+    # TLS ServerHello: type=0x16, tls1.2=0x0303, len, hs=0x02, hs_len(3), ver=0x0303, random(32), sess_len=0, cipher=0xC02F, comp=0x00, ext_len=4, ext 0xff01 len=0
+    sh_body = struct.pack("!H", 0x0303) + b"\x11" * 32 + b"\x00" + struct.pack("!HB", 0xC02F, 0) + struct.pack("!HHH", 4, 0xFF01, 0)
+    hs = struct.pack("!B", 0x02) + len(sh_body).to_bytes(3, "big") + sh_body
+    tls_rec = struct.pack("!BHH", 0x16, 0x0303, len(hs)) + hs
+    tls_pkt = IP(src="198.51.100.77", dst="10.0.1.5") / TCP(sport=443, dport=51516) / Raw(load=tls_rec)
+
+    pcap_p = tmp_path / "drop_and_ja3s.pcap"
+    wrpcap(str(pcap_p), [http_pkt, tls_pkt])
+    pcap_arts = parse_pcap(str(pcap_p))
+    assert any(a.source_type == "PCAP_PAYLOAD_DROP" and "PE_EXECUTABLE" in a.details for a in pcap_arts)
+    assert any(a.source_type == "PCAP_TLS_JA3S" and "JA3S:" in a.details for a in pcap_arts)
+
+    # 2. STIX 2.1 attack-pattern + indicates relationship graph
+    stix_str = generate_stix_bundle(
+        [
+            ForensicArtifact(
+                timestamp="2026-08-19T12:00:00Z",
+                source_type="SIGMA_MATCH",
+                host="WKSTN-1",
+                details="Detected encoded PowerShell (MITRE: T1059.001)",
+                ioc_detected="198.51.100.77",
+            )
+        ],
+        "Execution via T1059.001",
+    )
+    stix_obj = json.loads(stix_str)
+    types_in_stix = {o["type"] for o in stix_obj["objects"]}
+    assert {"report", "indicator", "attack-pattern", "relationship"}.issubset(types_in_stix)
+
+    # 3. Archived case Re-Enrich, Re-Analyze, Multi-Host SSH Batch, & WAL Backup/Restore
+    data_dir = tmp_path / "data"
+    custom_dir = data_dir / "custom_rules" / "sigma"
+    custom_dir.mkdir(parents=True)
+    (custom_dir / "demo.yml").write_text("title: Demo\n")
+    test_db = str(data_dir / "sentinel.db")
+
+    with patch.object(case_manager, "DB_PATH", test_db):
+        case_manager.init_db()
+        threat_intel.init_intel_tables()
+        threat_intel.import_offline_feed("TestFeed", "203.0.113.99,C2_Server,95", fmt="csv")
+
+        cid = case_manager.create_case("llama3.1")
+        case_manager.update_case(cid, {
+            "artifacts": [
+                ForensicArtifact(
+                    timestamp="2026-08-19T10:00:00Z",
+                    source_type="PCAP_C2_BEACON",
+                    host="WKSTN-1",
+                    details="Beacon to 203.0.113.99",
+                    ioc_detected="203.0.113.99",
+                )
+            ],
+            "report": "Fast Triage only",
+        })
+        client = TestClient(app)
+
+        enr = client.post(f"/api/v1/cases/{cid}/enrich", json={})
+        assert enr.status_code == 200 and enr.json()["enriched_count"] >= 1
+        assert enr.json()["threat_intel"]["203.0.113.99"]["offline_feeds"][0]["feed_name"] == "TestFeed"
+
+        with patch("src.api._enqueue_analysis") as mock_q:
+            rea = client.post(f"/api/v1/cases/{cid}/reanalyze", json={"llm_model": "llama3.1"})
+            assert rea.status_code == 200
+            assert rea.json()["source_case_id"] == cid and mock_q.call_count == 1
+            assert mock_q.call_args.kwargs.get("fast_mode") is False
+
+        def fake_ssh_one(host: str, **kwargs):
+            return {
+                "target_host": host,
+                "remote_os": "Linux",
+                "hostname": host,
+                "collected_at": "2026-08-19T12:00:00Z",
+                "artifacts": [
+                    ForensicArtifact(timestamp="2026-08-19T12:00:00Z", source_type="HOST_PROCESS", host=host, user="root", details="PID 1 init"),
+                ],
+                "sources": {"processes": 1, "network_sockets": 0, "auth_security_logs": 0, "sigma_matches": 0},
+                "warnings": [],
+            }
+
+        with patch("src.collectors.ssh_collector.collect_remote_ssh_telemetry", side_effect=fake_ssh_one):
+            batch_r = client.post(
+                "/api/v1/collect/ssh/batch",
+                json={"hosts": ["web-01", "web-02"], "username": "ubuntu", "password": "pw", "auto_investigate": False},
+            )
+            assert batch_r.status_code == 200
+            bdata = batch_r.json()
+            assert bdata["artifacts_count"] == 2 and len(bdata["host_results"]) == 2
+
+        bkp_zip = tmp_path / "bkp.zip"
+        bres = sentinel_backup.create_backup(data_dir=str(data_dir), out_zip=str(bkp_zip))
+        assert bkp_zip.is_file() and bres["files_archived"] >= 2
+
+        restored_dir = tmp_path / "restored_data"
+        rres = sentinel_backup.restore_backup(in_zip=str(bkp_zip), data_dir=str(restored_dir))
+        assert rres["verified"] is True and (restored_dir / "sentinel.db").is_file()
+        assert (restored_dir / "custom_rules" / "sigma" / "demo.yml").is_file()

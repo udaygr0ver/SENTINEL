@@ -32,8 +32,8 @@ src/
 │   ├── cloud_sso.py              # Local SSO session discovery & AWS/Azure/GCP Device-Code SSO flows
 │   ├── host_scraper.py           # Cross-platform process, socket, auth log scraper & shared Windows parsers
 │   ├── live_ingest.py            # Webhook normalizer, CEF/LEEF parser, SQLite live_events + burst escalation, Syslog UDP (`:5140`) & TCP (`:5141`)
-│   ├── scheduler.py              # Persistent SQLite ScheduleMonitor & on-demand runner
-│   ├── ssh_collector.py          # Paramiko SSH acquisition & verified containment execution, SHA-256 fingerprint pinning & RejectPolicy
+│   ├── scheduler.py              # Persistent SQLite ScheduleMonitor, pause/resume & webhook alert notifications
+│   ├── ssh_collector.py          # Single & parallel batch Paramiko SSH acquisition, verified containment, SHA-256 pinning & RejectPolicy
 │   ├── watch_folder.py           # SHA-256 deduplicated drop-folder poller & CLI daemon
 │   └── winrm_collector.py        # Agentless Windows WinRM WS-Management SOAP telemetry collector
 ├── db/
@@ -58,14 +58,14 @@ src/
 │   ├── evtx_parser.py            # Windows Security, PowerShell & Sysmon EVTX XML parser
 │   ├── linux_parser.py           # Linux auditd & syslog/auth.log parser (`parse_linux_log_text`)
 │   ├── mem_parser.py             # Volatility 3 Windows & Linux RAM plugin wrapper
-│   ├── pcap_parser.py            # Streaming Scapy PCAP/PCAPNG, TLS SNI/JA3, lateral port & C2 jitter parser
+│   ├── pcap_parser.py            # Streaming Scapy PCAP/PCAPNG, TLS SNI/JA3/JA3S, HTTP dropper carving, lateral port & C2 jitter parser
 │   ├── sigma_scanner.py          # YAML Sigma evaluator (built-in + writable data/custom_rules/sigma/)
 │   └── yara_scanner.py           # File & in-memory YARA scanner (built-in + writable data/custom_rules/yara/)
 ├── reporting/
 │   ├── custody_exporter.py       # Chain-of-Custody ZIP & SARIF 2.1.0 exporter (HTML/MD/CSV/JSONL/STIX/SARIF + MANIFEST.sha256)
 │   ├── graph_viz.py              # Relationship graph builder
 │   ├── soar_dispatcher.py        # HitL SOAR webhook (Jira/Slack/Teams/TheHive) & allowlist-guarded remote SSH containment dispatcher
-│   ├── stix_exporter.py          # OASIS STIX 2.1 bundle & TAXII 2.1 feed exporter
+│   ├── stix_exporter.py          # OASIS STIX 2.1 bundle (`indicator`/`attack-pattern`/`relationship`) & TAXII 2.1 feed exporter
 │   └── timeline_viz.py           # Timeline helpers
 ├── api.py                        # FastAPI REST/SSE/TAXII/Prometheus/HTTP-MCP backend (RBAC, rate/upload limits, rule studio)
 ├── ui_server.py                  # Production SPA static server & SSE/TAXII/Metrics/API reverse proxy (:8501)

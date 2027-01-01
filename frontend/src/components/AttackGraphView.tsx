@@ -61,6 +61,8 @@ const EDGE_LABELS: Record<string, string> = {
   EVTX_SYSMON_22: 'Sysmon DNS',
   PCAP_LATERAL: 'Lateral Move',
   PCAP_TLS_SNI: 'TLS SNI/JA3',
+  PCAP_TLS_JA3S: 'TLS JA3S',
+  PCAP_PAYLOAD_DROP: 'Payload Drop',
   EML_SPOOF: 'Sender Spoof',
   EML_PHISH_LINK: 'Deceptive Link',
   MEM_CMDLINE: 'RAM Cmdline',

@@ -22,6 +22,7 @@ import type {
   KBStats,
   LiveScrapeResponse,
   OfflineFeedSummary,
+  SSHBatchCollectPayload,
   SSHCollectPayload,
   SSHCollectResponse,
   ScheduleJob,
@@ -190,6 +191,26 @@ export const api = {
   searchIocs: (query: string, limit = 50) =>
     jsonFetch<IocSearchResponse>(`/api/v1/iocs/search?q=${encodeURIComponent(query)}&limit=${limit}`),
 
+  reanalyzeCase: (caseId: string, llmModel?: string, vtKey = '', abuseKey = '') =>
+    jsonFetch<{ status: string; case_id: string; source_case_id: string; llm_model: string }>(
+      `/api/v1/cases/${encodeURIComponent(caseId)}/reanalyze`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ llm_model: llmModel, vt_key: vtKey, abuse_key: abuseKey }),
+      },
+    ),
+
+  enrichCase: (caseId: string, vtKey = '', abuseKey = '') =>
+    jsonFetch<{ case_id: string; enriched_count: number; threat_intel: Record<string, unknown> }>(
+      `/api/v1/cases/${encodeURIComponent(caseId)}/enrich`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ vt_key: vtKey, abuse_key: abuseKey }),
+      },
+    ),
+
   getKbStatus: () => jsonFetch<KBStats>('/api/v1/kb/status'),
 
   ingestKbBundle: async (file: File) => {
@@ -302,6 +323,13 @@ export const api = {
 
   collectRemoteSsh: (payload: SSHCollectPayload) =>
     jsonFetch<SSHCollectResponse>('/api/v1/collect/ssh', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
+  collectRemoteSshBatch: (payload: SSHBatchCollectPayload) =>
+    jsonFetch<SSHCollectResponse>('/api/v1/collect/ssh/batch', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),

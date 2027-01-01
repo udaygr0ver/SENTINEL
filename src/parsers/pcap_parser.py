@@ -107,6 +107,55 @@ def _extract_tls_client_hello(raw_bytes: bytes) -> tuple[str | None, str | None]
         return None, None
 
 
+def _extract_tls_server_hello(raw_bytes: bytes) -> str | None:
+    """Parse raw TLS ServerHello bytes to compute the JA3S server fingerprint hash."""
+    if len(raw_bytes) < 44 or raw_bytes[0] != 0x16 or raw_bytes[5] != 0x02:
+        return None
+    try:
+        server_ver = struct.unpack("!H", raw_bytes[9:11])[0]
+        pos = 43
+        if pos >= len(raw_bytes):
+            return None
+        sess_len = raw_bytes[pos]
+        pos += 1 + sess_len
+        if pos + 3 > len(raw_bytes):
+            return None
+        cipher = struct.unpack("!H", raw_bytes[pos : pos + 2])[0]
+        pos += 3  # cipher(2) + compression(1)
+        exts: list[str] = []
+        if pos + 2 <= len(raw_bytes):
+            ext_total = struct.unpack("!H", raw_bytes[pos : pos + 2])[0]
+            pos += 2
+            end_ext = min(pos + ext_total, len(raw_bytes))
+            while pos + 4 <= end_ext:
+                etype, elen = struct.unpack("!HH", raw_bytes[pos : pos + 4])
+                pos += 4 + elen
+                if etype not in _GREASE_VALUES:
+                    exts.append(str(etype))
+        ja3s_raw = f"{server_ver},{cipher},{'-'.join(exts)}"
+        return hashlib.md5(ja3s_raw.encode("ascii")).hexdigest()
+    except Exception:
+        return None
+
+
+def _detect_http_payload_drop(raw_load: bytes) -> tuple[str, str] | None:
+    """Detect cleartext PE/ELF executables or encoded PowerShell scripts in HTTP payloads."""
+    body = raw_load
+    if b"\r\n\r\n" in raw_load:
+        _, body = raw_load.split(b"\r\n\r\n", 1)
+    if len(body) < 12:
+        return None
+    sha256 = hashlib.sha256(body).hexdigest()
+    if body.startswith(b"MZ") and b"PE\x00\x00" in body[:512]:
+        return "PE_EXECUTABLE", sha256
+    if body.startswith(b"\x7fELF"):
+        return "ELF_BINARY", sha256
+    lower = body[:2048].lower()
+    if any(tok in lower for tok in (b"downloadstring", b"frombase64string", b"invoke-expression", b"powershell -enc")):
+        return "POWERSHELL_SCRIPT", sha256
+    return None
+
+
 def parse_pcap(file_path: str, max_packets: int | None = None) -> list[ForensicArtifact]:
     """Streams PCAP/PCAPNG packets in O(1) memory for DNS tunneling, HTTP, TLS SNI/JA3, lateral ports, and C2 beacons."""
     artifacts: list[ForensicArtifact] = []
@@ -168,7 +217,20 @@ def parse_pcap(file_path: str, max_packets: int | None = None) -> list[ForensicA
 
                     if pkt.haslayer(Raw):
                         raw_load = bytes(pkt[Raw].load)
-                        if (dport in (80, 8080) or sport in (80, 8080)):
+                        if dport in (80, 8080) or sport in (80, 8080):
+                            drop_hit = _detect_http_payload_drop(raw_load)
+                            if drop_hit:
+                                kind_lbl, payload_sha256 = drop_hit
+                                artifacts.append(
+                                    ForensicArtifact(
+                                        timestamp=dt_iso,
+                                        source_type="PCAP_PAYLOAD_DROP",
+                                        host=ip_dst if sport in (80, 8080) else ip_src,
+                                        user="NETWORK",
+                                        details=f"HTTP Payload Drop Detected ({kind_lbl}) {ip_src}:{sport} -> {ip_dst}:{dport} | SHA256={payload_sha256}",
+                                        ioc_detected=payload_sha256,
+                                    )
+                                )
                             payload = raw_load.decode("utf-8", errors="ignore")
                             if "HTTP" in payload:
                                 first_line = payload.split("\r\n")[0]
@@ -196,6 +258,19 @@ def parse_pcap(file_path: str, max_packets: int | None = None) -> list[ForensicA
                                         user="NETWORK",
                                         details=f"TLS ClientHello -> {ip_dst}:{dport} | SNI: {sni or 'N/A'} | JA3: {ja3 or 'N/A'}",
                                         ioc_detected=sni or ip_dst,
+                                    )
+                                )
+                        elif sport in (443, 8443):
+                            ja3s = _extract_tls_server_hello(raw_load)
+                            if ja3s:
+                                artifacts.append(
+                                    ForensicArtifact(
+                                        timestamp=dt_iso,
+                                        source_type="PCAP_TLS_JA3S",
+                                        host=ip_src,
+                                        user="NETWORK",
+                                        details=f"TLS ServerHello {ip_src}:{sport} -> {ip_dst} | JA3S: {ja3s}",
+                                        ioc_detected=ip_src,
                                     )
                                 )
 

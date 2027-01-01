@@ -917,8 +917,8 @@
 <p>Drag and drop <code>.evtx</code>, <code>.pcap</code>, <code>.pcapng</code>, <code>.cap</code>, <code>.raw</code>, <code>.mem</code>, <code>.vmem</code>, <code>.eml</code>, <code>.log</code>, <code>.audit</code>, <code>.json</code>, <code>.jsonl</code>, <code>.csv</code>, or <code>.zip</code> bundles (including Kubernetes API Audit, Zeek JSON, Okta/M365/GitHub IdP, Multi-Cloud logs, and firewall CSVs), optionally enable <strong>Fast Deterministic Triage (0-LLM)</strong> for sub-second non-LLM triage, and click <strong>Run Investigation</strong>.</p>
 <h4 id="b-remote-device-ssh-winrm">B. Remote Device (SSH / WinRM)</h4>
 <p>Acquire live process, network socket, and OS authentication telemetry from remote Linux, macOS, or Windows endpoints:
-* <strong>Linux / macOS via SSH:</strong>
-  * <strong>Auth Methods:</strong> <strong>Upload SSH Key (Default)</strong> writes <code>.pem</code>/<code>.key</code>/<code>id_ed25519</code> into <code>0600</code> temp storage, zero-overwrites, and deletes immediately in <code>finally</code> (<code>POST /api/v1/collect/ssh/upload</code>); also supports <strong>Password</strong>, <strong>Paste PEM Key</strong>, or <strong>Local SSH Agent</strong>.
+* <strong>Linux / macOS via SSH (Single Host or Multi-Host Batch Sweep):</strong>
+  * <strong>Auth Methods:</strong> <strong>Upload SSH Key (Default)</strong> writes <code>.pem</code>/<code>.key</code>/<code>id_ed25519</code> into <code>0600</code> temp storage, zero-overwrites, and deletes immediately in <code>finally</code> (<code>POST /api/v1/collect/ssh/upload</code>); also supports <strong>Password</strong>, <strong>Paste PEM Key</strong>, or <strong>Local SSH Agent</strong>. Enable <strong>Multi-Host Batch Sweep</strong> (<code>POST /api/v1/collect/ssh/batch</code>) to sweep up to 20 comma/newline-separated hosts in parallel.
   * <strong>Host-Key Verification:</strong> Supply an optional <strong>Expected Host SHA-256 Fingerprint</strong> (<code>SHA256:...</code>) and/or enable <strong>Enforce strict <code>known_hosts</code> validation (<code>RejectPolicy</code>)</strong> to block MITM connections.
   * <strong>Collected Telemetry:</strong> Processes (<code>ps -eo pid,user,command</code>), sockets (<code>lsof -i -n -P</code> / <code>ss -tupna</code> / <code>netstat -tunap</code>), and OS logs (Linux <code>auth.log</code>, <code>secure</code>, <code>syslog</code>, <code>audit.log</code>, <code>journalctl</code>; or macOS Unified Log via <strong>macOS Lookback (min)</strong>).
 * <strong>Windows via WinRM (<code>WS-Management SOAP</code>):</strong>
@@ -963,7 +963,7 @@
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Threat Intel</strong></td>
-<td style="text-align: left;">Matches from <strong>Air-Gapped Offline Threat Feeds</strong> alongside SQLite-cached opt-in VirusTotal and AbuseIPDB scores.</td>
+<td style="text-align: left;">Matches from <strong>Air-Gapped Offline Threat Feeds</strong> alongside SQLite-cached opt-in VirusTotal and AbuseIPDB scores with on-demand <strong>Re-Enrich Threat Intel</strong> refresh (<code>POST /api/v1/cases/{id}/enrich</code>).</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>SOAR Remediation</strong></td>
@@ -1030,6 +1030,11 @@
 <td style="text-align: left;"><code>POST</code></td>
 <td style="text-align: left;"><code>/api/v1/collect/ssh</code></td>
 <td style="text-align: left;">Remote SSH collection via Password, PEM key, key path, or SSH agent (+ fingerprint pinning)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>POST</code></td>
+<td style="text-align: left;"><code>/api/v1/collect/ssh/batch</code></td>
+<td style="text-align: left;">Parallel Multi-Host SSH Sweep across up to 20 Linux/macOS targets</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>POST</code></td>
@@ -1165,6 +1170,16 @@
 <td style="text-align: left;"><code>POST</code></td>
 <td style="text-align: left;"><code>/api/v1/cases/{case_id}/ask</code></td>
 <td style="text-align: left;">Query multi-turn grounded <strong>Ask SENTINEL</strong> Copilot against case evidence</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>POST</code></td>
+<td style="text-align: left;"><code>/api/v1/cases/{case_id}/reanalyze</code></td>
+<td style="text-align: left;">Promote a fast-triage or archived case into a full 10-node LangGraph LLM run</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>POST</code></td>
+<td style="text-align: left;"><code>/api/v1/cases/{case_id}/enrich</code></td>
+<td style="text-align: left;">Re-enrich archived case IOCs against offline feeds &amp; VT/AbuseIPDB</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>POST</code></td>

@@ -45,7 +45,9 @@ export const RemoteAcquisitionPanel: React.FC<RemoteAcquisitionPanelProps> = ({
   // Remote OS transport mode (SSH vs WinRM)
   const [remoteTransport, setRemoteTransport] = useState<'ssh' | 'winrm'>('ssh');
   // SSH form state
+  const [sshBatchMode, setSshBatchMode] = useState(false);
   const [sshHost, setSshHost] = useState('');
+  const [sshBatchHosts, setSshBatchHosts] = useState('');
   const [sshPort, setSshPort] = useState(22);
   const [sshUser, setSshUser] = useState('ubuntu');
   const [sshAuthType, setSshAuthType] = useState<'upload_key' | 'password' | 'private_key' | 'agent'>('upload_key');
@@ -292,31 +294,22 @@ export const RemoteAcquisitionPanel: React.FC<RemoteAcquisitionPanelProps> = ({
     }
     setBusy(true);
     try {
-      const res =
-        sshAuthType === 'upload_key' && sshKeyFile
-          ? await api.collectRemoteSshWithKeyFile({
-              host: sshHost,
-              port: sshPort,
-              username: sshUser,
-              keyFile: sshKeyFile,
-              keyPassphrase: sshKeyPassphrase || undefined,
-              includeProcesses: sshProcs,
-              includeSockets: sshSockets,
-              includeLogs: sshLogs,
-              logMinutes: sshLogMinutes,
-              customLogPath: sshCustomLog.trim() || undefined,
-              expectedHostFingerprint: sshFingerprint.trim() || undefined,
-              strictHostKey: sshStrictHostKey,
-              autoInvestigate: sshAi,
-              llmModel,
-            })
-          : await api.collectRemoteSsh({
-              host: sshHost,
+      const res = sshBatchMode
+        ? await (async () => {
+            const hostList = sshBatchHosts
+              .split(/[\n,]+/)
+              .map((h) => h.trim())
+              .filter(Boolean);
+            const uploadedPem =
+              sshAuthType === 'upload_key' && sshKeyFile ? await sshKeyFile.text() : undefined;
+            return api.collectRemoteSshBatch({
+              hosts: hostList,
               port: sshPort,
               username: sshUser,
               password: sshAuthType === 'password' ? sshPassword : undefined,
-              private_key_pem: sshAuthType === 'private_key' ? sshPrivateKey : undefined,
-              key_passphrase: sshAuthType === 'private_key' ? (sshKeyPassphrase || undefined) : undefined,
+              private_key_pem:
+                sshAuthType === 'private_key' ? sshPrivateKey : uploadedPem,
+              key_passphrase: sshKeyPassphrase || undefined,
               include_processes: sshProcs,
               include_sockets: sshSockets,
               include_logs: sshLogs,
@@ -327,6 +320,41 @@ export const RemoteAcquisitionPanel: React.FC<RemoteAcquisitionPanelProps> = ({
               auto_investigate: sshAi,
               llm_model: llmModel,
             });
+          })()
+        : sshAuthType === 'upload_key' && sshKeyFile
+        ? await api.collectRemoteSshWithKeyFile({
+            host: sshHost,
+            port: sshPort,
+            username: sshUser,
+            keyFile: sshKeyFile,
+            keyPassphrase: sshKeyPassphrase || undefined,
+            includeProcesses: sshProcs,
+            includeSockets: sshSockets,
+            includeLogs: sshLogs,
+            logMinutes: sshLogMinutes,
+            customLogPath: sshCustomLog.trim() || undefined,
+            expectedHostFingerprint: sshFingerprint.trim() || undefined,
+            strictHostKey: sshStrictHostKey,
+            autoInvestigate: sshAi,
+            llmModel,
+          })
+        : await api.collectRemoteSsh({
+            host: sshHost,
+            port: sshPort,
+            username: sshUser,
+            password: sshAuthType === 'password' ? sshPassword : undefined,
+            private_key_pem: sshAuthType === 'private_key' ? sshPrivateKey : undefined,
+            key_passphrase: sshAuthType === 'private_key' ? sshKeyPassphrase || undefined : undefined,
+            include_processes: sshProcs,
+            include_sockets: sshSockets,
+            include_logs: sshLogs,
+            log_minutes: sshLogMinutes,
+            custom_log_path: sshCustomLog.trim() || undefined,
+            expected_host_fingerprint: sshFingerprint.trim() || undefined,
+            strict_host_key: sshStrictHostKey,
+            auto_investigate: sshAi,
+            llm_model: llmModel,
+          });
       setStatusMsg(
         `Collected ${res.artifacts_count} artifacts from ${res.hostname} (${res.remote_os}) — Processes: ${res.sources.processes}, Sockets: ${res.sources.network_sockets}, Auth Logs: ${res.sources.auth_security_logs}, Sigma Hits: ${res.sources.sigma_matches}` +
           (res.warnings.length ? ` | Notes: ${res.warnings.join('; ')}` : ''),
@@ -469,7 +497,7 @@ export const RemoteAcquisitionPanel: React.FC<RemoteAcquisitionPanelProps> = ({
           </span>
         </div>
 
-        <div style={{ display: 'flex', gap: '8px' }}>
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
           <button
             type="button"
             className={`btn btn-sm ${remoteTransport === 'ssh' ? 'btn-primary' : ''}`}
@@ -484,6 +512,16 @@ export const RemoteAcquisitionPanel: React.FC<RemoteAcquisitionPanelProps> = ({
           >
             WinRM (Remote Windows)
           </button>
+          {remoteTransport === 'ssh' && (
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', cursor: 'pointer', marginLeft: '8px' }}>
+              <input
+                type="checkbox"
+                checked={sshBatchMode}
+                onChange={(e) => setSshBatchMode(e.target.checked)}
+              />
+              Multi-Host Batch Sweep
+            </label>
+          )}
         </div>
 
         {remoteTransport === 'winrm' ? (
@@ -523,8 +561,21 @@ export const RemoteAcquisitionPanel: React.FC<RemoteAcquisitionPanelProps> = ({
           <>
             <div style={{ display: 'grid', gridTemplateColumns: '2fr 90px 1.2fr 1.2fr', gap: '10px' }}>
           <div>
-            <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Target Host / IP</label>
-            <input className="input mono" required placeholder="e.g. 192.168.1.45 or web-01.local" value={sshHost} onChange={(e) => setSshHost(e.target.value)} />
+            <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>
+              {sshBatchMode ? 'Target Hosts (comma/newline separated)' : 'Target Host / IP'}
+            </label>
+            {sshBatchMode ? (
+              <textarea
+                className="input mono"
+                rows={2}
+                required
+                placeholder="web-01.corp, web-02.corp, 10.0.1.25"
+                value={sshBatchHosts}
+                onChange={(e) => setSshBatchHosts(e.target.value)}
+              />
+            ) : (
+              <input className="input mono" required placeholder="e.g. 192.168.1.45 or web-01.local" value={sshHost} onChange={(e) => setSshHost(e.target.value)} />
+            )}
           </div>
           <div>
             <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Port</label>

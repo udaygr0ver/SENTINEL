@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import io
 import os
@@ -313,4 +314,98 @@ def collect_remote_ssh_telemetry(
         "artifacts": all_artifacts,
         "sources": sources,
         "warnings": warnings,
+    }
+
+
+def collect_remote_ssh_batch(
+    hosts: list[str],
+    username: str,
+    port: int = 22,
+    password: str | None = None,
+    key_path: str | None = None,
+    private_key_pem: str | None = None,
+    key_passphrase: str | None = None,
+    include_processes: bool = True,
+    include_sockets: bool = True,
+    include_logs: bool = True,
+    log_minutes: int = 15,
+    custom_log_path: str | None = None,
+    expected_host_fingerprint: str | None = None,
+    strict_host_key: bool = False,
+    timeout: int = 12,
+    max_workers: int = 5,
+) -> dict[str, Any]:
+    """Sweep up to 20 remote hosts in parallel over verified SSH and merge telemetry cleanly."""
+    cleaned_hosts: list[str] = []
+    seen: set[str] = set()
+    for raw_h in hosts:
+        h = str(raw_h or "").strip()
+        if h and h not in seen:
+            seen.add(h)
+            cleaned_hosts.append(h)
+    if not cleaned_hosts:
+        raise ValueError("Provide at least one target hostname or IP.")
+    cleaned_hosts = cleaned_hosts[:20]
+
+    def _collect_one(target: str) -> dict[str, Any]:
+        return collect_remote_ssh_telemetry(
+            host=target,
+            username=username,
+            port=port,
+            password=password,
+            key_path=key_path,
+            private_key_pem=private_key_pem,
+            key_passphrase=key_passphrase,
+            include_processes=include_processes,
+            include_sockets=include_sockets,
+            include_logs=include_logs,
+            log_minutes=log_minutes,
+            custom_log_path=custom_log_path,
+            expected_host_fingerprint=expected_host_fingerprint,
+            strict_host_key=strict_host_key,
+            timeout=timeout,
+        )
+
+    merged_artifacts: list[ForensicArtifact] = []
+    merged_sources: dict[str, int] = {"processes": 0, "network_sockets": 0, "auth_security_logs": 0, "sigma_matches": 0}
+    warnings: list[str] = []
+    host_results: list[dict[str, Any]] = []
+
+    with ThreadPoolExecutor(max_workers=min(max_workers, len(cleaned_hosts))) as pool:
+        futs = {h: pool.submit(_collect_one, h) for h in cleaned_hosts}
+        for h, fut in futs.items():
+            try:
+                res = fut.result()
+                non_sigma = [a for a in res["artifacts"] if a.source_type != "SIGMA_MATCH"]
+                merged_artifacts.extend(non_sigma)
+                for k in ("processes", "network_sockets", "auth_security_logs"):
+                    merged_sources[k] += int(res["sources"].get(k) or 0)
+                warnings.extend(f"[{h}] {w}" for w in res.get("warnings") or [])
+                host_results.append({
+                    "host": h,
+                    "hostname": res["hostname"],
+                    "status": "ok",
+                    "artifacts_count": len(res["artifacts"]),
+                })
+            except Exception as exc:
+                warnings.append(f"[{h}] failed: {exc}")
+                host_results.append({"host": h, "hostname": h, "status": "error", "error": str(exc), "artifacts_count": 0})
+
+    sigma_hits = scan_artifacts_with_sigma(merged_artifacts)
+    merged_artifacts.extend(sigma_hits)
+    merged_sources["sigma_matches"] = len(sigma_hits)
+
+    ok_count = sum(1 for r in host_results if r["status"] == "ok")
+    if ok_count == 0:
+        raise RuntimeError(f"All {len(cleaned_hosts)} SSH host(s) failed: {'; '.join(warnings)}")
+
+    return {
+        "target_host": f"batch({len(cleaned_hosts)})",
+        "remote_os": "Multi-Host SSH",
+        "hostname": f"{ok_count}/{len(cleaned_hosts)} hosts",
+        "collected_at": utc_now_iso(),
+        "artifacts": merged_artifacts,
+        "sources": merged_sources,
+        "warnings": warnings,
+        "host_results": host_results,
     }

@@ -834,8 +834,8 @@
 <a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>│   ├── cloud_sso.py              # Local SSO session discovery &amp; AWS/Azure/GCP Device-Code SSO flows
 <a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a>│   ├── host_scraper.py           # Cross-platform process, socket, auth log scraper &amp; shared Windows parsers
 <a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a>│   ├── live_ingest.py            # Webhook normalizer, CEF/LEEF parser, SQLite live_events + burst escalation, Syslog UDP (`:5140`) &amp; TCP (`:5141`)
-<a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>│   ├── scheduler.py              # Persistent SQLite ScheduleMonitor &amp; on-demand runner
-<a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>│   ├── ssh_collector.py          # Paramiko SSH acquisition &amp; verified containment execution, SHA-256 fingerprint pinning &amp; RejectPolicy
+<a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a>│   ├── scheduler.py              # Persistent SQLite ScheduleMonitor, pause/resume &amp; webhook alert notifications
+<a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a>│   ├── ssh_collector.py          # Single &amp; parallel batch Paramiko SSH acquisition, verified containment, SHA-256 pinning &amp; RejectPolicy
 <a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a>│   ├── watch_folder.py           # SHA-256 deduplicated drop-folder poller &amp; CLI daemon
 <a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a>│   └── winrm_collector.py        # Agentless Windows WinRM WS-Management SOAP telemetry collector
 <a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a>├── db/
@@ -860,14 +860,14 @@
 <a id="__codelineno-0-49" name="__codelineno-0-49" href="#__codelineno-0-49"></a>│   ├── evtx_parser.py            # Windows Security, PowerShell &amp; Sysmon EVTX XML parser
 <a id="__codelineno-0-50" name="__codelineno-0-50" href="#__codelineno-0-50"></a>│   ├── linux_parser.py           # Linux auditd &amp; syslog/auth.log parser (`parse_linux_log_text`)
 <a id="__codelineno-0-51" name="__codelineno-0-51" href="#__codelineno-0-51"></a>│   ├── mem_parser.py             # Volatility 3 Windows &amp; Linux RAM plugin wrapper
-<a id="__codelineno-0-52" name="__codelineno-0-52" href="#__codelineno-0-52"></a>│   ├── pcap_parser.py            # Streaming Scapy PCAP/PCAPNG, TLS SNI/JA3, lateral port &amp; C2 jitter parser
+<a id="__codelineno-0-52" name="__codelineno-0-52" href="#__codelineno-0-52"></a>│   ├── pcap_parser.py            # Streaming Scapy PCAP/PCAPNG, TLS SNI/JA3/JA3S, HTTP dropper carving, lateral port &amp; C2 jitter parser
 <a id="__codelineno-0-53" name="__codelineno-0-53" href="#__codelineno-0-53"></a>│   ├── sigma_scanner.py          # YAML Sigma evaluator (built-in + writable data/custom_rules/sigma/)
 <a id="__codelineno-0-54" name="__codelineno-0-54" href="#__codelineno-0-54"></a>│   └── yara_scanner.py           # File &amp; in-memory YARA scanner (built-in + writable data/custom_rules/yara/)
 <a id="__codelineno-0-55" name="__codelineno-0-55" href="#__codelineno-0-55"></a>├── reporting/
 <a id="__codelineno-0-56" name="__codelineno-0-56" href="#__codelineno-0-56"></a>│   ├── custody_exporter.py       # Chain-of-Custody ZIP &amp; SARIF 2.1.0 exporter (HTML/MD/CSV/JSONL/STIX/SARIF + MANIFEST.sha256)
 <a id="__codelineno-0-57" name="__codelineno-0-57" href="#__codelineno-0-57"></a>│   ├── graph_viz.py              # Relationship graph builder
 <a id="__codelineno-0-58" name="__codelineno-0-58" href="#__codelineno-0-58"></a>│   ├── soar_dispatcher.py        # HitL SOAR webhook (Jira/Slack/Teams/TheHive) &amp; allowlist-guarded remote SSH containment dispatcher
-<a id="__codelineno-0-59" name="__codelineno-0-59" href="#__codelineno-0-59"></a>│   ├── stix_exporter.py          # OASIS STIX 2.1 bundle &amp; TAXII 2.1 feed exporter
+<a id="__codelineno-0-59" name="__codelineno-0-59" href="#__codelineno-0-59"></a>│   ├── stix_exporter.py          # OASIS STIX 2.1 bundle (`indicator`/`attack-pattern`/`relationship`) &amp; TAXII 2.1 feed exporter
 <a id="__codelineno-0-60" name="__codelineno-0-60" href="#__codelineno-0-60"></a>│   └── timeline_viz.py           # Timeline helpers
 <a id="__codelineno-0-61" name="__codelineno-0-61" href="#__codelineno-0-61"></a>├── api.py                        # FastAPI REST/SSE/TAXII/Prometheus/HTTP-MCP backend (RBAC, rate/upload limits, rule studio)
 <a id="__codelineno-0-62" name="__codelineno-0-62" href="#__codelineno-0-62"></a>├── ui_server.py                  # Production SPA static server &amp; SSE/TAXII/Metrics/API reverse proxy (:8501)

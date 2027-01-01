@@ -4,8 +4,11 @@ import ipaddress
 import json
 import re
 import uuid
+from typing import Any
 
 from src.schema import utc_now_iso
+
+_TTP_RE = re.compile(r"T\d{4}(?:\.\d{3})?")
 
 
 def _build_stix_pattern(ioc: str) -> tuple[str, str]:
@@ -35,7 +38,7 @@ def _build_stix_pattern(ioc: str) -> tuple[str, str]:
 
 
 def generate_stix_bundle(enriched_data, report_text):
-    """Generates a STIX 2.1 JSON bundle from the findings."""
+    """Generates a STIX 2.1 JSON bundle with indicators, attack-patterns, and indicates relationships."""
     now_iso = utc_now_iso()
     objects = []
 
@@ -52,8 +55,16 @@ def generate_stix_bundle(enriched_data, report_text):
         "object_refs": [],
     }
 
+    observed_ttps: set[str] = set(_TTP_RE.findall(report_text or ""))
     seen_iocs = set()
+    indicator_ids: list[str] = []
+
     for artifact in enriched_data:
+        det = str(getattr(artifact, "details", "") or "")
+        src = str(getattr(artifact, "source_type", "") or "")
+        if "MITRE:" in det or src.startswith(("SIGMA_", "YARA_", "EVTX_", "PCAP_LATERAL")):
+            observed_ttps.update(_TTP_RE.findall(det))
+
         ioc = artifact.ioc_detected
         if not ioc or ioc in seen_iocs:
             continue
@@ -73,7 +84,38 @@ def generate_stix_bundle(enriched_data, report_text):
             "valid_from": now_iso,
         }
         objects.append(indicator)
+        indicator_ids.append(indicator_id)
         report_obj["object_refs"].append(indicator_id)
+
+    attack_pattern_ids: list[str] = []
+    for ttp in sorted(observed_ttps):
+        ap_id = f"attack-pattern--{uuid.uuid5(uuid.NAMESPACE_URL, f'mitre:{ttp}')}"
+        attack_pattern_ids.append(ap_id)
+        objects.append({
+            "type": "attack-pattern",
+            "id": ap_id,
+            "spec_version": "2.1",
+            "created": now_iso,
+            "modified": now_iso,
+            "name": f"MITRE ATT&CK {ttp}",
+            "external_references": [{"source_name": "mitre-attack", "external_id": ttp}],
+        })
+        report_obj["object_refs"].append(ap_id)
+
+    for ind_id in indicator_ids[:15]:
+        for ap_id in attack_pattern_ids[:10]:
+            rel_id = f"relationship--{uuid.uuid4()}"
+            objects.append({
+                "type": "relationship",
+                "id": rel_id,
+                "spec_version": "2.1",
+                "created": now_iso,
+                "modified": now_iso,
+                "relationship_type": "indicates",
+                "source_ref": ind_id,
+                "target_ref": ap_id,
+            })
+            report_obj["object_refs"].append(rel_id)
 
     objects.append(report_obj)
 

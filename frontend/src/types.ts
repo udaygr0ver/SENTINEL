@@ -237,6 +237,17 @@ export interface SSHCollectResponse {
   artifacts_count: number;
   artifacts: ForensicArtifact[];
   case_id?: string | null;
+  host_results?: Array<{
+    host: string;
+    hostname: string;
+    status: string;
+    artifacts_count: number;
+    error?: string;
+  }>;
+}
+
+export interface SSHBatchCollectPayload extends Omit<SSHCollectPayload, 'host'> {
+  hosts: string[];
 }
 
 export type CloudProviderId = 'aws' | 'azure' | 'gcp' | 'oci';

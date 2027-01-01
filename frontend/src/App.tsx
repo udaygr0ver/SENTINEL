@@ -627,7 +627,19 @@ export default function App() {
               </div>
             )}
 
-            {activeCase && <InvestigationResults activeCase={activeCase} onPivotIoc={handlePivotIoc} />}
+            {activeCase && (
+              <InvestigationResults
+                activeCase={activeCase}
+                onPivotIoc={handlePivotIoc}
+                vtKey={vtKey}
+                abuseKey={abuseKey}
+                onReanalyzed={(cid) => {
+                  setActiveCaseId(cid);
+                  setActiveCase(null);
+                  setNav('investigate');
+                }}
+              />
+            )}
           </div>
         )}
 
@@ -973,7 +985,19 @@ export default function App() {
               </div>
             )}
 
-            {archivedCase && <InvestigationResults activeCase={archivedCase} onPivotIoc={handlePivotIoc} />}
+            {archivedCase && (
+              <InvestigationResults
+                activeCase={archivedCase}
+                onPivotIoc={handlePivotIoc}
+                vtKey={vtKey}
+                abuseKey={abuseKey}
+                onReanalyzed={(cid) => {
+                  setActiveCaseId(cid);
+                  setActiveCase(null);
+                  setNav('investigate');
+                }}
+              />
+            )}
           </div>
           );
         })()}

@@ -100,7 +100,10 @@ function buildPrintableHtmlReport(
 export const InvestigationResults: React.FC<{
   activeCase: CaseDetail;
   onPivotIoc?: (ioc: string) => void;
-}> = ({ activeCase, onPivotIoc }) => {
+  onReanalyzed?: (newCaseId: string) => void;
+  vtKey?: string;
+  abuseKey?: string;
+}> = ({ activeCase, onPivotIoc, onReanalyzed, vtKey = '', abuseKey = '' }) => {
   const [tab, setTab] = useState<TabKey>('timeline');
   const [searchTerm, setSearchTerm] = useState('');
   const [onlyIocRows, setOnlyIocRows] = useState(false);
@@ -127,6 +130,10 @@ export const InvestigationResults: React.FC<{
   const [triageMsg, setTriageMsg] = useState('');
   const [triageErr, setTriageErr] = useState('');
   const [triageBusy, setTriageBusy] = useState(false);
+  const [localIntel, setLocalIntel] = useState<CaseDetail['threat_intel']>(activeCase.threat_intel || {});
+  const [enrichBusy, setEnrichBusy] = useState(false);
+  const [enrichMsg, setEnrichMsg] = useState('');
+  const [reanalyzeBusy, setReanalyzeBusy] = useState(false);
 
   useEffect(() => {
     setCopilotHistory([]);
@@ -135,7 +142,9 @@ export const InvestigationResults: React.FC<{
     setIocVerdicts(activeCase.ioc_verdicts || {});
     setTriageMsg('');
     setTriageErr('');
-  }, [activeCase.id, activeCase.notes, activeCase.ioc_verdicts]);
+    setLocalIntel(activeCase.threat_intel || {});
+    setEnrichMsg('');
+  }, [activeCase.id, activeCase.notes, activeCase.ioc_verdicts, activeCase.threat_intel]);
 
   const artifacts = activeCase.artifacts || [];
   const uniqueIocs = useMemo(
@@ -245,7 +254,7 @@ export const InvestigationResults: React.FC<{
   const reportText = activeCase.report || 'No report generated.';
   const remediationText = activeCase.remediation_plan || '';
   const huntText = activeCase.threat_hunt_queries || '';
-  const intelEntries = Object.entries(activeCase.threat_intel || {});
+  const intelEntries = Object.entries(localIntel || {});
 
   return (
     <div>
@@ -272,6 +281,27 @@ export const InvestigationResults: React.FC<{
             {activeCase.elapsed_label || activeCase.status}
             {activeCase.severity ? ` • ${activeCase.severity}` : ''}
           </div>
+          {isPersisted && onReanalyzed && artifacts.length > 0 && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              style={{ marginTop: '8px', fontSize: '0.72rem' }}
+              disabled={reanalyzeBusy}
+              onClick={async () => {
+                setReanalyzeBusy(true);
+                try {
+                  const res = await api.reanalyzeCase(activeCase.id, activeCase.llm_model, vtKey, abuseKey);
+                  onReanalyzed(res.case_id);
+                } catch {
+                  // Ignore inline; error surfaced elsewhere if needed
+                } finally {
+                  setReanalyzeBusy(false);
+                }
+              }}
+            >
+              {reanalyzeBusy ? 'Queuing LLM...' : 'Re-Analyze with Full LLM'}
+            </button>
+          )}
         </div>
       </div>
 
@@ -531,10 +561,35 @@ export const InvestigationResults: React.FC<{
 
       {tab === 'intel' && (
         <div className="panel-card">
-          <div className="panel-card-header">
+          <div className="panel-card-header" style={{ flexWrap: 'wrap' }}>
             <h3 className="panel-title">Threat Intelligence Enrichment (Offline Feeds &amp; Opt-In APIs)</h3>
-            <span className="status-pill online">{intelEntries.length ? `${intelEntries.length} ENRICHED` : 'AIR-GAPPED'}</span>
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+              <span className="status-pill online">{intelEntries.length ? `${intelEntries.length} ENRICHED` : 'AIR-GAPPED'}</span>
+              {isPersisted && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  disabled={enrichBusy}
+                  onClick={async () => {
+                    setEnrichBusy(true);
+                    setEnrichMsg('');
+                    try {
+                      const res = await api.enrichCase(activeCase.id, vtKey, abuseKey);
+                      setLocalIntel(res.threat_intel as CaseDetail['threat_intel']);
+                      setEnrichMsg(`Refreshed threat intel across ${res.enriched_count} IOC(s).`);
+                    } catch (err) {
+                      setEnrichMsg(err instanceof Error ? err.message : String(err));
+                    } finally {
+                      setEnrichBusy(false);
+                    }
+                  }}
+                >
+                  {enrichBusy ? 'Enriching...' : 'Re-Enrich Threat Intel'}
+                </button>
+              )}
+            </div>
           </div>
+          {enrichMsg && <p style={{ color: '#6ee7b7', fontSize: '0.82rem', margin: '0 0 10px 0' }}>{enrichMsg}</p>}
           {intelEntries.length === 0 ? (
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.86rem' }}>
               No offline feed matches or external threat intelligence APIs were triggered. Import local CSV/JSON/STIX feeds under Rules &amp; Stack for air-gapped enrichment, or supply VirusTotal/AbuseIPDB keys in the sidebar.

@@ -64,7 +64,7 @@ from src.collectors.scheduler import (
     list_schedules,
     update_schedule,
 )
-from src.collectors.ssh_collector import collect_remote_ssh_telemetry
+from src.collectors.ssh_collector import collect_remote_ssh_batch, collect_remote_ssh_telemetry
 from src.collectors.watch_folder import scan_watch_folder
 from src.collectors.winrm_collector import collect_remote_winrm_telemetry
 from src.db.allowlist import (
@@ -91,6 +91,7 @@ from src.db.case_manager import (
     get_cases_analytics,
     search_iocs_across_cases,
     update_case,
+    update_case_threat_intel,
     update_case_triage,
 )
 from src.enrichment.threat_intel import (
@@ -264,7 +265,7 @@ async def auth_rbac_middleware(request: Request, call_next):
 
     if request.method == "POST" and any(
         path.startswith(p) or path.endswith(p)
-        for p in ("/api/v1/analyze", "/api/v1/demo", "/api/v1/collect/cloud", "/api/v1/collect/ssh", "/api/v1/collect/winrm", "/ask")
+        for p in ("/api/v1/analyze", "/api/v1/demo", "/api/v1/collect/cloud", "/api/v1/collect/ssh", "/api/v1/collect/winrm", "/ask", "/reanalyze")
     ):
         client_host = request.client.host if request.client else "unknown"
         if not _check_rate_limit(client_host, path):
@@ -651,6 +652,25 @@ class SSHCollectRequest(BaseModel):
     llm_model: str = "llama3.1"
 
 
+class SSHBatchCollectRequest(BaseModel):
+    hosts: list[str]
+    username: str
+    port: int = 22
+    password: Optional[str] = None
+    key_path: Optional[str] = None
+    private_key_pem: Optional[str] = None
+    key_passphrase: Optional[str] = None
+    include_processes: bool = True
+    include_sockets: bool = True
+    include_logs: bool = True
+    log_minutes: int = 15
+    custom_log_path: Optional[str] = None
+    expected_host_fingerprint: Optional[str] = None
+    strict_host_key: bool = False
+    auto_investigate: bool = True
+    llm_model: str = "llama3.1"
+
+
 class WinRMCollectRequest(BaseModel):
     host: str
     username: str
@@ -807,6 +827,7 @@ def _finalize_ssh_collection(
         "artifacts_count": len(res["artifacts"]),
         "artifacts": [a.model_dump() for a in res["artifacts"]],
         "case_id": case_id,
+        **({"host_results": res["host_results"]} if "host_results" in res else {}),
     }
 
 
@@ -838,6 +859,36 @@ async def collect_ssh_endpoint(background_tasks: BackgroundTasks, req: SSHCollec
         raise HTTPException(status_code=502, detail=f"SSH collection failed: {exc}")
 
     return _finalize_ssh_collection(background_tasks, res, req.auto_investigate, req.llm_model)
+
+
+@app.post("/api/v1/collect/ssh/batch")
+async def collect_ssh_batch_endpoint(background_tasks: BackgroundTasks, req: SSHBatchCollectRequest):
+    """Sweep multiple remote Linux/macOS hosts in parallel over verified SSH."""
+    try:
+        res = collect_remote_ssh_batch(
+            hosts=req.hosts,
+            username=req.username,
+            port=req.port,
+            password=req.password,
+            key_path=req.key_path,
+            private_key_pem=req.private_key_pem,
+            key_passphrase=req.key_passphrase,
+            include_processes=req.include_processes,
+            include_sockets=req.include_sockets,
+            include_logs=req.include_logs,
+            log_minutes=req.log_minutes,
+            custom_log_path=req.custom_log_path,
+            expected_host_fingerprint=req.expected_host_fingerprint,
+            strict_host_key=req.strict_host_key,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Batch SSH collection failed: {exc}")
+
+    return _finalize_ssh_collection(background_tasks, res, req.auto_investigate, req.llm_model, action_name="SSH_BATCH_COLLECT")
 
 
 @app.post("/api/v1/collect/winrm")
@@ -1347,6 +1398,59 @@ def cleanup_cases_endpoint():
     """Marks abandoned IN_PROGRESS cases as INTERRUPTED."""
     updated = cleanup_stale_cases()
     return {"status": "cleaned", "updated": updated}
+
+
+class CaseReanalyzeRequest(BaseModel):
+    llm_model: Optional[str] = None
+    vt_key: Optional[str] = ""
+    abuse_key: Optional[str] = ""
+
+
+class CaseEnrichRequest(BaseModel):
+    vt_key: Optional[str] = ""
+    abuse_key: Optional[str] = ""
+
+
+@app.post("/api/v1/cases/{case_id}/reanalyze")
+def reanalyze_case_endpoint(case_id: str, request: Request, req: Optional[CaseReanalyzeRequest] = Body(default=None)):
+    """Promote an archived or fast-triage case into a full 10-node LangGraph LLM investigation."""
+    case = get_case(case_id)
+    if not case:
+        raise HTTPException(status_code=404, detail="Case not found")
+    artifacts = [ForensicArtifact(**a) for a in (case.get("artifacts") or [])]
+    if not artifacts:
+        raise HTTPException(status_code=400, detail="Case contains no stored artifacts to re-analyze.")
+
+    body = req or CaseReanalyzeRequest()
+    model = (body.llm_model or case.get("llm_model") or "llama3.1").strip()
+    new_case_id = create_case(model)
+    _set_progress(
+        new_case_id,
+        status="IN_PROGRESS",
+        progress=5,
+        current_stage=f"Re-analyzing Case {case_id[:8]} with {model}",
+        completed_nodes=[],
+        logs=[],
+    )
+    _enqueue_analysis(new_case_id, [], model, body.vt_key or "", body.abuse_key or "", artifacts, fast_mode=False)
+    principal = getattr(request.state, "principal", {"user": "analyst"})
+    record_audit_event(principal.get("user", "analyst"), "CASE_REANALYZE", f"{case_id}->{new_case_id}", "STARTED", model)
+    return {"status": "Analysis Started", "case_id": new_case_id, "source_case_id": case_id, "llm_model": model}
+
+
+@app.post("/api/v1/cases/{case_id}/enrich")
+def enrich_case_endpoint(case_id: str, request: Request, req: Optional[CaseEnrichRequest] = Body(default=None)):
+    """Re-enrich IOCs of an archived case against offline threat feeds and optional external intel APIs."""
+    case = get_case(case_id)
+    if not case:
+        raise HTTPException(status_code=404, detail="Case not found")
+    body = req or CaseEnrichRequest()
+    iocs = sorted({str(a.get("ioc_detected")) for a in (case.get("artifacts") or []) if a.get("ioc_detected")})
+    refreshed = enrich_iocs(iocs, body.vt_key or "", body.abuse_key or "")
+    update_case_threat_intel(case_id, refreshed)
+    principal = getattr(request.state, "principal", {"user": "analyst"})
+    record_audit_event(principal.get("user", "analyst"), "CASE_ENRICH", case_id, "OK", f"{len(refreshed)} IOCs")
+    return {"case_id": case_id, "enriched_count": len(refreshed), "threat_intel": refreshed}
 
 
 @app.post("/api/v1/cases/{case_id}/ask")

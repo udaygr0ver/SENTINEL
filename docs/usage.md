@@ -15,8 +15,8 @@ Drag and drop `.evtx`, `.pcap`, `.pcapng`, `.cap`, `.raw`, `.mem`, `.vmem`, `.em
 
 #### B. Remote Device (SSH / WinRM)
 Acquire live process, network socket, and OS authentication telemetry from remote Linux, macOS, or Windows endpoints:
-* **Linux / macOS via SSH:**
-  * **Auth Methods:** **Upload SSH Key (Default)** writes `.pem`/`.key`/`id_ed25519` into `0600` temp storage, zero-overwrites, and deletes immediately in `finally` (`POST /api/v1/collect/ssh/upload`); also supports **Password**, **Paste PEM Key**, or **Local SSH Agent**.
+* **Linux / macOS via SSH (Single Host or Multi-Host Batch Sweep):**
+  * **Auth Methods:** **Upload SSH Key (Default)** writes `.pem`/`.key`/`id_ed25519` into `0600` temp storage, zero-overwrites, and deletes immediately in `finally` (`POST /api/v1/collect/ssh/upload`); also supports **Password**, **Paste PEM Key**, or **Local SSH Agent**. Enable **Multi-Host Batch Sweep** (`POST /api/v1/collect/ssh/batch`) to sweep up to 20 comma/newline-separated hosts in parallel.
   * **Host-Key Verification:** Supply an optional **Expected Host SHA-256 Fingerprint** (`SHA256:...`) and/or enable **Enforce strict `known_hosts` validation (`RejectPolicy`)** to block MITM connections.
   * **Collected Telemetry:** Processes (`ps -eo pid,user,command`), sockets (`lsof -i -n -P` / `ss -tupna` / `netstat -tunap`), and OS logs (Linux `auth.log`, `secure`, `syslog`, `audit.log`, `journalctl`; or macOS Unified Log via **macOS Lookback (min)**).
 * **Windows via WinRM (`WS-Management SOAP`):**
@@ -42,7 +42,7 @@ Connect to cloud audit APIs cleanly without hardcoding long-lived secrets:
 | **ATT&CK Matrix** | Responsive interactive MITRE ATT&CK Enterprise grid across 9 tactics with parent sub-technique roll-up, evidence drawer, and **ATT&CK Navigator v4.5 (.json)** export. |
 | **Agent Summaries** | Dedicated domain reports from Endpoint/Cloud, Network, Memory, and Email analysts. |
 | **IOCs & Evidence** | Extracted indicator chips with one-click **Pivot** search across historical cases, persistent **Confirmed / Investigating / Benign** verdicts, analyst investigation notes, search/IOC filters, and **CSV / JSONL** exports. |
-| **Threat Intel** | Matches from **Air-Gapped Offline Threat Feeds** alongside SQLite-cached opt-in VirusTotal and AbuseIPDB scores. |
+| **Threat Intel** | Matches from **Air-Gapped Offline Threat Feeds** alongside SQLite-cached opt-in VirusTotal and AbuseIPDB scores with on-demand **Re-Enrich Threat Intel** refresh (`POST /api/v1/cases/{id}/enrich`). |
 | **SOAR Remediation** | Downloadable Markdown playbook with `netsh`/`iptables` block commands, CrowdStrike/Defender isolation payloads, and custom Sigma/YARA rules. |
 | **Threat Hunting** | Ready-to-run detection queries in **Splunk SPL**, **Microsoft Sentinel KQL**, and **Elastic EQL**. |
 | **SOC Ticket** | Schema-validated Jira REST JSON ticket payload plus **Human-in-the-Loop SOAR Action Dispatch** (**Jira REST JSON / Slack Block Kit / MS Teams Card / TheHive Alert** webhook formats, Dry-Run preview, SSRF-validated push, and allowlist-guarded **Approved Remote SSH Firewall Containment**). |
@@ -78,6 +78,7 @@ Interactive Swagger UI is available at http://sentinel.localhost:8000/docs.
 | `POST` | `/api/v1/analyze` | Upload capture files and start asynchronous LangGraph investigation |
 | `POST` | `/api/v1/demo` | Stage bundled `demo_data/` captures and run full demo investigation |
 | `POST` | `/api/v1/collect/ssh` | Remote SSH collection via Password, PEM key, key path, or SSH agent (+ fingerprint pinning) |
+| `POST` | `/api/v1/collect/ssh/batch` | Parallel Multi-Host SSH Sweep across up to 20 Linux/macOS targets |
 | `POST` | `/api/v1/collect/ssh/upload` | Remote SSH collection using a temporary `0600` uploaded key file (auto-purged) |
 | `POST` | `/api/v1/collect/winrm` | Remote agentless Windows telemetry pull via WinRM WS-Management SOAP |
 | `GET` | `/api/v1/collect/cloud/sso/status` | Detect active local AWS/Azure/GCP/OCI SSO or CLI sessions |
@@ -105,6 +106,8 @@ Interactive Swagger UI is available at http://sentinel.localhost:8000/docs.
 | `GET` | `/api/v1/cases/{case_id}/status` | Poll real-time LangGraph node progress |
 | `GET` | `/api/v1/cases/{case_id}/stream` | Stream real-time LangGraph node progress via Server-Sent Events (`text/event-stream`) |
 | `POST` | `/api/v1/cases/{case_id}/ask` | Query multi-turn grounded **Ask SENTINEL** Copilot against case evidence |
+| `POST` | `/api/v1/cases/{case_id}/reanalyze` | Promote a fast-triage or archived case into a full 10-node LangGraph LLM run |
+| `POST` | `/api/v1/cases/{case_id}/enrich` | Re-enrich archived case IOCs against offline feeds & VT/AbuseIPDB |
 | `POST` | `/api/v1/cases/{case_id}/dispatch` | Execute HitL SOAR webhook (`jira`/`slack`/`teams`/`thehive`) or approved remote SSH containment |
 | `GET` | `/api/v1/cases/{case_id}/stix` | Export OASIS STIX 2.1 bundle for a case |
 | `POST` | `/api/v1/stix` | Export ad-hoc STIX 2.1 bundle from arbitrary artifacts |
