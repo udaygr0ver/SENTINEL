@@ -41,12 +41,12 @@ Connect to cloud audit APIs cleanly without hardcoding long-lived secrets:
 | **Attack Graph** | Interactive pan/zoom canvas graph linking compromised hosts, users, processes, IOCs, and Sigma/YARA alerts with edge filters. |
 | **ATT&CK Matrix** | Responsive interactive MITRE ATT&CK Enterprise grid across 9 tactics with parent sub-technique roll-up and evidence drawer. |
 | **Agent Summaries** | Dedicated domain reports from Endpoint/Cloud, Network, Memory, and Email analysts. |
-| **IOCs & Evidence** | Extracted indicator chips with persistent **Confirmed / Investigating / Benign** verdicts, analyst investigation notes, search/IOC filters, and **CSV / JSONL** exports. |
+| **IOCs & Evidence** | Extracted indicator chips with one-click **Pivot** search across historical cases, persistent **Confirmed / Investigating / Benign** verdicts, analyst investigation notes, search/IOC filters, and **CSV / JSONL** exports. |
 | **Threat Intel** | Matches from **Air-Gapped Offline Threat Feeds** alongside SQLite-cached opt-in VirusTotal and AbuseIPDB scores. |
 | **SOAR Remediation** | Downloadable Markdown playbook with `netsh`/`iptables` block commands, CrowdStrike/Defender isolation payloads, and custom Sigma/YARA rules. |
 | **Threat Hunting** | Ready-to-run detection queries in **Splunk SPL**, **Microsoft Sentinel KQL**, and **Elastic EQL**. |
 | **SOC Ticket** | Schema-validated Jira REST JSON ticket payload plus **Human-in-the-Loop SOAR Action Dispatch** (**Jira REST JSON / Slack Block Kit / MS Teams Card / TheHive Alert** webhook formats, Dry-Run preview, SSRF-validated push, and allowlist-guarded **Approved Remote SSH Firewall Containment**). |
-| **Report & STIX 2.1** | Executive incident report, **Chain-of-Custody `.zip`** archive (`MANIFEST.sha256`), **Printable `.html` Report**, and OASIS **STIX 2.1 JSON bundle**. |
+| **Report & STIX 2.1** | Executive incident report, **Chain-of-Custody `.zip`** archive (`MANIFEST.sha256` + `findings.sarif`), **SARIF 2.1.0 (`.sarif`)**, print-formatted **Printable `.html` Report**, and OASIS **STIX 2.1 JSON bundle**. |
 | **Ask SENTINEL** | Multi-turn interactive DFIR Copilot (`POST /api/v1/cases/{id}/ask`) grounded strictly in ranked case evidence with starter prompt chips. |
 
 ---
@@ -63,9 +63,9 @@ Connect to cloud audit APIs cleanly without hardcoding long-lived secrets:
 ---
 
 ### 4. Case History, Benchmarks & Rules Views
-* **Case History:** Searchable, severity-triaged (`CRITICAL`–`LOW`) archive of persisted SQLite investigations (`data/sentinel.db`) with safe deletion (`DELETE /api/v1/cases/{id}`), startup cleanup of interrupted runs, and **Case & Snapshot Diff Comparison** (`GET /api/v1/cases/diff`).
+* **Case History:** Searchable, severity-triaged (`CRITICAL`–`LOW`) archive of persisted SQLite investigations (`data/sentinel.db`) with safe deletion (`DELETE /api/v1/cases/{id}`), startup cleanup of interrupted runs, **Cross-Case IOC & Entity Pivot Search** (`GET /api/v1/iocs/search`), and **Case & Snapshot Diff Comparison** (`GET /api/v1/cases/diff`).
 * **Benchmark & Emulation:** Executes deterministic 6-scenario multi-domain precision/recall/latency benchmarks (`GET /api/v1/benchmark`) and 5-technique Sigma closed-loop containment tests (`GET /api/v1/emulation`).
-* **Rules & Stack:** Displays loaded Sigma YAML & YARA rules, **Custom Detection Rule Studio & Dry-Run Tester** (`data/custom_rules/`), **Organization Allowlist Manager**, **Air-Gapped Offline Threat Feeds Importer**, Ollama/Syslog/worker state, and **Immutable Analyst Audit Log**.
+* **Rules & Stack:** Displays loaded Sigma YAML & YARA rules, **MITRE ATT&CK Knowledge Base (ChromaDB) Inspector & Offline STIX `.json` Uploader** (`GET /api/v1/kb/status`, `POST /api/v1/kb/ingest`), **Custom Detection Rule Studio & Dry-Run Tester** (`data/custom_rules/`), **Organization Allowlist Manager**, **Air-Gapped Offline Threat Feeds Importer**, Ollama/Syslog/worker state, Prometheus `/metrics`, and **Immutable Analyst Audit Log**.
 
 ---
 
@@ -93,11 +93,13 @@ Interactive Swagger UI is available at http://sentinel.localhost:8000/docs.
 | `GET` / `POST` / `DELETE` | `/api/v1/schedules` | Create, list, or remove recurring scheduled telemetry polls |
 | `POST` | `/api/v1/schedules/{id}/run` | Immediately trigger a scheduled poll on demand |
 | `GET` / `DELETE` | `/api/v1/cases` | List archived investigations (with severity scores) or delete a case (`DELETE /api/v1/cases/{case_id}`) |
+| `GET` | `/api/v1/iocs/search` | Cross-case pivot search (`?q=&limit=`) across artifacts, hosts, users, verdicts & TTPs |
 | `GET` | `/api/v1/cases/diff` | Compare two cases (`?base=&target=`) for added/removed artifacts, IOCs & new TTPs |
 | `POST` | `/api/v1/cases/cleanup` | Mark stale `IN_PROGRESS` investigations as `INTERRUPTED` |
 | `GET` | `/api/v1/cases/{case_id}` | Fetch full case artifacts, summaries, notes, IOC verdicts, playbooks, and report |
 | `PUT` | `/api/v1/cases/{case_id}/triage` | Save persistent analyst investigation notes and per-IOC triage verdicts |
-| `GET` | `/api/v1/cases/{case_id}/export-zip` | Download Chain-of-Custody `.zip` bundle with CSV/JSONL/HTML/STIX & `MANIFEST.sha256` |
+| `GET` | `/api/v1/cases/{case_id}/export-zip` | Download Chain-of-Custody `.zip` bundle with CSV/JSONL/HTML/STIX/SARIF & `MANIFEST.sha256` |
+| `GET` | `/api/v1/cases/{case_id}/sarif` | Export OASIS **SARIF v2.1.0** security findings report |
 | `GET` | `/api/v1/cases/{case_id}/status` | Poll real-time LangGraph node progress |
 | `GET` | `/api/v1/cases/{case_id}/stream` | Stream real-time LangGraph node progress via Server-Sent Events (`text/event-stream`) |
 | `POST` | `/api/v1/cases/{case_id}/ask` | Query multi-turn grounded **Ask SENTINEL** Copilot against case evidence |
@@ -114,13 +116,17 @@ Interactive Swagger UI is available at http://sentinel.localhost:8000/docs.
 | `GET` | `/api/v1/jobs` | Inspect background & external worker job queue status |
 | `GET` | `/api/v1/benchmark` | Execute deterministic multi-domain precision/recall/causality benchmark |
 | `GET` | `/api/v1/emulation` | Run 5-technique Sigma closed-loop containment verification |
+| `GET` | `/api/v1/kb/status` | Inspect indexed ChromaDB ATT&CK document counts by category |
+| `POST` | `/api/v1/kb/ingest` | Upload an air-gapped MITRE ATT&CK STIX 2.1 `.json` bundle into ChromaDB |
+| `POST` | `/api/v1/mcp` | Invoke JSON-RPC 2.0 MCP tools & resources over HTTP |
+| `GET` | `/metrics` | Prometheus OpenMetrics gauge/counter scrape endpoint (`:8000` & `:8501`) |
 | `GET` | `/health` | Service liveness health check |
 
 ---
 
 ## Model Context Protocol (MCP) Server
 
-SENTINEL exposes a zero-dependency JSON-RPC 2.0 MCP server (`src/mcp_server.py`) over stdio:
+SENTINEL exposes a zero-dependency JSON-RPC 2.0 MCP server (`src/mcp_server.py`) over both stdio and `POST /api/v1/mcp`:
 
-* **9 Tools:** `parse_forensic_file`, `scrape_live_host`, `lookup_mitre_attack`, `decode_obfuscated_payload`, `calculate_shannon_entropy`, `classify_network_indicator`, `extract_iocs_from_text`, `list_forensic_cases`, `get_forensic_case`
-* **2 Resources:** `sentinel://cases`, `sentinel://rules/sigma`
+* **12 Tools:** `parse_forensic_file`, `scrape_live_host`, `lookup_mitre_attack` (with optional `category` filter), `decode_obfuscated_payload`, `calculate_shannon_entropy`, `classify_network_indicator`, `extract_iocs_from_text`, `list_forensic_cases`, `get_forensic_case`, `search_iocs_across_cases`, `compare_forensic_cases`, `get_live_telemetry`
+* **3 Resources:** `sentinel://cases`, `sentinel://rules/sigma`, `sentinel://kb/status`

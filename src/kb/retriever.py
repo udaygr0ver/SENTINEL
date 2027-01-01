@@ -19,6 +19,11 @@ def _get_collection(db_path: str):
     return client.get_collection(name="mitre_attack", embedding_function=embed_fn)
 
 
+def clear_mitre_cache() -> None:
+    """Clear the cached ChromaDB collection handle after re-indexing."""
+    _get_collection.cache_clear()
+
+
 def get_mitre_mapping(
     query_text: str,
     top_k: int = 3,

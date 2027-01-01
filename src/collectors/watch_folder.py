@@ -10,24 +10,9 @@ from typing import Any
 from src.agent.graph import build_forensic_graph
 from src.agent.nodes import parser_node
 from src.db.case_manager import create_case, update_case
-from src.schema import utc_now_iso
+from src.schema import SUPPORTED_FORENSIC_EXTENSIONS, utc_now_iso
 
-SUPPORTED_EXTENSIONS = (
-    ".evtx",
-    ".pcap",
-    ".pcapng",
-    ".cap",
-    ".raw",
-    ".mem",
-    ".vmem",
-    ".eml",
-    ".log",
-    ".audit",
-    ".json",
-    ".jsonl",
-    ".csv",
-    ".zip",
-)
+SUPPORTED_EXTENSIONS = SUPPORTED_FORENSIC_EXTENSIONS
 
 
 def _file_fingerprint(file_path: str) -> str:

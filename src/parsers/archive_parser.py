@@ -5,6 +5,7 @@ import os
 import tempfile
 import zipfile
 
+from src.parsers.binary_parser import parse_binary_artifact
 from src.parsers.cloud_parser import parse_cloud_logs
 from src.parsers.eml_parser import parse_eml
 from src.parsers.enterprise_parser import parse_enterprise_logs
@@ -121,4 +122,6 @@ def parse_forensic_path(file_path: str, allow_zip: bool = True) -> list[Forensic
     elif lower.endswith((".json", ".jsonl")):
         artifacts.extend(parse_cloud_logs(file_path))
         artifacts.extend(parse_enterprise_logs(file_path))
+    elif lower.endswith((".exe", ".dll", ".sys", ".elf", ".so", ".bin", ".dylib")):
+        artifacts.extend(parse_binary_artifact(file_path))
     return artifacts

@@ -94,6 +94,36 @@ def ingest_stix_bundle(stix_data: dict[str, Any], db_path: str | None = None) ->
     return len(docs)
 
 
+def get_kb_stats(db_path: str | None = None) -> dict[str, Any]:
+    """Return local ChromaDB MITRE ATT&CK document counts broken down by STIX category."""
+    target_db = db_path or CHROMA_DB_PATH
+    categories = {"technique": 0, "group": 0, "software": 0, "mitigation": 0, "other": 0}
+    try:
+        client = chromadb.PersistentClient(path=target_db)
+        col = client.get_collection(name="mitre_attack")
+        res = col.get(include=["metadatas"])
+        metas = res.get("metadatas") or []
+        for meta in metas:
+            cat = str((meta or {}).get("category") or "technique").lower()
+            if cat in categories:
+                categories[cat] += 1
+            else:
+                categories["other"] += 1
+        return {
+            "available": True,
+            "db_path": target_db,
+            "total_documents": len(metas),
+            "categories": categories,
+        }
+    except Exception:
+        return {
+            "available": False,
+            "db_path": target_db,
+            "total_documents": 0,
+            "categories": categories,
+        }
+
+
 def ingest_mitre() -> None:
     print("Downloading MITRE ATT&CK STIX 2.1 data...")
     response = requests.get(MITRE_URL, timeout=60)

@@ -959,7 +959,7 @@
 </tr>
 <tr>
 <td style="text-align: left;"><strong>IOCs &amp; Evidence</strong></td>
-<td style="text-align: left;">Extracted indicator chips with persistent <strong>Confirmed / Investigating / Benign</strong> verdicts, analyst investigation notes, search/IOC filters, and <strong>CSV / JSONL</strong> exports.</td>
+<td style="text-align: left;">Extracted indicator chips with one-click <strong>Pivot</strong> search across historical cases, persistent <strong>Confirmed / Investigating / Benign</strong> verdicts, analyst investigation notes, search/IOC filters, and <strong>CSV / JSONL</strong> exports.</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Threat Intel</strong></td>
@@ -979,7 +979,7 @@
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Report &amp; STIX 2.1</strong></td>
-<td style="text-align: left;">Executive incident report, <strong>Chain-of-Custody <code>.zip</code></strong> archive (<code>MANIFEST.sha256</code>), <strong>Printable <code>.html</code> Report</strong>, and OASIS <strong>STIX 2.1 JSON bundle</strong>.</td>
+<td style="text-align: left;">Executive incident report, <strong>Chain-of-Custody <code>.zip</code></strong> archive (<code>MANIFEST.sha256</code> + <code>findings.sarif</code>), <strong>SARIF 2.1.0 (<code>.sarif</code>)</strong>, print-formatted <strong>Printable <code>.html</code> Report</strong>, and OASIS <strong>STIX 2.1 JSON bundle</strong>.</td>
 </tr>
 <tr>
 <td style="text-align: left;"><strong>Ask SENTINEL</strong></td>
@@ -1000,9 +1000,9 @@
 <hr />
 <h3 id="4-case-history-benchmarks-rules-views">4. Case History, Benchmarks &amp; Rules Views</h3>
 <ul>
-<li><strong>Case History:</strong> Searchable, severity-triaged (<code>CRITICAL</code>–<code>LOW</code>) archive of persisted SQLite investigations (<code>data/sentinel.db</code>) with safe deletion (<code>DELETE /api/v1/cases/{id}</code>), startup cleanup of interrupted runs, and <strong>Case &amp; Snapshot Diff Comparison</strong> (<code>GET /api/v1/cases/diff</code>).</li>
+<li><strong>Case History:</strong> Searchable, severity-triaged (<code>CRITICAL</code>–<code>LOW</code>) archive of persisted SQLite investigations (<code>data/sentinel.db</code>) with safe deletion (<code>DELETE /api/v1/cases/{id}</code>), startup cleanup of interrupted runs, <strong>Cross-Case IOC &amp; Entity Pivot Search</strong> (<code>GET /api/v1/iocs/search</code>), and <strong>Case &amp; Snapshot Diff Comparison</strong> (<code>GET /api/v1/cases/diff</code>).</li>
 <li><strong>Benchmark &amp; Emulation:</strong> Executes deterministic 6-scenario multi-domain precision/recall/latency benchmarks (<code>GET /api/v1/benchmark</code>) and 5-technique Sigma closed-loop containment tests (<code>GET /api/v1/emulation</code>).</li>
-<li><strong>Rules &amp; Stack:</strong> Displays loaded Sigma YAML &amp; YARA rules, <strong>Custom Detection Rule Studio &amp; Dry-Run Tester</strong> (<code>data/custom_rules/</code>), <strong>Organization Allowlist Manager</strong>, <strong>Air-Gapped Offline Threat Feeds Importer</strong>, Ollama/Syslog/worker state, and <strong>Immutable Analyst Audit Log</strong>.</li>
+<li><strong>Rules &amp; Stack:</strong> Displays loaded Sigma YAML &amp; YARA rules, <strong>MITRE ATT&amp;CK Knowledge Base (ChromaDB) Inspector &amp; Offline STIX <code>.json</code> Uploader</strong> (<code>GET /api/v1/kb/status</code>, <code>POST /api/v1/kb/ingest</code>), <strong>Custom Detection Rule Studio &amp; Dry-Run Tester</strong> (<code>data/custom_rules/</code>), <strong>Organization Allowlist Manager</strong>, <strong>Air-Gapped Offline Threat Feeds Importer</strong>, Ollama/Syslog/worker state, Prometheus <code>/metrics</code>, and <strong>Immutable Analyst Audit Log</strong>.</li>
 </ul>
 <hr />
 <h2 id="rest-api-reference-httpsentinellocalhost8000">REST API Reference (http://sentinel.localhost:8000)</h2>
@@ -1108,6 +1108,11 @@
 </tr>
 <tr>
 <td style="text-align: left;"><code>GET</code></td>
+<td style="text-align: left;"><code>/api/v1/iocs/search</code></td>
+<td style="text-align: left;">Cross-case pivot search (<code>?q=&amp;limit=</code>) across artifacts, hosts, users, verdicts &amp; TTPs</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>GET</code></td>
 <td style="text-align: left;"><code>/api/v1/cases/diff</code></td>
 <td style="text-align: left;">Compare two cases (<code>?base=&amp;target=</code>) for added/removed artifacts, IOCs &amp; new TTPs</td>
 </tr>
@@ -1129,7 +1134,12 @@
 <tr>
 <td style="text-align: left;"><code>GET</code></td>
 <td style="text-align: left;"><code>/api/v1/cases/{case_id}/export-zip</code></td>
-<td style="text-align: left;">Download Chain-of-Custody <code>.zip</code> bundle with CSV/JSONL/HTML/STIX &amp; <code>MANIFEST.sha256</code></td>
+<td style="text-align: left;">Download Chain-of-Custody <code>.zip</code> bundle with CSV/JSONL/HTML/STIX/SARIF &amp; <code>MANIFEST.sha256</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>GET</code></td>
+<td style="text-align: left;"><code>/api/v1/cases/{case_id}/sarif</code></td>
+<td style="text-align: left;">Export OASIS <strong>SARIF v2.1.0</strong> security findings report</td>
 </tr>
 <tr>
 <td style="text-align: left;"><code>GET</code></td>
@@ -1213,6 +1223,26 @@
 </tr>
 <tr>
 <td style="text-align: left;"><code>GET</code></td>
+<td style="text-align: left;"><code>/api/v1/kb/status</code></td>
+<td style="text-align: left;">Inspect indexed ChromaDB ATT&amp;CK document counts by category</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>POST</code></td>
+<td style="text-align: left;"><code>/api/v1/kb/ingest</code></td>
+<td style="text-align: left;">Upload an air-gapped MITRE ATT&amp;CK STIX 2.1 <code>.json</code> bundle into ChromaDB</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>POST</code></td>
+<td style="text-align: left;"><code>/api/v1/mcp</code></td>
+<td style="text-align: left;">Invoke JSON-RPC 2.0 MCP tools &amp; resources over HTTP</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>GET</code></td>
+<td style="text-align: left;"><code>/metrics</code></td>
+<td style="text-align: left;">Prometheus OpenMetrics gauge/counter scrape endpoint (<code>:8000</code> &amp; <code>:8501</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>GET</code></td>
 <td style="text-align: left;"><code>/health</code></td>
 <td style="text-align: left;">Service liveness health check</td>
 </tr>
@@ -1220,10 +1250,10 @@
 </table>
 <hr />
 <h2 id="model-context-protocol-mcp-server">Model Context Protocol (MCP) Server</h2>
-<p>SENTINEL exposes a zero-dependency JSON-RPC 2.0 MCP server (<code>src/mcp_server.py</code>) over stdio:</p>
+<p>SENTINEL exposes a zero-dependency JSON-RPC 2.0 MCP server (<code>src/mcp_server.py</code>) over both stdio and <code>POST /api/v1/mcp</code>:</p>
 <ul>
-<li><strong>9 Tools:</strong> <code>parse_forensic_file</code>, <code>scrape_live_host</code>, <code>lookup_mitre_attack</code>, <code>decode_obfuscated_payload</code>, <code>calculate_shannon_entropy</code>, <code>classify_network_indicator</code>, <code>extract_iocs_from_text</code>, <code>list_forensic_cases</code>, <code>get_forensic_case</code></li>
-<li><strong>2 Resources:</strong> <code>sentinel://cases</code>, <code>sentinel://rules/sigma</code></li>
+<li><strong>12 Tools:</strong> <code>parse_forensic_file</code>, <code>scrape_live_host</code>, <code>lookup_mitre_attack</code> (with optional <code>category</code> filter), <code>decode_obfuscated_payload</code>, <code>calculate_shannon_entropy</code>, <code>classify_network_indicator</code>, <code>extract_iocs_from_text</code>, <code>list_forensic_cases</code>, <code>get_forensic_case</code>, <code>search_iocs_across_cases</code>, <code>compare_forensic_cases</code>, <code>get_live_telemetry</code></li>
+<li><strong>3 Resources:</strong> <code>sentinel://cases</code>, <code>sentinel://rules/sigma</code>, <code>sentinel://kb/status</code></li>
 </ul>
 
 

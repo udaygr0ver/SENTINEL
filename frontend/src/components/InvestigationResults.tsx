@@ -68,7 +68,11 @@ function buildPrintableHtmlReport(
   table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 10px; }
   th, td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; vertical-align: top; }
   th { background: #e2e8f0; }
-  @media print { body { margin: 16px; } }
+  @media print {
+    body { margin: 12px; color: #000; }
+    h1, h2 { page-break-after: avoid; }
+    tr, .meta, pre { page-break-inside: avoid; }
+  }
 </style>
 </head>
 <body>
@@ -93,7 +97,10 @@ function buildPrintableHtmlReport(
 </html>`;
 }
 
-export const InvestigationResults: React.FC<{ activeCase: CaseDetail }> = ({ activeCase }) => {
+export const InvestigationResults: React.FC<{
+  activeCase: CaseDetail;
+  onPivotIoc?: (ioc: string) => void;
+}> = ({ activeCase, onPivotIoc }) => {
   const [tab, setTab] = useState<TabKey>('timeline');
   const [searchTerm, setSearchTerm] = useState('');
   const [onlyIocRows, setOnlyIocRows] = useState(false);
@@ -350,6 +357,17 @@ export const InvestigationResults: React.FC<{ activeCase: CaseDetail }> = ({ act
                   return (
                     <div key={ioc} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: '#070b14', padding: '3px 6px', borderRadius: '6px', border: '1px solid var(--border-subtle)' }}>
                       <span className="chip chip-ioc" style={{ margin: 0 }}>{ioc}</span>
+                      {onPivotIoc && (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          style={{ padding: '2px 6px', fontSize: '0.7rem' }}
+                          title="Search this IOC across all archived cases"
+                          onClick={() => onPivotIoc(ioc)}
+                        >
+                          Pivot
+                        </button>
+                      )}
                       {isPersisted && (
                         <select
                           aria-label={`Verdict for ${ioc}`}
@@ -796,13 +814,22 @@ export const InvestigationResults: React.FC<{ activeCase: CaseDetail }> = ({ act
               <h3 className="panel-title">Executive Forensic Incident Report</h3>
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                 {isPersisted && (
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => api.downloadCustodyZip(activeCase.id).catch((err) => setStixError(String(err)))}
-                  >
-                    <Download size={13} /> Chain-of-Custody (.zip)
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => api.downloadCustodyZip(activeCase.id).catch((err) => setStixError(String(err)))}
+                    >
+                      <Download size={13} /> Chain-of-Custody (.zip)
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => api.downloadCaseSarif(activeCase.id).catch((err) => setStixError(String(err)))}
+                    >
+                      <Download size={13} /> SARIF 2.1.0 (.sarif)
+                    </button>
+                  </>
                 )}
                 <button
                   type="button"

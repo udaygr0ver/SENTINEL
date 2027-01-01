@@ -126,7 +126,7 @@ def endpoint_analyst_node(state: AgentState):
     artifacts = state.get("artifacts", [])
     endpoint_arts = [
         a for a in artifacts
-        if a.source_type.startswith(("EVTX_", "SIGMA_", "LINUX_", "CLOUD_", "HOST_", "WEBHOOK_", "SYSLOG_", "K8S_", "IDP_", "CSV_"))
+        if a.source_type.startswith(("EVTX_", "SIGMA_", "LINUX_", "CLOUD_", "HOST_", "WEBHOOK_", "SYSLOG_", "K8S_", "IDP_", "CSV_", "OSQUERY_", "BINARY_"))
         and a.source_type != "HOST_NETSTAT"
     ]
 
@@ -164,7 +164,7 @@ def network_analyst_node(state: AgentState):
     artifacts = state.get("artifacts", [])
     net_arts = [
         a for a in artifacts
-        if "PCAP" in a.source_type or a.source_type == "HOST_NETSTAT" or a.source_type.startswith("ZEEK_")
+        if "PCAP" in a.source_type or a.source_type == "HOST_NETSTAT" or a.source_type.startswith(("ZEEK_", "SURICATA_"))
     ]
 
     if not net_arts:

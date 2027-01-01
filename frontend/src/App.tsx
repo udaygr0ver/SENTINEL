@@ -34,6 +34,8 @@ import type {
   CaseSummary,
   CustomRuleItem,
   CustomRuleTestResult,
+  IocSearchResponse,
+  KBStats,
   OfflineFeedSummary,
   SystemStatus,
   WorkerJobEntry,
@@ -87,8 +89,15 @@ export default function App() {
   const [diffTargetId, setDiffTargetId] = useState('');
   const [diffReport, setDiffReport] = useState<CaseDiffReport | null>(null);
   const [diffErr, setDiffErr] = useState('');
+  const [iocPivotQuery, setIocPivotQuery] = useState('');
+  const [iocPivotRes, setIocPivotRes] = useState<IocSearchResponse | null>(null);
+  const [iocPivotBusy, setIocPivotBusy] = useState(false);
+  const [iocPivotErr, setIocPivotErr] = useState('');
 
-  // Rules & Stack interactive governance (Allowlist, Offline Feeds, Custom Rules Studio)
+  // Rules & Stack interactive governance (Allowlist, Offline Feeds, Custom Rules Studio, MITRE KB)
+  const [kbStats, setKbStats] = useState<KBStats | null>(null);
+  const [kbUploading, setKbUploading] = useState(false);
+  const kbInputRef = useRef<HTMLInputElement | null>(null);
   const [allowlist, setAllowlist] = useState<AllowlistEntry[]>([]);
   const [allowPattern, setAllowPattern] = useState('');
   const [allowKind, setAllowKind] = useState('auto');
@@ -128,12 +137,35 @@ export default function App() {
       setAllowlist(allowRes.entries);
       setOfflineFeeds(feedsRes.feeds);
       setCustomRules(crRes.rules);
+      if (st.kb_stats) setKbStats(st.kb_stats);
       if (st.ollama_models.length > 0 && !st.ollama_models.some((m) => m.startsWith(llmModel))) {
         setLlmModel(st.ollama_models[0]);
       }
     } catch {
       // Backend unreachable briefly during startup
     }
+  };
+
+  const runIocPivot = async (queryText: string) => {
+    const clean = queryText.trim();
+    if (!clean) return;
+    setIocPivotBusy(true);
+    setIocPivotErr('');
+    try {
+      const res = await api.searchIocs(clean);
+      setIocPivotRes(res);
+    } catch (e) {
+      setIocPivotErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setIocPivotBusy(false);
+    }
+  };
+
+  const handlePivotIoc = (ioc: string) => {
+    setNav('cases');
+    setIocPivotQuery(ioc);
+    refreshCases().catch(() => {});
+    runIocPivot(ioc).catch(() => {});
   };
 
   const refreshCases = async () => {
@@ -408,7 +440,7 @@ export default function App() {
         </div>
 
         <div style={{ marginTop: 'auto', fontSize: '0.72rem', color: 'var(--text-muted)', borderTop: '1px solid var(--border-subtle)', paddingTop: '10px', lineHeight: 1.5 }}>
-          <div>Formats: <code>.evtx</code> <code>.pcap/ng</code> <code>.mem</code> <code>.eml</code> <code>.log</code> <code>.json</code> <code>.csv</code> <code>.zip</code></div>
+          <div>Formats: <code>.evtx</code> <code>.pcap/ng</code> <code>.mem</code> <code>.eml</code> <code>.log</code> <code>.json</code> <code>.csv</code> <code>.zip</code> <code>.exe/.elf</code></div>
           <div style={{ marginTop: '4px' }}>FastAPI • React • LangGraph</div>
         </div>
       </aside>
@@ -465,7 +497,7 @@ export default function App() {
                     ref={fileInputRef}
                     type="file"
                     multiple
-                    accept=".evtx,.pcap,.pcapng,.cap,.raw,.mem,.vmem,.eml,.log,.audit,.json,.jsonl,.csv,.zip"
+                    accept=".evtx,.pcap,.pcapng,.cap,.raw,.mem,.vmem,.eml,.log,.audit,.json,.jsonl,.csv,.zip,.exe,.dll,.sys,.elf,.so,.bin,.dylib"
                     style={{ display: 'none' }}
                     onChange={(e) => {
                       const files = Array.from(e.target.files || []);
@@ -588,7 +620,7 @@ export default function App() {
               </div>
             )}
 
-            {activeCase && <InvestigationResults activeCase={activeCase} />}
+            {activeCase && <InvestigationResults activeCase={activeCase} onPivotIoc={handlePivotIoc} />}
           </div>
         )}
 
@@ -602,7 +634,7 @@ export default function App() {
               }}
               onLoadSnapshot={(snap) => setCollectorSnapshot(snap)}
             />
-            {collectorSnapshot && <InvestigationResults activeCase={collectorSnapshot} />}
+            {collectorSnapshot && <InvestigationResults activeCase={collectorSnapshot} onPivotIoc={handlePivotIoc} />}
           </div>
         )}
 
@@ -630,6 +662,54 @@ export default function App() {
               <button type="button" className="btn btn-sm" onClick={() => refreshCases().catch(() => {})} disabled={loadingCases}>
                 <RefreshCw size={13} /> Refresh Cases
               </button>
+            </div>
+
+            <div className="panel-card" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <div className="panel-card-header" style={{ flexWrap: 'wrap' }}>
+                <h3 className="panel-title">MITRE ATT&amp;CK Knowledge Base (Local ChromaDB RAG)</h3>
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                  <span className={`status-pill ${kbStats?.available ? 'online' : 'warn'}`}>
+                    {kbStats?.total_documents ?? 0} STIX Docs Indexed
+                  </span>
+                  <input
+                    ref={kbInputRef}
+                    type="file"
+                    accept=".json"
+                    style={{ display: 'none' }}
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      setKbUploading(true);
+                      setGovErr('');
+                      setGovMsg('');
+                      try {
+                        const res = await api.ingestKbBundle(f);
+                        setKbStats(res.stats);
+                        setGovMsg(`Indexed ${res.indexed_count} MITRE ATT&CK STIX objects into local ChromaDB.`);
+                      } catch (err) {
+                        setGovErr(err instanceof Error ? err.message : String(err));
+                      } finally {
+                        setKbUploading(false);
+                        if (kbInputRef.current) kbInputRef.current.value = '';
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    disabled={kbUploading}
+                    onClick={() => kbInputRef.current?.click()}
+                  >
+                    <UploadCloud size={13} /> {kbUploading ? 'Indexing STIX...' : 'Ingest Offline STIX (.json)'}
+                  </button>
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', fontSize: '0.8rem' }}>
+                <span className="chip">Techniques: {kbStats?.categories.technique ?? 0}</span>
+                <span className="chip">APT Groups: {kbStats?.categories.group ?? 0}</span>
+                <span className="chip">Software/Tools: {kbStats?.categories.software ?? 0}</span>
+                <span className="chip">Mitigations: {kbStats?.categories.mitigation ?? 0}</span>
+              </div>
             </div>
 
             <div className="panel-card" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -710,6 +790,76 @@ export default function App() {
               </div>
             </div>
 
+            <div className="panel-card" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <div className="panel-card-header">
+                <h3 className="panel-title">Cross-Case IOC &amp; Entity Pivot Search</h3>
+                {iocPivotRes && (
+                  <span className="status-pill online">
+                    {iocPivotRes.total_cases_matched} case(s) • {iocPivotRes.total_artifact_hits} hit(s)
+                  </span>
+                )}
+              </div>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  runIocPivot(iocPivotQuery);
+                }}
+                style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}
+              >
+                <input
+                  className="input mono"
+                  style={{ flex: 1 }}
+                  aria-label="Cross-case IOC pivot search"
+                  placeholder="Pivot IP, SHA-256 hash, hostname, username, or ATT&CK TTP (e.g. T1059.001, 10.10.10.50)..."
+                  value={iocPivotQuery}
+                  onChange={(e) => setIocPivotQuery(e.target.value)}
+                />
+                <button type="submit" className="btn btn-primary" disabled={iocPivotBusy || !iocPivotQuery.trim()}>
+                  <Search size={13} /> {iocPivotBusy ? 'Searching...' : 'Pivot Search'}
+                </button>
+              </form>
+              {iocPivotErr && <p style={{ color: '#fda4af', fontSize: '0.82rem' }}>{iocPivotErr}</p>}
+              {iocPivotRes && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  {iocPivotRes.matches.length === 0 ? (
+                    <span style={{ color: 'var(--text-muted)', fontSize: '0.82rem' }}>
+                      No historical cases matched &ldquo;{iocPivotRes.query}&rdquo;.
+                    </span>
+                  ) : (
+                    iocPivotRes.matches.map((m) => (
+                      <div
+                        key={m.case_id}
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: '10px',
+                          flexWrap: 'wrap',
+                          padding: '8px 10px',
+                          borderRadius: '6px',
+                          background: '#070b14',
+                          border: '1px solid var(--border-subtle)',
+                          fontSize: '0.8rem',
+                        }}
+                      >
+                        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                          <span className="mono" style={{ color: '#38bdf8', fontWeight: 700 }}>{m.case_id.slice(0, 8)}</span>
+                          <span className="chip">{m.severity} ({m.severity_score})</span>
+                          <span className="chip chip-ioc">{m.hit_count} artifact hit(s)</span>
+                          {m.matched_iocs.slice(0, 4).map((ioc) => (
+                            <span key={ioc} className="chip">{ioc}</span>
+                          ))}
+                        </div>
+                        <button type="button" className="btn btn-sm btn-primary" onClick={() => handleOpenCase(m.case_id)}>
+                          Open Case
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+            </div>
+
             {cases.length >= 2 && (
               <div className="panel-card" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                 <div className="panel-card-header">
@@ -765,7 +915,7 @@ export default function App() {
               </div>
             )}
 
-            {archivedCase && <InvestigationResults activeCase={archivedCase} />}
+            {archivedCase && <InvestigationResults activeCase={archivedCase} onPivotIoc={handlePivotIoc} />}
           </div>
           );
         })()}
@@ -863,6 +1013,54 @@ export default function App() {
                   ))}
                 </tbody>
               </table>
+            </div>
+
+            <div className="panel-card" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <div className="panel-card-header" style={{ flexWrap: 'wrap' }}>
+                <h3 className="panel-title">MITRE ATT&amp;CK Knowledge Base (Local ChromaDB RAG)</h3>
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                  <span className={`status-pill ${kbStats?.available ? 'online' : 'warn'}`}>
+                    {kbStats?.total_documents ?? 0} STIX Docs Indexed
+                  </span>
+                  <input
+                    ref={kbInputRef}
+                    type="file"
+                    accept=".json"
+                    style={{ display: 'none' }}
+                    onChange={async (e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      setKbUploading(true);
+                      setGovErr('');
+                      setGovMsg('');
+                      try {
+                        const res = await api.ingestKbBundle(f);
+                        setKbStats(res.stats);
+                        setGovMsg(`Indexed ${res.indexed_count} MITRE ATT&CK STIX objects into local ChromaDB.`);
+                      } catch (err) {
+                        setGovErr(err instanceof Error ? err.message : String(err));
+                      } finally {
+                        setKbUploading(false);
+                        if (kbInputRef.current) kbInputRef.current.value = '';
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-primary"
+                    disabled={kbUploading}
+                    onClick={() => kbInputRef.current?.click()}
+                  >
+                    <UploadCloud size={13} /> {kbUploading ? 'Indexing STIX...' : 'Ingest Offline STIX (.json)'}
+                  </button>
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', fontSize: '0.8rem' }}>
+                <span className="chip">Techniques: {kbStats?.categories.technique ?? 0}</span>
+                <span className="chip">APT Groups: {kbStats?.categories.group ?? 0}</span>
+                <span className="chip">Software/Tools: {kbStats?.categories.software ?? 0}</span>
+                <span className="chip">Mitigations: {kbStats?.categories.mitigation ?? 0}</span>
+              </div>
             </div>
 
             <div className="panel-card" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>

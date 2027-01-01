@@ -841,7 +841,7 @@
 <a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a>├── db/
 <a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a>│   ├── allowlist.py              # SQLite organization false-positive allowlist matching &amp; alert filtering
 <a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a>│   ├── audit_auth.py             # Immutable SQLite audit_logs &amp; optional SENTINEL_API_KEY/AUTH_TOKENS RBAC
-<a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a>│   └── case_manager.py           # SQLite persistence layer with severity scoring, snapshot diffing &amp; cleanup
+<a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a>│   └── case_manager.py           # SQLite persistence layer with severity scoring, snapshot diffing, IOC pivot search &amp; cleanup
 <a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a>├── enrichment/
 <a id="__codelineno-0-35" name="__codelineno-0-35" href="#__codelineno-0-35"></a>│   └── threat_intel.py           # SQLite TTL-cached VT/AbuseIPDB clients &amp; air-gapped offline threat feeds
 <a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a>├── eval/
@@ -853,27 +853,28 @@
 <a id="__codelineno-0-42" name="__codelineno-0-42" href="#__codelineno-0-42"></a>│   └── retriever.py              # Cached ChromaDB vector similarity search with category filtering
 <a id="__codelineno-0-43" name="__codelineno-0-43" href="#__codelineno-0-43"></a>├── parsers/
 <a id="__codelineno-0-44" name="__codelineno-0-44" href="#__codelineno-0-44"></a>│   ├── archive_parser.py         # Safe ZIP bundle unpacker, CSV parser &amp; shared file-type dispatcher
-<a id="__codelineno-0-45" name="__codelineno-0-45" href="#__codelineno-0-45"></a>│   ├── cloud_parser.py           # AWS CloudTrail, Azure Activity, GCP Audit &amp; OCI Audit normalizer
-<a id="__codelineno-0-46" name="__codelineno-0-46" href="#__codelineno-0-46"></a>│   ├── eml_parser.py             # RFC 5322 email, spoofing, deceptive HTML links &amp; SHA-256/MD5 parser
-<a id="__codelineno-0-47" name="__codelineno-0-47" href="#__codelineno-0-47"></a>│   ├── enterprise_parser.py      # Kubernetes API Audit, Zeek JSON &amp; Okta/M365/GitHub IdP normalizers
-<a id="__codelineno-0-48" name="__codelineno-0-48" href="#__codelineno-0-48"></a>│   ├── evtx_parser.py            # Windows Security, PowerShell &amp; Sysmon EVTX XML parser
-<a id="__codelineno-0-49" name="__codelineno-0-49" href="#__codelineno-0-49"></a>│   ├── linux_parser.py           # Linux auditd &amp; syslog/auth.log parser (`parse_linux_log_text`)
-<a id="__codelineno-0-50" name="__codelineno-0-50" href="#__codelineno-0-50"></a>│   ├── mem_parser.py             # Volatility 3 Windows &amp; Linux RAM plugin wrapper
-<a id="__codelineno-0-51" name="__codelineno-0-51" href="#__codelineno-0-51"></a>│   ├── pcap_parser.py            # Streaming Scapy PCAP/PCAPNG, TLS SNI/JA3, lateral port &amp; C2 jitter parser
-<a id="__codelineno-0-52" name="__codelineno-0-52" href="#__codelineno-0-52"></a>│   ├── sigma_scanner.py          # YAML Sigma evaluator (built-in + writable data/custom_rules/sigma/)
-<a id="__codelineno-0-53" name="__codelineno-0-53" href="#__codelineno-0-53"></a>│   └── yara_scanner.py           # File &amp; in-memory YARA scanner (built-in + writable data/custom_rules/yara/)
-<a id="__codelineno-0-54" name="__codelineno-0-54" href="#__codelineno-0-54"></a>├── reporting/
-<a id="__codelineno-0-55" name="__codelineno-0-55" href="#__codelineno-0-55"></a>│   ├── custody_exporter.py       # Chain-of-Custody ZIP exporter (HTML/MD/CSV/JSONL/STIX + MANIFEST.sha256)
-<a id="__codelineno-0-56" name="__codelineno-0-56" href="#__codelineno-0-56"></a>│   ├── graph_viz.py              # Relationship graph builder
-<a id="__codelineno-0-57" name="__codelineno-0-57" href="#__codelineno-0-57"></a>│   ├── soar_dispatcher.py        # HitL SOAR webhook (Jira/Slack/Teams/TheHive) &amp; allowlist-guarded remote SSH containment dispatcher
-<a id="__codelineno-0-58" name="__codelineno-0-58" href="#__codelineno-0-58"></a>│   ├── stix_exporter.py          # OASIS STIX 2.1 bundle &amp; TAXII 2.1 feed exporter
-<a id="__codelineno-0-59" name="__codelineno-0-59" href="#__codelineno-0-59"></a>│   └── timeline_viz.py           # Timeline helpers
-<a id="__codelineno-0-60" name="__codelineno-0-60" href="#__codelineno-0-60"></a>├── api.py                        # FastAPI REST/SSE/TAXII backend (RBAC, rate/upload limits, rule studio)
-<a id="__codelineno-0-61" name="__codelineno-0-61" href="#__codelineno-0-61"></a>├── ui_server.py                  # Production SPA static server &amp; SSE/TAXII/API reverse proxy (:8501)
-<a id="__codelineno-0-62" name="__codelineno-0-62" href="#__codelineno-0-62"></a>├── worker.py                     # Persistent SQLite job queue consumer (`--profile worker`)
-<a id="__codelineno-0-63" name="__codelineno-0-63" href="#__codelineno-0-63"></a>├── app.py                        # Legacy Streamlit fallback UI
-<a id="__codelineno-0-64" name="__codelineno-0-64" href="#__codelineno-0-64"></a>├── mcp_server.py                 # JSON-RPC 2.0 MCP stdio server
-<a id="__codelineno-0-65" name="__codelineno-0-65" href="#__codelineno-0-65"></a>└── schema.py                     # ForensicArtifact model, UTC ISO timestamp helpers &amp; custom rule dirs
+<a id="__codelineno-0-45" name="__codelineno-0-45" href="#__codelineno-0-45"></a>│   ├── binary_parser.py          # Static PE/ELF/Mach-O binary triage (hashes, section entropy, imports, C2 strings)
+<a id="__codelineno-0-46" name="__codelineno-0-46" href="#__codelineno-0-46"></a>│   ├── cloud_parser.py           # AWS CloudTrail, Azure Activity, GCP Audit &amp; OCI Audit normalizer
+<a id="__codelineno-0-47" name="__codelineno-0-47" href="#__codelineno-0-47"></a>│   ├── eml_parser.py             # RFC 5322 email, spoofing, deceptive HTML links &amp; SHA-256/MD5 parser
+<a id="__codelineno-0-48" name="__codelineno-0-48" href="#__codelineno-0-48"></a>│   ├── enterprise_parser.py      # Kubernetes Audit, Zeek JSON, Suricata EVE, osquery &amp; Okta/M365/GitHub IdP normalizers
+<a id="__codelineno-0-49" name="__codelineno-0-49" href="#__codelineno-0-49"></a>│   ├── evtx_parser.py            # Windows Security, PowerShell &amp; Sysmon EVTX XML parser
+<a id="__codelineno-0-50" name="__codelineno-0-50" href="#__codelineno-0-50"></a>│   ├── linux_parser.py           # Linux auditd &amp; syslog/auth.log parser (`parse_linux_log_text`)
+<a id="__codelineno-0-51" name="__codelineno-0-51" href="#__codelineno-0-51"></a>│   ├── mem_parser.py             # Volatility 3 Windows &amp; Linux RAM plugin wrapper
+<a id="__codelineno-0-52" name="__codelineno-0-52" href="#__codelineno-0-52"></a>│   ├── pcap_parser.py            # Streaming Scapy PCAP/PCAPNG, TLS SNI/JA3, lateral port &amp; C2 jitter parser
+<a id="__codelineno-0-53" name="__codelineno-0-53" href="#__codelineno-0-53"></a>│   ├── sigma_scanner.py          # YAML Sigma evaluator (built-in + writable data/custom_rules/sigma/)
+<a id="__codelineno-0-54" name="__codelineno-0-54" href="#__codelineno-0-54"></a>│   └── yara_scanner.py           # File &amp; in-memory YARA scanner (built-in + writable data/custom_rules/yara/)
+<a id="__codelineno-0-55" name="__codelineno-0-55" href="#__codelineno-0-55"></a>├── reporting/
+<a id="__codelineno-0-56" name="__codelineno-0-56" href="#__codelineno-0-56"></a>│   ├── custody_exporter.py       # Chain-of-Custody ZIP &amp; SARIF 2.1.0 exporter (HTML/MD/CSV/JSONL/STIX/SARIF + MANIFEST.sha256)
+<a id="__codelineno-0-57" name="__codelineno-0-57" href="#__codelineno-0-57"></a>│   ├── graph_viz.py              # Relationship graph builder
+<a id="__codelineno-0-58" name="__codelineno-0-58" href="#__codelineno-0-58"></a>│   ├── soar_dispatcher.py        # HitL SOAR webhook (Jira/Slack/Teams/TheHive) &amp; allowlist-guarded remote SSH containment dispatcher
+<a id="__codelineno-0-59" name="__codelineno-0-59" href="#__codelineno-0-59"></a>│   ├── stix_exporter.py          # OASIS STIX 2.1 bundle &amp; TAXII 2.1 feed exporter
+<a id="__codelineno-0-60" name="__codelineno-0-60" href="#__codelineno-0-60"></a>│   └── timeline_viz.py           # Timeline helpers
+<a id="__codelineno-0-61" name="__codelineno-0-61" href="#__codelineno-0-61"></a>├── api.py                        # FastAPI REST/SSE/TAXII/Prometheus/HTTP-MCP backend (RBAC, rate/upload limits, rule studio)
+<a id="__codelineno-0-62" name="__codelineno-0-62" href="#__codelineno-0-62"></a>├── ui_server.py                  # Production SPA static server &amp; SSE/TAXII/Metrics/API reverse proxy (:8501)
+<a id="__codelineno-0-63" name="__codelineno-0-63" href="#__codelineno-0-63"></a>├── worker.py                     # Persistent SQLite job queue consumer (`--profile worker`)
+<a id="__codelineno-0-64" name="__codelineno-0-64" href="#__codelineno-0-64"></a>├── app.py                        # Legacy Streamlit fallback UI
+<a id="__codelineno-0-65" name="__codelineno-0-65" href="#__codelineno-0-65"></a>├── mcp_server.py                 # JSON-RPC 2.0 MCP stdio &amp; HTTP handler (12 tools, 3 resources)
+<a id="__codelineno-0-66" name="__codelineno-0-66" href="#__codelineno-0-66"></a>└── schema.py                     # ForensicArtifact model, SUPPORTED_FORENSIC_EXTENSIONS, UTC helpers &amp; custom rule dirs
 </code></pre></div>
 <hr />
 <h2 id="adding-custom-detection-rules">Adding Custom Detection Rules</h2>

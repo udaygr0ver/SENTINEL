@@ -1,0 +1,26 @@
+title: Suricata High-Severity IDS, Osquery Suspicious Activity, or Packed Binary
+id: 7a1b2c3d-4e5f-6a7b-8c9d-0e1f2a3b4c5d
+status: experimental
+author: SENTINEL Threat Intel
+description: Detects high-severity Suricata IDS alerts, suspicious osquery host telemetry, or statically packed/injectable PE/ELF binaries.
+logsource:
+    product: linux
+    service: ids_edr
+detection:
+    selection_suricata:
+        Details|contains:
+            - 'Suricata Alert [sev=1]'
+            - 'Suricata Alert [sev=2]'
+    selection_osquery:
+        Details|contains: 'osquery['
+        Details|re: '(?i)(/tmp/|/dev/shm/|xmrig|ld_preload|reverse_shell|nc -e|authorized_keys)'
+    selection_binary:
+        Details|contains:
+            - 'HighEntropySections='
+            - 'SuspiciousAPIs='
+    condition: 1 of selection*
+level: high
+tags:
+    - attack.t1071
+    - attack.t1055
+    - attack.t1027

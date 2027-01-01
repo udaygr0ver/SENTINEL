@@ -4,6 +4,30 @@ from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
+SUPPORTED_FORENSIC_EXTENSIONS = (
+    ".evtx",
+    ".pcap",
+    ".pcapng",
+    ".cap",
+    ".raw",
+    ".mem",
+    ".vmem",
+    ".eml",
+    ".log",
+    ".audit",
+    ".json",
+    ".jsonl",
+    ".csv",
+    ".zip",
+    ".exe",
+    ".dll",
+    ".sys",
+    ".elf",
+    ".so",
+    ".bin",
+    ".dylib",
+)
+
 
 def get_custom_rules_dir(kind: str) -> str:
     """Return writable custom rules subdirectory (sigma or yara) under data/custom_rules."""

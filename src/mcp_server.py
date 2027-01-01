@@ -16,15 +16,15 @@ from src.agent.tools import (
     whois_dns_lookup,
 )
 from src.collectors.host_scraper import collect_live_host_telemetry
-from src.db.case_manager import get_all_cases, get_case
+from src.collectors.live_ingest import get_live_buffer
+from src.db.case_manager import diff_cases, get_all_cases, get_case, search_iocs_across_cases
+from src.kb.ingest_mitre import get_kb_stats
 from src.parsers.archive_parser import parse_forensic_path
 from src.parsers.sigma_scanner import load_sigma_rules, scan_artifacts_with_sigma
 from src.parsers.yara_scanner import scan_file
+from src.schema import SUPPORTED_FORENSIC_EXTENSIONS
 
-_SUPPORTED_MCP_EXTS = (
-    ".evtx", ".pcap", ".pcapng", ".cap", ".raw", ".mem", ".vmem",
-    ".eml", ".log", ".audit", ".json", ".jsonl", ".csv", ".zip",
-)
+_SUPPORTED_MCP_EXTS = SUPPORTED_FORENSIC_EXTENSIONS
 
 SERVER_INFO = {
     "name": "sentinel-dfir-mcp",
@@ -58,10 +58,16 @@ MCP_TOOLS = [
     },
     {
         "name": "lookup_mitre_attack",
-        "description": "Query local ChromaDB vector store for matching MITRE ATT&CK Enterprise techniques.",
+        "description": "Query local ChromaDB vector store for matching MITRE ATT&CK techniques, APT groups, software, or mitigations.",
         "inputSchema": {
             "type": "object",
-            "properties": {"query": {"type": "string", "description": "Behavior or command line to map to ATT&CK"}},
+            "properties": {
+                "query": {"type": "string", "description": "Behavior, tool, or command line to map to ATT&CK"},
+                "category": {
+                    "type": "string",
+                    "description": "Optional STIX category filter: technique, group, software, or mitigation",
+                },
+            },
             "required": ["query"],
         },
     },
@@ -128,6 +134,38 @@ MCP_TOOLS = [
             },
         },
     },
+    {
+        "name": "search_iocs_across_cases",
+        "description": "Search all archived SQLite cases for a matching IP, hash, user, host, or MITRE TTP.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "IOC, host, username, or ATT&CK technique ID"},
+                "limit": {"type": "integer"},
+            },
+            "required": ["query"],
+        },
+    },
+    {
+        "name": "compare_forensic_cases",
+        "description": "Diff two forensic case IDs and return added/removed artifacts, IOCs, and new ATT&CK TTPs.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "base_case_id": {"type": "string", "description": "Baseline Case UUID"},
+                "target_case_id": {"type": "string", "description": "Target Case UUID"},
+            },
+            "required": ["base_case_id", "target_case_id"],
+        },
+    },
+    {
+        "name": "get_live_telemetry",
+        "description": "Read recent events from the persistent SQLite webhook & syslog live_events buffer.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"limit": {"type": "integer"}},
+        },
+    },
 ]
 
 
@@ -135,7 +173,7 @@ def _execute_tool(name: str, arguments: dict[str, Any]) -> str:
     if name == "parse_forensic_file":
         return json.dumps(_parse_any_file(arguments["file_path"]), indent=2)
     if name == "lookup_mitre_attack":
-        return lookup_mitre.invoke({"query": arguments["query"]})
+        return lookup_mitre.invoke({"query": arguments["query"], "category": arguments.get("category", "")})
     if name == "decode_obfuscated_payload":
         return decode_base64_payload.invoke({"encoded_str": arguments["encoded_str"]})
     if name == "calculate_shannon_entropy":
@@ -162,6 +200,16 @@ def _execute_tool(name: str, arguments: dict[str, Any]) -> str:
             "sources": res["sources"],
             "artifacts": [a.model_dump() for a in res["artifacts"]],
         }, indent=2)
+    if name == "search_iocs_across_cases":
+        return json.dumps(search_iocs_across_cases(arguments["query"], limit=int(arguments.get("limit", 50))), indent=2)
+    if name == "compare_forensic_cases":
+        base_c = get_case(arguments["base_case_id"])
+        target_c = get_case(arguments["target_case_id"])
+        if not base_c or not target_c:
+            return json.dumps({"error": "Both base_case_id and target_case_id must exist."})
+        return json.dumps(diff_cases(base_c, target_c), indent=2)
+    if name == "get_live_telemetry":
+        return json.dumps({"events": get_live_buffer(limit=int(arguments.get("limit", 50)))}, indent=2)
     raise KeyError(f"Unknown MCP tool: {name}")
 
 
@@ -204,6 +252,11 @@ def handle_mcp_request(request: dict[str, Any]) -> dict[str, Any] | None:
                         "name": "Loaded Sigma Detection Rules",
                         "mimeType": "application/json",
                     },
+                    {
+                        "uri": "sentinel://kb/status",
+                        "name": "MITRE ATT&CK ChromaDB KB Statistics",
+                        "mimeType": "application/json",
+                    },
                 ]
             }
         elif method == "resources/read":
@@ -212,6 +265,8 @@ def handle_mcp_request(request: dict[str, Any]) -> dict[str, Any] | None:
                 text = json.dumps(get_all_cases(), indent=2)
             elif uri == "sentinel://rules/sigma":
                 text = json.dumps(load_sigma_rules(), indent=2)
+            elif uri == "sentinel://kb/status":
+                text = json.dumps(get_kb_stats(), indent=2)
             else:
                 raise ValueError(f"Unknown resource URI: {uri}")
             result = {"contents": [{"uri": uri, "mimeType": "application/json", "text": text}]}

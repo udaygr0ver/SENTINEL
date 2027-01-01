@@ -114,6 +114,7 @@ export interface SystemStatus {
   worker_mode?: string;
   allowlist_count?: number;
   offline_feed_count?: number;
+  kb_stats?: KBStats;
 }
 
 export interface BenchmarkScenarioResult {
@@ -446,4 +447,39 @@ export interface CaseDiffReport {
   added_iocs: string[];
   removed_iocs: string[];
   new_ttps: string[];
+}
+
+export interface KBStats {
+  available: boolean;
+  db_path?: string;
+  total_documents: number;
+  categories: {
+    technique: number;
+    group: number;
+    software: number;
+    mitigation: number;
+    other: number;
+  };
+}
+
+export interface IocSearchMatch {
+  case_id: string;
+  timestamp: string;
+  status: string;
+  llm_model: string;
+  severity: string;
+  severity_score: number;
+  hit_count: number;
+  matched_iocs: string[];
+  matched_hosts: string[];
+  verdicts: Record<string, string>;
+  sample_artifacts: ForensicArtifact[];
+  report_match: boolean;
+}
+
+export interface IocSearchResponse {
+  query: string;
+  total_cases_matched: number;
+  total_artifact_hits: number;
+  matches: IocSearchMatch[];
 }

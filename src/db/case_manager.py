@@ -313,6 +313,88 @@ def delete_case(case_id: str) -> bool:
     return deleted
 
 
+def search_iocs_across_cases(query: str, limit: int = 50) -> dict[str, Any]:
+    """Search archived SQLite investigations for any matching IOC, host, user, or MITRE TTP."""
+    q = (query or "").strip()
+    if not q:
+        return {"query": "", "total_cases_matched": 0, "total_artifact_hits": 0, "matches": []}
+
+    q_lower = q.lower()
+    cap = max(1, min(int(limit), 200))
+    init_db()
+    conn = get_db_connection()
+    rows = conn.execute(
+        "SELECT id, timestamp, status, llm_model, severity, severity_score, artifacts_json, report, notes, ioc_verdicts_json "
+        "FROM cases ORDER BY timestamp DESC LIMIT 500"
+    ).fetchall()
+    conn.close()
+
+    matches: list[dict[str, Any]] = []
+    total_artifact_hits = 0
+
+    for row in rows:
+        d = dict(row)
+        arts = json.loads(d.get("artifacts_json") or "[]")
+        verdicts = json.loads(d.get("ioc_verdicts_json") or "{}")
+        report_txt = str(d.get("report") or "")
+        notes_txt = str(d.get("notes") or "")
+
+        matched_arts: list[dict[str, Any]] = []
+        matched_iocs: set[str] = set()
+        matched_hosts: set[str] = set()
+        for a in arts:
+            ioc_val = str(a.get("ioc_detected") or "")
+            host_val = str(a.get("host") or "")
+            user_val = str(a.get("user") or "")
+            src_val = str(a.get("source_type") or "")
+            det_val = str(a.get("details") or "")
+            blob = f"{ioc_val} {host_val} {user_val} {src_val} {det_val}".lower()
+            if q_lower in blob:
+                matched_arts.append(a)
+                if ioc_val:
+                    matched_iocs.add(ioc_val)
+                if host_val:
+                    matched_hosts.add(host_val)
+
+        for k in verdicts:
+            if q_lower in str(k).lower():
+                matched_iocs.add(str(k))
+
+        text_hit = q_lower in report_txt.lower() or q_lower in notes_txt.lower()
+        if not matched_arts and not text_hit and not matched_iocs:
+            continue
+
+        total_artifact_hits += len(matched_arts)
+        sev = d.get("severity")
+        score = d.get("severity_score")
+        if not sev:
+            sev, score = compute_case_severity(arts, report_txt)
+
+        matches.append({
+            "case_id": d["id"],
+            "timestamp": d["timestamp"],
+            "status": d["status"],
+            "llm_model": d["llm_model"],
+            "severity": sev,
+            "severity_score": score or 0,
+            "hit_count": len(matched_arts),
+            "matched_iocs": sorted(matched_iocs)[:15],
+            "matched_hosts": sorted(matched_hosts)[:10],
+            "verdicts": {k: verdicts[k] for k in sorted(matched_iocs) if k in verdicts},
+            "sample_artifacts": matched_arts[:5],
+            "report_match": text_hit,
+        })
+        if len(matches) >= cap:
+            break
+
+    return {
+        "query": q,
+        "total_cases_matched": len(matches),
+        "total_artifact_hits": total_artifact_hits,
+        "matches": matches,
+    }
+
+
 def cleanup_stale_cases() -> int:
     """Marks abandoned IN_PROGRESS cases from prior runs as INTERRUPTED."""
     init_db()

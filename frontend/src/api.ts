@@ -17,6 +17,8 @@ import type {
   CustomRuleTestResult,
   EmulationReport,
   ForensicArtifact,
+  IocSearchResponse,
+  KBStats,
   LiveScrapeResponse,
   OfflineFeedSummary,
   SSHCollectPayload,
@@ -151,18 +153,31 @@ export const api = {
       },
     ),
 
-  downloadCustodyZip: async (caseId: string): Promise<void> => {
-    const resp = await fetch(`/api/v1/cases/${encodeURIComponent(caseId)}/export-zip`, {
-      headers: authHeaders(),
-    });
-    if (!resp.ok) throw new Error(`Custody ZIP export failed (${resp.status})`);
-    const blob = await resp.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `sentinel_custody_${caseId.slice(0, 8)}.zip`;
-    a.click();
-    URL.revokeObjectURL(url);
+  downloadCustodyZip: (caseId: string): Promise<void> =>
+    downloadAuthedFile(
+      `/api/v1/cases/${encodeURIComponent(caseId)}/export-zip`,
+      `sentinel_custody_${caseId.slice(0, 8)}.zip`,
+      'Custody ZIP export',
+    ),
+
+  downloadCaseSarif: (caseId: string): Promise<void> =>
+    downloadAuthedFile(
+      `/api/v1/cases/${encodeURIComponent(caseId)}/sarif`,
+      `sentinel_${caseId.slice(0, 8)}.sarif`,
+      'SARIF export',
+    ),
+
+  searchIocs: (query: string, limit = 50) =>
+    jsonFetch<IocSearchResponse>(`/api/v1/iocs/search?q=${encodeURIComponent(query)}&limit=${limit}`),
+
+  getKbStatus: () => jsonFetch<KBStats>('/api/v1/kb/status'),
+
+  ingestKbBundle: async (file: File) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    const resp = await fetch('/api/v1/kb/ingest', { method: 'POST', headers: authHeaders(), body: fd });
+    if (!resp.ok) throw new Error(await resp.text());
+    return resp.json() as Promise<{ status: string; indexed_count: number; stats: KBStats }>;
   },
 
   scrapeLiveHost: (params: {
@@ -477,4 +492,16 @@ export function downloadTextFile(filename: string, content: string, mime = 'text
   a.download = filename;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+async function downloadAuthedFile(url: string, filename: string, label: string): Promise<void> {
+  const resp = await fetch(url, { headers: authHeaders() });
+  if (!resp.ok) throw new Error(`${label} failed (${resp.status})`);
+  const blob = await resp.blob();
+  const objUrl = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = objUrl;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(objUrl);
 }

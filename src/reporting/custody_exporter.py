@@ -63,6 +63,11 @@ def _printable_html_bytes(case: dict[str, Any]) -> bytes:
   table {{ width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 10px; }}
   th, td {{ border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; vertical-align: top; }}
   th {{ background: #e2e8f0; }}
+  @media print {{
+    body {{ margin: 12px; color: #000; }}
+    h1, h2 {{ page-break-after: avoid; }}
+    tr, .meta, pre {{ page-break-inside: avoid; }}
+  }}
 </style>
 </head>
 <body>
@@ -90,12 +95,74 @@ def _printable_html_bytes(case: dict[str, Any]) -> bytes:
     return doc.encode("utf-8")
 
 
+def generate_sarif_report(case: dict[str, Any]) -> dict[str, Any]:
+    """Generate an OASIS SARIF v2.1.0 report from Sigma, YARA, binary, and IOC detections."""
+    artifacts = case.get("artifacts") or []
+    rules_map: dict[str, dict[str, Any]] = {}
+    results: list[dict[str, Any]] = []
+    case_id = str(case.get("id") or "snapshot")
+
+    for idx, art in enumerate(artifacts):
+        src_type = str(art.get("source_type") or "ARTIFACT")
+        details = str(art.get("details") or "")
+        ioc = art.get("ioc_detected")
+        is_alert = src_type.startswith(("SIGMA_", "YARA_", "BINARY_", "SURICATA_ALERT")) or bool(ioc)
+        if not is_alert:
+            continue
+
+        rule_id = f"SENTINEL.{src_type}"
+        level = "error" if src_type.startswith(("SIGMA_", "YARA_")) or "sev=1" in details else "warning" if ioc else "note"
+        if rule_id not in rules_map:
+            rules_map[rule_id] = {
+                "id": rule_id,
+                "name": src_type,
+                "shortDescription": {"text": f"SENTINEL detection category {src_type}"},
+                "defaultConfiguration": {"level": level},
+            }
+
+        results.append({
+            "ruleId": rule_id,
+            "level": level,
+            "message": {"text": details[:500]},
+            "locations": [{
+                "physicalLocation": {
+                    "artifactLocation": {"uri": str(art.get("host") or f"case/{case_id[:8]}")},
+                    "region": {"startLine": idx + 1},
+                }
+            }],
+            "properties": {
+                "timestamp": art.get("timestamp"),
+                "source_type": src_type,
+                "host": art.get("host"),
+                "user": art.get("user"),
+                "ioc_detected": ioc,
+            },
+        })
+
+    return {
+        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+        "version": "2.1.0",
+        "runs": [{
+            "tool": {
+                "driver": {
+                    "name": "SENTINEL",
+                    "version": "3.0.0",
+                    "rules": list(rules_map.values()),
+                }
+            },
+            "automationDetails": {"id": f"sentinel/{case_id}"},
+            "results": results,
+        }],
+    }
+
+
 def build_chain_of_custody_zip(case: dict[str, Any], audit_events: list[dict[str, Any]] | None = None) -> bytes:
-    """Package executive reports, raw CSV/JSONL evidence, STIX 2.1, triage notes, and SHA-256 manifest into a ZIP."""
+    """Package executive reports, raw CSV/JSONL evidence, STIX 2.1, SARIF 2.1.0, triage notes, and SHA-256 manifest into a ZIP."""
     artifacts_raw = case.get("artifacts") or []
     artifacts_objs = [ForensicArtifact(**a) if isinstance(a, dict) else a for a in artifacts_raw]
     report_text = str(case.get("report") or "")
     stix_json = generate_stix_bundle(artifacts_objs, report_text)
+    sarif_json = json.dumps(generate_sarif_report(case), indent=2)
 
     files: dict[str, bytes] = {
         "report.md": report_text.encode("utf-8"),
@@ -103,6 +170,7 @@ def build_chain_of_custody_zip(case: dict[str, Any], audit_events: list[dict[str
         "artifacts.csv": _artifacts_csv_bytes([a.model_dump() for a in artifacts_objs]),
         "artifacts.jsonl": "\n".join(json.dumps(a.model_dump()) for a in artifacts_objs).encode("utf-8"),
         "stix_bundle.json": stix_json.encode("utf-8"),
+        "findings.sarif": sarif_json.encode("utf-8"),
         "soc_ticket.json": str(case.get("jira_ticket") or "{}").encode("utf-8"),
         "triage_notes.json": json.dumps(
             {

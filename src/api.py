@@ -87,6 +87,7 @@ from src.db.case_manager import (
     fail_case,
     get_all_cases,
     get_case,
+    search_iocs_across_cases,
     update_case,
     update_case_triage,
 )
@@ -99,9 +100,12 @@ from src.enrichment.threat_intel import (
 )
 from src.eval.adversary_emulation import run_adversary_emulation
 from src.eval.benchmark import run_benchmark
+from src.kb.ingest_mitre import get_kb_stats, ingest_stix_bundle
+from src.kb.retriever import clear_mitre_cache
+from src.mcp_server import handle_mcp_request
 from src.parsers.sigma_scanner import evaluate_artifact_against_sigma, scan_artifacts_with_sigma, validate_sigma_yaml
 from src.parsers.yara_scanner import scan_data_with_yara, validate_yara_source
-from src.reporting.custody_exporter import build_chain_of_custody_zip
+from src.reporting.custody_exporter import build_chain_of_custody_zip, generate_sarif_report
 from src.reporting.soar_dispatcher import dispatch_soar_action
 from src.reporting.stix_exporter import (
     build_taxii_collections,
@@ -1206,6 +1210,14 @@ def list_cases():
     return get_all_cases()
 
 
+@app.get("/api/v1/iocs/search")
+def search_iocs_endpoint(q: str, limit: int = 50):
+    """Search across all archived forensic cases for a matching IOC, host, user, or MITRE TTP."""
+    if not (q or "").strip():
+        raise HTTPException(status_code=400, detail="Query parameter 'q' is required.")
+    return search_iocs_across_cases(q, limit=limit)
+
+
 @app.get("/api/v1/cases/diff")
 def diff_cases_endpoint(base: str, target: str):
     """Compare two forensic cases and return added/removed artifacts, IOCs, and ATT&CK TTPs."""
@@ -1405,6 +1417,20 @@ def export_case_stix(case_id: str):
     artifacts = [ForensicArtifact(**a) for a in case.get("artifacts", [])]
     bundle_json = generate_stix_bundle(artifacts, case.get("report") or "")
     return Response(content=bundle_json, media_type="application/json")
+
+
+@app.get("/api/v1/cases/{case_id}/sarif")
+def export_case_sarif(case_id: str):
+    """Generates and returns an OASIS SARIF v2.1.0 report for an archived case."""
+    case = get_case(case_id)
+    if not case:
+        raise HTTPException(status_code=404, detail="Case not found")
+    sarif_doc = generate_sarif_report(case)
+    return Response(
+        content=json.dumps(sarif_doc, indent=2),
+        media_type="application/sarif+json",
+        headers={"Content-Disposition": f'attachment; filename="sentinel_{case_id[:8]}.sarif"'},
+    )
 
 
 @app.post("/api/v1/stix")
@@ -1608,23 +1634,7 @@ def taxii_collection_objects(limit: int = 200):
     return Response(content=json.dumps(envelope), media_type="application/taxii+json;version=2.1")
 
 
-@app.get("/api/v1/system/status")
-def system_status():
-    """Returns local Ollama availability, available models, air-gap status, and loaded detection rules."""
-    base_url = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
-    ollama_online = False
-    models: list[str] = []
-    try:
-        sess = requests.Session()
-        if any(h in base_url for h in ("localhost", "127.0.0.1", "0.0.0.0", "::1", "sentinel", "sentinel.local")):
-            sess.trust_env = False
-        resp = sess.get(f"{base_url}/api/tags", timeout=2)
-        if resp.status_code == 200:
-            ollama_online = True
-            models = [m["name"] for m in resp.json().get("models", []) if "name" in m]
-    except Exception:
-        pass
-
+def _collect_rule_inventory() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     sigma_rules: list[dict[str, Any]] = []
     sigma_dirs = [(os.path.join(ROOT_DIR, "rules", "sigma"), False), (get_custom_rules_dir("sigma"), True)]
     for sdir, is_custom in sigma_dirs:
@@ -1654,6 +1664,70 @@ def system_status():
                 yara_files.append({"file": os.path.basename(path), "rules": names, "count": len(names), "custom": is_custom})
             except Exception:
                 pass
+    return sigma_rules, yara_files
+
+
+def _check_ollama_status(timeout: float = 2.0) -> tuple[str, bool, list[str]]:
+    base_url = os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434").rstrip("/")
+    ollama_online = False
+    models: list[str] = []
+    try:
+        sess = requests.Session()
+        if any(h in base_url for h in ("localhost", "127.0.0.1", "0.0.0.0", "::1", "sentinel", "sentinel.local")):
+            sess.trust_env = False
+        resp = sess.get(f"{base_url}/api/tags", timeout=timeout)
+        if resp.status_code == 200:
+            ollama_online = True
+            models = [m["name"] for m in resp.json().get("models", []) if "name" in m]
+    except Exception:
+        pass
+    return base_url, ollama_online, models
+
+
+@app.get("/api/v1/kb/status")
+def kb_status_endpoint():
+    """Return local ChromaDB MITRE ATT&CK STIX 2.1 embedding counts by category."""
+    return get_kb_stats()
+
+
+@app.post("/api/v1/kb/ingest")
+async def kb_ingest_endpoint(request: Request, file: UploadFile = File(...)):
+    """Upload and index an air-gapped MITRE ATT&CK STIX 2.1 JSON bundle into local ChromaDB."""
+    try:
+        max_mb = max(1, int(os.environ.get("SENTINEL_MAX_UPLOAD_MB", "100")))
+    except ValueError:
+        max_mb = 100
+    raw = await file.read(max_mb * 1024 * 1024 + 1)
+    if len(raw) > max_mb * 1024 * 1024:
+        raise HTTPException(status_code=413, detail=f"STIX bundle exceeds {max_mb} MB limit.")
+    try:
+        stix_data = json.loads(raw.decode("utf-8"))
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid STIX 2.1 JSON: {exc}")
+    if not isinstance(stix_data, dict) or not isinstance(stix_data.get("objects"), list):
+        raise HTTPException(status_code=400, detail="STIX 2.1 bundle must contain a top-level 'objects' array.")
+
+    indexed = ingest_stix_bundle(stix_data)
+    clear_mitre_cache()
+    principal = getattr(request.state, "principal", {"user": "analyst"})
+    record_audit_event(principal.get("user", "analyst"), "KB_INGEST", file.filename or "stix.json", "OK", f"{indexed} docs")
+    return {"status": "indexed", "indexed_count": indexed, "stats": get_kb_stats()}
+
+
+@app.post("/api/v1/mcp")
+def mcp_http_endpoint(payload: dict[str, Any] = Body(...)):
+    """Execute JSON-RPC 2.0 MCP requests over HTTP alongside stdio transport."""
+    resp = handle_mcp_request(payload)
+    if resp is None:
+        return Response(status_code=204)
+    return resp
+
+
+@app.get("/api/v1/system/status")
+def system_status():
+    """Returns local Ollama availability, available models, air-gap status, and loaded detection rules."""
+    base_url, ollama_online, models = _check_ollama_status(timeout=2.0)
+    sigma_rules, yara_files = _collect_rule_inventory()
 
     syslog_rx = getattr(app.state, "syslog_receiver", None)
     syslog_tcp_rx = getattr(app.state, "syslog_tcp_receiver", None)
@@ -1674,7 +1748,78 @@ def system_status():
         "worker_mode": os.environ.get("SENTINEL_WORKER_MODE", "embedded"),
         "allowlist_count": len(list_allowlist_entries()),
         "offline_feed_count": len(list_offline_feeds()),
+        "kb_stats": get_kb_stats(),
     }
+
+
+@app.get("/metrics", include_in_schema=False)
+def prometheus_metrics():
+    """Expose Prometheus / OpenMetrics runtime gauges and counters."""
+    cases = get_all_cases()
+    case_buckets: dict[tuple[str, str], int] = defaultdict(int)
+    for c in cases:
+        case_buckets[(str(c.get("status") or "UNKNOWN"), str(c.get("severity") or "LOW"))] += 1
+
+    jobs = list_jobs(limit=200)
+    job_buckets: dict[str, int] = defaultdict(int)
+    for j in jobs:
+        job_buckets[str(j.get("status") or "UNKNOWN")] += 1
+
+    sigma_rules, yara_files = _collect_rule_inventory()
+    _, ollama_online, _ = _check_ollama_status(timeout=0.5)
+    syslog_rx = getattr(app.state, "syslog_receiver", None)
+    syslog_tcp_rx = getattr(app.state, "syslog_tcp_receiver", None)
+    kb_stats = get_kb_stats()
+
+    lines = [
+        "# HELP sentinel_cases_total Total forensic cases by status and severity.",
+        "# TYPE sentinel_cases_total gauge",
+    ]
+    for (st, sev), cnt in sorted(case_buckets.items()):
+        lines.append(f'sentinel_cases_total{{status="{st}",severity="{sev}"}} {cnt}')
+    if not case_buckets:
+        lines.append('sentinel_cases_total{status="NONE",severity="LOW"} 0')
+
+    lines.extend([
+        "# HELP sentinel_jobs_total Background/worker jobs by status.",
+        "# TYPE sentinel_jobs_total gauge",
+    ])
+    for st, cnt in sorted(job_buckets.items()):
+        lines.append(f'sentinel_jobs_total{{status="{st}"}} {cnt}')
+    if not job_buckets:
+        lines.append('sentinel_jobs_total{status="IDLE"} 0')
+
+    lines.extend([
+        "# HELP sentinel_live_events_buffered Current rows in SQLite live_events buffer.",
+        "# TYPE sentinel_live_events_buffered gauge",
+        f"sentinel_live_events_buffered {len(get_live_buffer(limit=500))}",
+        "# HELP sentinel_audit_events_total Total immutable audit log entries (sampled up to 500).",
+        "# TYPE sentinel_audit_events_total gauge",
+        f"sentinel_audit_events_total {len(get_audit_logs(limit=500))}",
+        "# HELP sentinel_sigma_rules_loaded Active built-in and custom Sigma rules.",
+        "# TYPE sentinel_sigma_rules_loaded gauge",
+        f"sentinel_sigma_rules_loaded {len(sigma_rules)}",
+        "# HELP sentinel_yara_rules_loaded Active built-in and custom YARA signatures.",
+        "# TYPE sentinel_yara_rules_loaded gauge",
+        f"sentinel_yara_rules_loaded {sum(f['count'] for f in yara_files)}",
+        "# HELP sentinel_allowlist_entries_total Active organization allowlist patterns.",
+        "# TYPE sentinel_allowlist_entries_total gauge",
+        f"sentinel_allowlist_entries_total {len(list_allowlist_entries())}",
+        "# HELP sentinel_offline_feeds_total Imported offline threat intel feeds.",
+        "# TYPE sentinel_offline_feeds_total gauge",
+        f"sentinel_offline_feeds_total {len(list_offline_feeds())}",
+        "# HELP sentinel_kb_documents_total Indexed MITRE ATT&CK STIX documents in ChromaDB.",
+        "# TYPE sentinel_kb_documents_total gauge",
+        f"sentinel_kb_documents_total {kb_stats.get('total_documents', 0)}",
+        "# HELP sentinel_ollama_up Whether configured local Ollama runtime responded (1=up, 0=down).",
+        "# TYPE sentinel_ollama_up gauge",
+        f"sentinel_ollama_up {1 if ollama_online else 0}",
+        "# HELP sentinel_syslog_receiver_up Whether Syslog listener threads are active.",
+        "# TYPE sentinel_syslog_receiver_up gauge",
+        f'sentinel_syslog_receiver_up{{transport="udp"}} {1 if (syslog_rx and syslog_rx.is_alive()) else 0}',
+        f'sentinel_syslog_receiver_up{{transport="tcp"}} {1 if (syslog_tcp_rx and syslog_tcp_rx.is_alive()) else 0}',
+    ])
+    return Response(content="\n".join(lines) + "\n", media_type="text/plain; version=0.0.4; charset=utf-8")
 
 
 @app.get("/api/v1/benchmark")

@@ -163,20 +163,129 @@ def _normalize_idp_record(rec: dict[str, Any]) -> ForensicArtifact | None:
     return None
 
 
+def _normalize_suricata_record(rec: dict[str, Any]) -> ForensicArtifact | None:
+    ev_type = str(rec.get("event_type") or "").lower()
+    if ev_type not in ("alert", "dns", "http", "tls", "flow") or ("src_ip" not in rec and "dest_ip" not in rec):
+        return None
+    ts = str(rec.get("timestamp") or utc_now_iso())
+    src_ip = str(rec.get("src_ip") or "0.0.0.0")
+    dst_ip = str(rec.get("dest_ip") or "")
+    dst_port = rec.get("dest_port") or ""
+    proto = str(rec.get("proto") or "TCP")
+
+    if ev_type == "alert":
+        alert = rec.get("alert") or {}
+        sig = str(alert.get("signature") or "Suricata IDS Alert")
+        cat = str(alert.get("category") or "unknown")
+        sev = int(alert.get("severity") or 2)
+        susp = sev <= 2 or any(k in sig.lower() for k in ("cobalt", "c2", "exploit", "malware", "beacon", "scan", "shell", "exfil", "trojan"))
+        return ForensicArtifact(
+            timestamp=ts,
+            source_type="SURICATA_ALERT",
+            host=src_ip,
+            user="SURICATA",
+            details=f"Suricata Alert [sev={sev}] '{sig}' ({cat}) {src_ip} -> {dst_ip}:{dst_port}/{proto}",
+            ioc_detected=dst_ip or src_ip if susp else None,
+        )
+    if ev_type == "dns":
+        dns_obj = rec.get("dns") or {}
+        qname = str(dns_obj.get("rrname") or rec.get("rrname") or "")
+        ent = _shannon_entropy(qname)
+        susp = len(qname) > 55 or ent > 4.2
+        return ForensicArtifact(
+            timestamp=ts,
+            source_type="SURICATA_DNS",
+            host=src_ip,
+            user="SURICATA",
+            details=f"Suricata DNS {src_ip} -> {dst_ip} query='{qname[:120]}' (entropy={ent:.2f})",
+            ioc_detected=qname if susp else None,
+        )
+    if ev_type == "http":
+        http_obj = rec.get("http") or {}
+        host_hdr = str(http_obj.get("hostname") or dst_ip)
+        uri = str(http_obj.get("url") or "/")
+        ua = str(http_obj.get("http_user_agent") or "")
+        susp = any(k in f"{uri} {ua}".lower() for k in ("powershell", "curl", "wget", ".ps1", ".exe", "/shell", "python"))
+        return ForensicArtifact(
+            timestamp=ts,
+            source_type="SURICATA_HTTP",
+            host=src_ip,
+            user="SURICATA",
+            details=f"Suricata HTTP {http_obj.get('http_method', 'GET')} http://{host_hdr}{uri[:120]} (UA={ua[:50]})",
+            ioc_detected=dst_ip if (susp and dst_ip) else None,
+        )
+    tls_obj = rec.get("tls") or {}
+    sni = str(tls_obj.get("sni") or "")
+    ja3 = str(((tls_obj.get("ja3") or {}).get("hash")) or "")
+    port_num = int(dst_port) if isinstance(dst_port, (int, float)) else 0
+    susp = port_num in _HIGH_RISK_PORTS
+    return ForensicArtifact(
+        timestamp=ts,
+        source_type="SURICATA_TLS" if ev_type == "tls" else "SURICATA_FLOW",
+        host=src_ip,
+        user="SURICATA",
+        details=f"Suricata {ev_type.upper()} {src_ip} -> {dst_ip}:{dst_port} sni={sni or '-'} ja3={ja3 or '-'}",
+        ioc_detected=dst_ip if (susp and dst_ip) else None,
+    )
+
+
+def _normalize_osquery_record(rec: dict[str, Any]) -> ForensicArtifact | None:
+    if not ("name" in rec and ("hostIdentifier" in rec or "calendarTime" in rec) and ("columns" in rec or "snapshot" in rec)):
+        return None
+    qname = str(rec.get("name") or "osquery")
+    host = str(rec.get("hostIdentifier") or (rec.get("decorations") or {}).get("hostname") or "OSQUERY_HOST")
+    action = str(rec.get("action") or "snapshot")
+    ts_raw = rec.get("unixTime")
+    ts = unix_to_iso(float(ts_raw)) if isinstance(ts_raw, (int, float)) else str(rec.get("calendarTime") or utc_now_iso())
+
+    cols = rec.get("columns")
+    if isinstance(cols, dict):
+        row_items = [cols]
+    elif isinstance(rec.get("snapshot"), list):
+        row_items = [r for r in rec["snapshot"][:5] if isinstance(r, dict)]
+    else:
+        row_items = [{}]
+
+    col_summary = "; ".join(f"{k}={v}" for k, v in list(row_items[0].items())[:8] if v not in (None, ""))
+    lower_s = col_summary.lower()
+    user = str(row_items[0].get("username") or row_items[0].get("uid") or (rec.get("decorations") or {}).get("username") or "osqueryd")
+    susp = any(k in lower_s for k in ("/tmp/", "/dev/shm/", "xmrig", "base64", "powershell", "nc -e", "ld_preload", "reverse_shell", "authorized_keys"))
+    ioc = str(
+        row_items[0].get("remote_address")
+        or row_items[0].get("sha256")
+        or row_items[0].get("path")
+        or ""
+    ).strip()
+    return ForensicArtifact(
+        timestamp=ts,
+        source_type="OSQUERY_EVENT",
+        host=host,
+        user=user,
+        details=f"osquery[{qname}] action={action} | {col_summary[:350]}",
+        ioc_detected=ioc if (susp and ioc) else (ioc if row_items[0].get("remote_port") in _HIGH_RISK_PORTS and ioc else None),
+    )
+
+
 def parse_enterprise_records(records: list[dict[str, Any]]) -> list[ForensicArtifact]:
-    """Normalize Kubernetes Audit, Zeek JSON logs, and Okta/M365/GitHub IdP events into ForensicArtifacts."""
+    """Normalize Kubernetes, Zeek, Okta/M365/GitHub IdP, Suricata EVE, and osquery records."""
     artifacts: list[ForensicArtifact] = []
     for rec in records:
         if not isinstance(rec, dict):
             continue
-        art = _normalize_k8s_record(rec) or _normalize_zeek_record(rec) or _normalize_idp_record(rec)
+        art = (
+            _normalize_k8s_record(rec)
+            or _normalize_zeek_record(rec)
+            or _normalize_idp_record(rec)
+            or _normalize_suricata_record(rec)
+            or _normalize_osquery_record(rec)
+        )
         if art:
             artifacts.append(art)
     return artifacts
 
 
 def parse_enterprise_logs(file_path: str) -> list[ForensicArtifact]:
-    """Load JSON arrays, wrapped envelopes, or JSONL log files and parse Kubernetes/Zeek/IdP events."""
+    """Load JSON arrays, wrapped envelopes, or JSONL log files and parse enterprise telemetry."""
     try:
         with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
             raw = f.read().strip()

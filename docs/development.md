@@ -39,7 +39,7 @@ src/
 ├── db/
 │   ├── allowlist.py              # SQLite organization false-positive allowlist matching & alert filtering
 │   ├── audit_auth.py             # Immutable SQLite audit_logs & optional SENTINEL_API_KEY/AUTH_TOKENS RBAC
-│   └── case_manager.py           # SQLite persistence layer with severity scoring, snapshot diffing & cleanup
+│   └── case_manager.py           # SQLite persistence layer with severity scoring, snapshot diffing, IOC pivot search & cleanup
 ├── enrichment/
 │   └── threat_intel.py           # SQLite TTL-cached VT/AbuseIPDB clients & air-gapped offline threat feeds
 ├── eval/
@@ -51,9 +51,10 @@ src/
 │   └── retriever.py              # Cached ChromaDB vector similarity search with category filtering
 ├── parsers/
 │   ├── archive_parser.py         # Safe ZIP bundle unpacker, CSV parser & shared file-type dispatcher
+│   ├── binary_parser.py          # Static PE/ELF/Mach-O binary triage (hashes, section entropy, imports, C2 strings)
 │   ├── cloud_parser.py           # AWS CloudTrail, Azure Activity, GCP Audit & OCI Audit normalizer
 │   ├── eml_parser.py             # RFC 5322 email, spoofing, deceptive HTML links & SHA-256/MD5 parser
-│   ├── enterprise_parser.py      # Kubernetes API Audit, Zeek JSON & Okta/M365/GitHub IdP normalizers
+│   ├── enterprise_parser.py      # Kubernetes Audit, Zeek JSON, Suricata EVE, osquery & Okta/M365/GitHub IdP normalizers
 │   ├── evtx_parser.py            # Windows Security, PowerShell & Sysmon EVTX XML parser
 │   ├── linux_parser.py           # Linux auditd & syslog/auth.log parser (`parse_linux_log_text`)
 │   ├── mem_parser.py             # Volatility 3 Windows & Linux RAM plugin wrapper
@@ -61,17 +62,17 @@ src/
 │   ├── sigma_scanner.py          # YAML Sigma evaluator (built-in + writable data/custom_rules/sigma/)
 │   └── yara_scanner.py           # File & in-memory YARA scanner (built-in + writable data/custom_rules/yara/)
 ├── reporting/
-│   ├── custody_exporter.py       # Chain-of-Custody ZIP exporter (HTML/MD/CSV/JSONL/STIX + MANIFEST.sha256)
+│   ├── custody_exporter.py       # Chain-of-Custody ZIP & SARIF 2.1.0 exporter (HTML/MD/CSV/JSONL/STIX/SARIF + MANIFEST.sha256)
 │   ├── graph_viz.py              # Relationship graph builder
 │   ├── soar_dispatcher.py        # HitL SOAR webhook (Jira/Slack/Teams/TheHive) & allowlist-guarded remote SSH containment dispatcher
 │   ├── stix_exporter.py          # OASIS STIX 2.1 bundle & TAXII 2.1 feed exporter
 │   └── timeline_viz.py           # Timeline helpers
-├── api.py                        # FastAPI REST/SSE/TAXII backend (RBAC, rate/upload limits, rule studio)
-├── ui_server.py                  # Production SPA static server & SSE/TAXII/API reverse proxy (:8501)
+├── api.py                        # FastAPI REST/SSE/TAXII/Prometheus/HTTP-MCP backend (RBAC, rate/upload limits, rule studio)
+├── ui_server.py                  # Production SPA static server & SSE/TAXII/Metrics/API reverse proxy (:8501)
 ├── worker.py                     # Persistent SQLite job queue consumer (`--profile worker`)
 ├── app.py                        # Legacy Streamlit fallback UI
-├── mcp_server.py                 # JSON-RPC 2.0 MCP stdio server
-└── schema.py                     # ForensicArtifact model, UTC ISO timestamp helpers & custom rule dirs
+├── mcp_server.py                 # JSON-RPC 2.0 MCP stdio & HTTP handler (12 tools, 3 resources)
+└── schema.py                     # ForensicArtifact model, SUPPORTED_FORENSIC_EXTENSIONS, UTC helpers & custom rule dirs
 ```
 
 ---

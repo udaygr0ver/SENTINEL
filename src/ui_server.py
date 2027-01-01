@@ -66,6 +66,11 @@ async def proxy_taxii(path: str, request: Request):
     return await _proxy_request(f"{API_BASE}/taxii2/{path}", request)
 
 
+@ui_app.get("/metrics")
+async def proxy_metrics(request: Request):
+    return await _proxy_request(f"{API_BASE}/metrics", request)
+
+
 @ui_app.get("/health")
 def ui_health():
     return {"status": "ok", "ui": "react", "api_target": API_BASE}
